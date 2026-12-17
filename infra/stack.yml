@@ -25,12 +25,25 @@ Parameters:
   ComposeVersion:
     Type: String
     Default: v5.8.1
+  DomainName:
+    Type: String
+    Default: ''
+    Description: Public hostname (e.g. surge.unergie.com); empty = only the *.cloudfront.net URL
+  HostedZoneId:
+    Type: String
+    Default: ''
+    Description: Route 53 public zone that holds DomainName
+  CertificateArn:
+    Type: String
+    Default: ''
+    Description: ACM certificate for DomainName, in us-east-1 (infra/cert.yml)
   EcrLifecyclePolicy:
     Type: String
     Default: '{"rules":[{"rulePriority":1,"description":"keep last 15","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":15},"action":{"type":"expire"}}]}'
 
 Conditions:
   CreateOidcProvider: !Equals [!Ref GitHubOidcProviderArn, '']
+  HasDomain: !Not [!Equals [!Ref DomainName, '']]
 
 Resources:
   # ---------- Network: one public subnet, origin reachable only from CloudFront ----------
@@ -151,7 +164,13 @@ Resources:
       DistributionConfig:
         Enabled: true
         Comment: !Ref AWS::StackName
+        Aliases: !If [HasDomain, [!Ref DomainName], !Ref AWS::NoValue]
+        ViewerCertificate: !If
+          - HasDomain
+          - { AcmCertificateArn: !Ref CertificateArn, SslSupportMethod: sni-only, MinimumProtocolVersion: TLSv1.2_2021 }
+          - !Ref AWS::NoValue
         HttpVersion: http2and3
+        IPV6Enabled: true
         PriceClass: PriceClass_100
         Origins:
           - Id: host
@@ -171,6 +190,23 @@ Resources:
             ViewerProtocolPolicy: redirect-to-https
             CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # Managed-CachingOptimized
             Compress: true
+
+  DnsA:
+    Type: AWS::Route53::RecordSet
+    Condition: HasDomain
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: A
+      AliasTarget: { DNSName: !GetAtt Cdn.DomainName, HostedZoneId: Z2FDTNDATAQYW2 } # CloudFront's fixed zone id
+  DnsAAAA:
+    Type: AWS::Route53::RecordSet
+    Condition: HasDomain
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: AAAA
+      AliasTarget: { DNSName: !GetAtt Cdn.DomainName, HostedZoneId: Z2FDTNDATAQYW2 }
 
   # ---------- GitHub Actions deploy (OIDC, main branch only) ----------
   GitHubOidc:
@@ -220,6 +256,8 @@ Resources:
 
 Outputs:
   Url:
+    Value: !If [HasDomain, !Sub 'https://${DomainName}', !Sub 'https://${Cdn.DomainName}']
+  CloudFrontUrl:
     Value: !Sub 'https://${Cdn.DomainName}'
   InstanceId:
     Value: !Ref Host
