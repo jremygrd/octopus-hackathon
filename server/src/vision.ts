@@ -1,6 +1,7 @@
 import { dist, type Point } from './navigation.ts'
 import type { Entity, Match } from './game.ts'
 
+export const knockout = -2
 const radius: Record<string, number> = {
   hq: 65,
   worker: 34,
@@ -27,6 +28,9 @@ export function perspective(m: Match, team: number) {
   const ids = new Set(contacts.map((e) => e.id))
   return {
     ...row,
+    ...(m.phase === 'playing' && !m.players[team].alive
+      ? { phase: 'done', winner: knockout }
+      : {}),
     nextId: 0,
     players: m.players.map((p, i) =>
       i === team ? p : { ...p, owner: '', metal: 0, energy: 0 },
@@ -36,14 +40,20 @@ export function perspective(m: Match, team: number) {
       if (e.team === team) return e
       // Ne montrer la projection de chantier que si les deux objets sont visibles.
       const building = e.mode === 'build' && e.work > 0 && ids.has(e.target)
+      // Le feu signale l’extraction visible sans révéler sa progression.
+      const mining =
+        e.mode === 'mine' &&
+        e.work > 0 &&
+        m.mines[e.target] > 0 &&
+        observed(board.nodes[e.target + 3])
       return {
         ...e,
         dest: { x: e.x, y: e.y },
         path: [],
-        target: building ? e.target : 0,
+        target: building || mining ? e.target : 0,
         cargo: 0,
         cool: 0,
-        work: e.mode === 'site' || building ? e.work : 0,
+        work: e.mode === 'site' || building ? e.work : mining ? 1 : 0,
         queue: [],
         shot: ids.has(e.shot) ? e.shot : 0,
       }

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { setCursor, type GameCursor } from './cursors'
 import {
   extent,
   mapScale,
@@ -12,6 +13,7 @@ const span = 2 * extent
 export function radar(
   center: (p: Point) => void,
   move: (p: Point, tolerance: number) => void,
+  hover: (p: Point, tolerance: number) => GameCursor,
 ) {
   const canvas = document.getElementById('minimap') as HTMLCanvasElement
   const ctx = canvas.getContext('2d')!
@@ -52,8 +54,10 @@ export function radar(
       y: span * ((e.clientY - box.top) / box.height - 0.5),
     }
   }
+  const tolerance = () => Math.max(17, (7 * span) / canvas.clientWidth)
+  let cursor: { point: Point; tolerance: number } | undefined
   const order = (p: Point) => {
-    if (inside(p, 0)) move(p, Math.max(17, (7 * span) / canvas.clientWidth))
+    if (inside(p, 0)) move(p, tolerance())
   }
   // Au doigt, l'appui long remplace le clic droit : il envoie la sélection.
   let hold = 0,
@@ -79,9 +83,14 @@ export function radar(
       }
     } else if (e.button === 2) order(p)
   }
+  canvas.onpointerleave = () => {
+    cursor = undefined
+    setCursor(canvas, 'default')
+  }
   canvas.onpointermove = (e) => {
-    if (!canvas.hasPointerCapture(e.pointerId)) return
     const p = point(e)
+    if (e.pointerType !== 'touch') cursor = { point: p, tolerance: tolerance() }
+    if (!canvas.hasPointerCapture(e.pointerId)) return
     if (held && Math.hypot(p.x - held.x, p.y - held.y) > span * 0.03) release()
     center(p)
   }
@@ -179,6 +188,13 @@ export function radar(
   }
   let last = ''
   function draw(p: Point, w: number, h: number) {
+    if (cursor)
+      setCursor(
+        canvas,
+        inside(cursor.point, 0)
+          ? hover(cursor.point, cursor.tolerance)
+          : 'default',
+      )
     const key = [p.x, p.y, w, h].join()
     if (key === last) return
     last = key

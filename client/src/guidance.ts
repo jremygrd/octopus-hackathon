@@ -57,15 +57,15 @@ export function objective(
   const p = m.players[team]
   const army = own.filter(combatUnit)
   const has = (kind: string) => own.some((e) => e.kind === kind)
-  if (!p.alive)
-    return [t('goal.hqDestroyed'), t('goal.hqDestroyedDo')]
-  if (mode === 'advance')
-    return [t('goal.assault'), t('goal.assaultDo')]
+  if (!p.alive) return [t('goal.hqDestroyed'), t('goal.hqDestroyedDo')]
+  if (mode === 'advance') return [t('goal.assault'), t('goal.assaultDo')]
   if (mode)
     return [
       t('goal.placing', { name: title[mode] }),
       shortage(mode, p, team, own) || t(tap('goal.placingDo', 'goal.placingDoTouch')),
     ]
+  if (army.some((e) => e.mode === 'defend'))
+    return [t('state.defend'), t('goal.defendDo')]
   if (selected?.mode === 'site') {
     const job = construction(selected, own)
     if (job.active)
@@ -129,10 +129,7 @@ export function objective(
     p.energy >= stats.tower.energy &&
     p.metal >= stats.tower.metal
   )
-    return [
-      t('goal.tower'),
-      t('goal.towerDo', { tower: title.tower }),
-    ]
+    return [t('goal.tower'), t('goal.towerDo', { tower: title.tower })]
   if (
     own.filter(mobile).length < 10 &&
     p.metal >= 200 &&

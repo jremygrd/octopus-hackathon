@@ -61,11 +61,34 @@
 #settings {
   width: min(94vw, 410px);
 }
+#languageSetting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+}
+#language {
+  width: 52%;
+  min-height: 40px;
+  padding: 6px 10px;
+  font: inherit;
+  color: var(--milk);
+  background: #102433;
+  border: 1px solid #638497;
+  border-radius: 3px;
+  cursor: pointer;
+}
+#language:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
 #settings fieldset {
   border: 0;
   margin: 20px 0 12px;
   padding: 0;
 }
+#languageSetting label,
 #settings legend,
 .standings th {
   color: #a7c7d7;

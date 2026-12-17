@@ -23,7 +23,7 @@ Push to `surge-louis` / `surge-jeremy` → same thing for that environment. The 
 Add an environment: a line in `infra/environments.tsv`, the branch in `.github/workflows/deploy.yml` and `ci.yml`,
 then `scripts/infra.sh`, then push the branch.
 
-A breaking schema change in `server/` **wipes the game data** on publish (`--delete-data=on-conflict`).
+Publishing uses `--delete-data=never`. Client changes can require a refresh. An incompatible storage migration stops publication and preserves the existing database.
 
 ## First setup / infra changes (human, AWS admin credentials)
 

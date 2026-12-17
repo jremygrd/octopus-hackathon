@@ -137,7 +137,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       rig: ReturnType<typeof pilot>
       hq: T.Group
       tank: T.Group
-      fans: T.Group[]
+      fans: ReturnType<typeof base>
       trail: Point[]
       fx: T.Group[]
     }
@@ -160,7 +160,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     const tower = group(wind)
     const hub = rotor(tower, 0, 0, 1.05, 0x15c693)
     bake(tower)
-    tower.add(hub)
+    tower.add(hub.node)
     for (const w of [2, 8]) {
       const cross = mesh(new T.BoxGeometry(w, 0.6, 10 - w), 0x51ffb2)
       cross.position.set(0, 1, 7)
@@ -575,7 +575,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         tank.add(...fx)
         pilots.set(p.id, (v = { hq, tank, fans, fx, trail: [], rig }))
       }
-      v.fans.forEach((f) => (f.rotation.z = performance.now() / 450))
+      v.fans.forEach((f) => f.animate(now / (450 * Math.PI * 2)))
       v.hq.visible = m.siege && m.pilots.find((q) => q.side === p.side) === p
       v.hq.position.set(p.home.x, 0, p.home.y)
       const snap = !v.tank.visible || !live
@@ -692,7 +692,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         scaffold.rotation.y = reduce ? 0 : now / 1300
         const growth = 1 - (0.62 * remaining) / (c.constructionSeconds * c.hz)
         tower.scale.y = panel.scale.y = growth
-        hub.rotation.z = remaining ? 0 : now / 430
+        hub.animate(remaining ? 0 : now / (430 * Math.PI * 2))
       },
     )
     drawPool(beacon, m.nodes, 0)

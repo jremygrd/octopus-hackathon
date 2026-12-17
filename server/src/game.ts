@@ -1,5 +1,5 @@
 import { difficulties } from './difficulty.ts'
-import { visible } from './vision.ts'
+import { sight, visible } from './vision.ts'
 import { equipment } from './equipment.ts'
 import {
   clear,
@@ -307,9 +307,14 @@ export function order(m: Match, team: number, o: Order): string {
     )
       worker.forEach((w) => assign(w, 'build', victim, target))
     else return 'Cible indisponible'
-  } else if (kind === 'stop')
-    units.forEach((e) => assign(e, e.kind === 'worker' ? 'hold' : 'idle'))
-  else if ((kind === 'move' || kind === 'advance') && inside(o, 0)) {
+  } else if (kind === 'stop') {
+    const alarm = m.entities.some(
+      (e) => e.kind === 'hq' && e.team === team && e.cool > 0,
+    )
+    units.forEach((e) =>
+      assign(e, e.kind === 'worker' || alarm ? 'hold' : 'idle'),
+    )
+  } else if ((kind === 'move' || kind === 'advance') && inside(o, 0)) {
     const cols = Math.ceil(Math.sqrt(units.length)),
       walls = obstacles(m)
     units.forEach((e, i) => {
@@ -461,12 +466,47 @@ function produce(m: Match, e: Entity, walls: Disk[]) {
   }
   e.work = costTime(kind)
 }
+// Le QG ne tire pas. Son délai de récupération maintient l’alerte entre deux salves.
+function alertBase(m: Match, victim: Entity, attacker: Entity) {
+  const hq = m.entities.find((h) => h.kind === 'hq' && h.team === victim.team)
+  if (!hq || dist(victim, hq) > sight(hq) || dist(attacker, hq) > sight(hq))
+    return
+  const firstHit = !hq.cool
+  hq.cool = 3 * ticks
+  for (const u of m.entities) {
+    if (u.team !== victim.team || !combatUnit(u)) continue
+    // Les ordres manuels en cours restent prioritaires.
+    if (u.mode !== 'idle' && !(firstHit && u.mode === 'patrol')) continue
+    if (
+      u.mode === 'idle' &&
+      m.entities.some(
+        (t) =>
+          t.team !== u.team &&
+          t.hp > 0 &&
+          dist(u, t) <= stats[u.kind].range + stats[t.kind].r,
+      )
+    )
+      continue
+    const patrol = u.mode === 'patrol' ? u.target + 1 : 0
+    assign(u, 'defend', attacker, attacker.id)
+    u.work = patrol // secteur à reprendre après l'interception
+  }
+}
 function fight(m: Match, e: Entity, walls: Disk[]) {
   const spec = stats[e.kind],
     kit = equipment[e.team]
   const gap = (u: Entity) => dist(e, u) - stats[u.kind].r
   let enemy: Entity | undefined
-  if (e.mode === 'attack') {
+  if (e.mode === 'defend') {
+    const hq = m.entities.find((h) => h.team === e.team && h.kind === 'hq')
+    enemy = m.entities.find((u) => u.id === e.target && u.hp > 0)
+    if (!hq || !enemy || dist(enemy, hq) > sight(hq)) {
+      if (hq && e.work) patrolLeg(e, hq, e.work - 1, walls)
+      else assign(e, 'idle')
+      return
+    }
+    e.dest = pos(enemy)
+  } else if (e.mode === 'attack') {
     enemy = m.entities.find((u) => u.id === e.target)
     if (!enemy || !visible(m.entities, e.team, enemy)) {
       // Fin de poursuite à la dernière position connue.
@@ -508,6 +548,7 @@ function fight(m: Match, e: Entity, walls: Disk[]) {
       return
   }
   if (e.cool) return
+  if (!mobile(enemy) || enemy.kind === 'worker') alertBase(m, enemy, e)
   e.shot = enemy.id
   e.cool = ticks
   const damage =
@@ -588,15 +629,27 @@ function bot(m: Match, team: number, h: Entity, level: number) {
   )
     issue([h], 'train', 'worker')
   const factory = own.find((e) => e.kind === 'factory' && e.mode !== 'site')
-  if (factory && !factory.queue.length && seconds % profile.recruit === 0)
+  const army = own.filter(combatUnit)
+  const ready = army.filter((u) => u.mode === 'idle')
+  const limits = 'limits' in profile ? profile.limits : undefined
+  // En facile, les unités au front et en défense comptent aussi dans la limite.
+  if (
+    factory &&
+    !factory.queue.length &&
+    ready.length < profile.wave &&
+    (!limits || army.length < limits.army) &&
+    seconds % profile.recruit === 0
+  ) {
+    const canTrainTank =
+      !limits ||
+      (seconds >= limits.firstTank &&
+        army.filter((u) => u.kind === 'tank').length < limits.tanks)
     issue(
       [factory],
       'train',
-      priceOk(m.players[team], 'tank') ? 'tank' : 'scout',
+      canTrainTank && priceOk(m.players[team], 'tank') ? 'tank' : 'scout',
     )
-  const army = own.filter(
-    (u) => ['scout', 'tank'].includes(u.kind) && u.mode === 'idle',
-  )
+  }
   const target =
     m.entities.find((e) => e.team === (team + 1) % 3 && e.kind === 'hq') ??
     m.entities.find((e) => e.kind === 'hq' && e.team !== team)
@@ -604,10 +657,10 @@ function bot(m: Match, team: number, h: Entity, level: number) {
     target &&
     seconds >= profile.first &&
     (seconds - profile.first) % profile.period === 0 &&
-    army.length
+    ready.length
   )
     issue(
-      army.slice(0, profile.wave),
+      ready.slice(0, profile.wave),
       'advance',
       '',
       m.board.nodes[target.team],
@@ -628,8 +681,18 @@ export function step(m: Match, level = 0) {
     if (e.kind === 'plant' && m.step % ticks === 0)
       m.players[e.team].energy += plantOutput
     if (e.kind === 'hq' || e.kind === 'factory') produce(m, e, walls)
+    if (
+      combatUnit(e) &&
+      e.mode === 'hold' &&
+      !hqs.some((h) => h.team === e.team && h.cool)
+    )
+      assign(e, 'idle')
     if (e.mode === 'move') {
-      if (!walk(e, e.dest, walls)) assign(e, 'idle')
+      if (!walk(e, e.dest, walls)) {
+        const alarm =
+          combatUnit(e) && hqs.some((h) => h.team === e.team && h.cool)
+        assign(e, alarm ? 'hold' : 'idle')
+      }
     } else if (e.mode === 'mine' || e.mode === 'build') {
       worker(
         m,

@@ -54,7 +54,8 @@ sim ↔ renderer interface.
 - The arena view filters units by player visibility. Clients subscribe by room code.
 - Players call join, launch, command and leave. A scheduled clock advances the simulation.
 - The room host can call setDifficulty. The private roomConfig row holds the host and shared AI level. The arena view includes the level and whether the viewer is host.
-- The standings view exposes global results without account identities. The clock records completed games and leave records forfeits. See [ADR 0007](decisions/0007-room-settings-and-standings.md).
+- Presence is tracked per connection and room. After disconnect, resume restores a seat for 15 seconds. The last active connection stops the clock immediately. See [ADR 0008](decisions/0008-room-presence.md).
+- The standings view exposes global results without account identities. The clock records eliminations and wins, while departures record forfeits only for live pilots. See [ADR 0007](decisions/0007-room-settings-and-standings.md).
 - Public HTTP surface (nginx): `POST /v1/identity/websocket-token`, `GET /v1/database/<db>/subscribe` (websocket). Everything else under `/v1/` is 403.
 
 ## Conventions
@@ -79,13 +80,15 @@ Open `?rush` to play. Both modes freeze simulation for a 4.5-second briefing wit
 
 Players have a three-shot magazine and regenerate one round every 1.15 seconds before upgrades. Ultimate (yellow button or E) spends a full magazine on one wider beam worth three damage. Armor and solar shields absorb damage first. The beam stops at the first opponent, wall or enemy HQ. The arena grows with the lobby. Survival spawns sit at equal angular intervals on a single ring. Starting locks the map and roster, with reconnects allowed. Bushes hide a pilot from opponents beyond 9 m. Bots discard cached firing orders when they lose sight of a target. Shooting or taking a hit reveals the pilot for 1.2 seconds. While in cover the pilot cannot see enemies beyond 37 m, even when revealed.
 
-The rules and settings live in `server/src/rush.ts` and `server/src/rush.json`. See [ADR 0008](decisions/0008-power-rush.md). For phone invitations use a host reachable from both devices. A localhost QR only works on the host itself.
+The rules and settings live in `server/src/rush.ts` and `server/src/rush.json`. See [ADR 0009](decisions/0009-power-rush.md). For phone invitations use a host reachable from both devices. A localhost QR only works on the host itself.
 
 With a local server running, run `cd client && node tests/rush.mjs` with Playwright Chromium installed or set `CHROME_CHANNEL=chrome`. Set `SURGE_URL` to override the Vite URL.
 
 ## Launch and Siege
 
 The root screen links to strategy (`?strategy`) and Power Rush (`?rush`). Strategy invites use `?salon=CODE`. Power Rush invitations carry the room code and, for Siege, the `siege` flag. The server owns the room rules.
+
+Run `node tests/modes.mjs` from `client/` to verify both routes, language persistence, the strategy intro and the Power Rush demo. Run `node tests/presence.mjs` to test strategy reconnect and room expiry. Both accept `SURGE_URL` with a trailing slash. When an older strategy room has no difficulty record, the first reconnect restores its first human seat as host with the default difficulty.
 
 Siege randomly chooses the first side, then alternates teams to keep them balanced. Both teams draw from the central lane. Each speed or burst battery adds 10% movement speed or reduces reload time by 10%, up to three levels. A heart battery adds one HQ hit point up to 45. Each tower loses one bonus level every 15 seconds, with HQ decay stopping at 30 HP. Damage below 30 can be repaired permanently. Depositing at least two batteries cumulatively at each of any two towers unlocks attacks for the rest of the round. There is no friendly fire or round timer. Leaving the last seat on a team forfeits the round. The server reclaims a Siege with no client inputs for two minutes.
 

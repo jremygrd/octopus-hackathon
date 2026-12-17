@@ -89,7 +89,6 @@ export function productionPanel(locate: (id: number) => void) {
     const active = own.filter((e) => e.queue.length)
     panel.hidden = !active.length
     detail.hidden = !selected?.queue.length
-    document.getElementById('goal')!.hidden = !detail.hidden
     for (const [id, el] of rows)
       if (!active.some((e) => e.id === id)) {
         el.remove()

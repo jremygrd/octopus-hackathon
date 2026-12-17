@@ -38,6 +38,7 @@ import CommandReducer from "./command_reducer";
 import JoinReducer from "./join_reducer";
 import LaunchReducer from "./launch_reducer";
 import LeaveReducer from "./leave_reducer";
+import ResumeReducer from "./resume_reducer";
 import RushDriveReducer from "./rush_drive_reducer";
 import RushJoinReducer from "./rush_join_reducer";
 import RushLeaveReducer from "./rush_leave_reducer";
@@ -97,6 +98,7 @@ const reducersSchema = __reducers(
   __reducerSchema("join", JoinReducer),
   __reducerSchema("launch", LaunchReducer),
   __reducerSchema("leave", LeaveReducer),
+  __reducerSchema("resume", ResumeReducer),
   __reducerSchema("rush_drive", RushDriveReducer),
   __reducerSchema("rush_join", RushJoinReducer),
   __reducerSchema("rush_leave", RushLeaveReducer),

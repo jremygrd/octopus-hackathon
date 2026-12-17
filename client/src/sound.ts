@@ -3,6 +3,7 @@ import { t } from './i18n/index.ts'
 export function sounds() {
   const button = document.getElementById('sound') as HTMLButtonElement
   let audio: AudioContext | undefined
+  let grit: AudioBuffer | undefined
   const cooldown = new Map<string, number>()
   button.hidden = !window.AudioContext
   button.onclick = async () => {
@@ -11,7 +12,10 @@ export function sounds() {
     if (enabled) await audio.resume()
     else await audio.suspend()
     button.setAttribute('aria-pressed', String(enabled))
-    button.setAttribute('data-i18n-title', enabled ? 'hud.soundOff' : 'hud.soundOn')
+    button.setAttribute(
+      'data-i18n-title',
+      enabled ? 'hud.soundOff' : 'hud.soundOn',
+    )
     button.title = t(enabled ? 'hud.soundOff' : 'hud.soundOn')
     if (enabled) play('ore')
   }
@@ -52,7 +56,38 @@ export function sounds() {
     } else if (kind === 'boom') {
       tone('sawtooth', 120, 26, 0.065, 0.37)
       tone('sine', 99, 32, 0.14, 0.53)
-    } else tone('triangle', 305, 630, 0.012, 0.095)
+    } else {
+      // Choc de la foreuse, résonance du métal et crissement du minerai.
+      const pitch = 0.93 + Math.random() * 0.14
+      tone('triangle', 230 * pitch, 72, 0.06, 0.19)
+      tone('sine', 1260 * pitch, 1150 * pitch, 0.021, 0.16, 0.014)
+      if (!grit) {
+        grit = ctx.createBuffer(
+          1,
+          Math.ceil(ctx.sampleRate * 0.32),
+          ctx.sampleRate,
+        )
+        const samples = grit.getChannelData(0)
+        for (let i = 0; i < samples.length; i++) {
+          const t = i / ctx.sampleRate
+          samples[i] =
+            (Math.random() * 2 - 1) * (0.65 + 0.35 * Math.cos(t * 152))
+        }
+      }
+      const source = ctx.createBufferSource()
+      source.buffer = grit
+      source.playbackRate.value = pitch
+      const filter = ctx.createBiquadFilter()
+      filter.type = 'bandpass'
+      filter.frequency.setValueAtTime(2400 * pitch, now)
+      filter.frequency.exponentialRampToValueAtTime(620, now + 0.24)
+      const gain = ctx.createGain()
+      gain.gain.setValueAtTime(0, now)
+      gain.gain.linearRampToValueAtTime(0.13, now + 0.012)
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.29)
+      source.connect(filter).connect(gain).connect(ctx.destination)
+      source.start(now)
+    }
   }
   return play
 }

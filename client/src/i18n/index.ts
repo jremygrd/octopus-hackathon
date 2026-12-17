@@ -65,7 +65,8 @@ export function list(items: string[]) {
   return new Intl.ListFormat(current, { type: 'conjunction' }).format(items)
 }
 
-type FactionField = 'product' | 'plant' | 'role' | 'drone' | 'defense' | 'vehicle'
+type FactionField =
+  'product' | 'plant' | 'role' | 'drone' | 'defense' | 'vehicle'
 /** Nom traduit d'une ressource, d'un bâtiment ou d'un équipement propre à une faction (0, 1, 2). */
 export function faction(team: number, field: FactionField) {
   return t(('faction.' + team + '.' + field) as MessageKey)
@@ -115,9 +116,9 @@ export function onLocaleChange(listener: (locale: Locale) => void) {
 }
 
 /** Liste déroulante des langues, liée à setLocale. */
-export function languagePicker() {
-  const select = document.createElement('select')
-  select.id = 'language'
+export function languagePicker(
+  select = document.getElementById('language') as HTMLSelectElement,
+) {
   select.setAttribute('data-i18n-aria-label', 'page.language')
   select.setAttribute('data-i18n-title', 'page.language')
   for (const [code, { label }] of Object.entries(locales))

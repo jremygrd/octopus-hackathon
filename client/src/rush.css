@@ -768,3 +768,15 @@
   background: var(--gold);
   transform-origin: left;
 }
+
+#connection #language {
+  color: var(--gold);
+  background: #1a2e3c;
+  border: 1px solid #bf9858;
+  font:
+    500 14px Barlow,
+    sans-serif;
+  padding: 6px 8px;
+  min-height: 34px;
+  cursor: pointer;
+}

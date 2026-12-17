@@ -52,6 +52,14 @@ export const Crew = __t.object("Crew", {
 });
 export type Crew = __Infer<typeof Crew>;
 
+export const Departure = __t.object("Departure", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  code: __t.string(),
+  owner: __t.string(),
+});
+export type Departure = __Infer<typeof Departure>;
+
 export const Drive = __t.object("Drive", {
   key: __t.string(),
   dx: __t.f64(),
@@ -99,6 +107,13 @@ export const Point = __t.object("Point", {
   y: __t.f64(),
 });
 export type Point = __Infer<typeof Point>;
+
+export const Presence = __t.object("Presence", {
+  connection: __t.connectionId(),
+  code: __t.string(),
+  owner: __t.string(),
+});
+export type Presence = __Infer<typeof Presence>;
 
 export const Pulse = __t.object("Pulse", {
   scheduledId: __t.u64(),
