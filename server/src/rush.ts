@@ -26,6 +26,7 @@ export type Pilot = Point & {
   cool: number
 }
 type Shot = Point & {
+  ultimate?: boolean
   side?: number
   owner: string
   angle: number
@@ -431,6 +432,39 @@ function damage(m: Race, p: Pilot) {
   // Survival records elimination time for placement. Siege counts down to respawn.
   p.wait = m.siege ? c.respawn * c.hz : m.tick
 }
+function reloadTempo(m: Race, p: Pilot) {
+  return (
+    multiplier(m, p.side, 2, c.teamReload) * (p.buff === 2 ? c.boostReload : 1)
+  )
+}
+// A discrete shot, separate from the continuous movement and fire input stream.
+export function shoot(m: Race, p: Pilot, angle: number, ultimate = false) {
+  const cost = ultimate ? c.magazine : 1
+  if (
+    m.phase !== 'live' ||
+    m.countdown ||
+    p.wait ||
+    p.cool ||
+    p.ammo < cost ||
+    !Number.isFinite(angle)
+  )
+    return false
+  p.angle = angle
+  p.ammo -= cost
+  p.revealed = c.hz * c.revealSeconds
+  p.shield = 0
+  p.cool = Math.max(1, Math.round(c.reload * c.hz * reloadTempo(m, p)))
+  m.shots.push({
+    owner: p.id,
+    side: p.side,
+    x: p.x,
+    y: p.y,
+    angle,
+    life: c.bulletLife * c.hz,
+    ultimate,
+  })
+  return true
+}
 export function begin(m: Race) {
   m.phase = 'live'
   m.countdown = c.hz * c.briefingSeconds
@@ -488,9 +522,7 @@ export function advance(
     if (p.revealed) p.revealed--
     if (p.shield) p.shield--
     if (p.cool) p.cool--
-    const tempo =
-      multiplier(m, p.side, 2, c.teamReload) *
-      (p.buff === 2 ? c.boostReload : 1)
+    const tempo = reloadTempo(m, p)
     if (p.ammo < c.magazine) {
       p.refill += 1 / (c.refill * c.hz * tempo)
       if (p.refill >= 1 - 1e-8) {
@@ -502,20 +534,7 @@ export function advance(
     if (d) {
       Object.assign(p, move(m, p, d.dx, d.dy, 1 / c.hz))
       p.angle = d.angle
-      if (d.fire && !p.cool && p.ammo > 0) {
-        p.ammo--
-        p.revealed = c.hz * c.revealSeconds
-        p.shield = 0
-        p.cool = Math.max(1, Math.round(c.reload * c.hz * tempo))
-        m.shots.push({
-          owner: p.id,
-          side: p.side,
-          x: p.x,
-          y: p.y,
-          angle: p.angle,
-          life: c.bulletLife * c.hz,
-        })
-      }
+      if (d.fire) shoot(m, p, d.angle)
     }
     if (!m.siege) {
       if (polluted(m, p) && m.tick % (c.hz * c.pollutionInterval) === 0)
@@ -568,39 +587,37 @@ export function advance(
   m.shots = m.shots.filter((s) => {
     s.x += (Math.sin(s.angle) * c.bulletSpeed) / c.hz
     s.y += (Math.cos(s.angle) * c.bulletSpeed) / c.hz
-    if (!free(m, s, 1)) return false
+    const extra = s.ultimate ? c.ultimateExtraRadius : 0
+    const power = s.ultimate ? c.ultimateDamage : 1
+    if (!free(m, s, 1 + extra)) return false
     const hit = m.pilots.find(
       (p) =>
         p.id !== s.owner &&
         (!m.siege || p.side !== s.side) &&
         !p.wait &&
         !p.shield &&
-        dist(p, s) < 6,
+        dist(p, s) < 6 + extra,
     )
     if (!hit) {
       if (m.siege && s.side !== undefined) {
         const core = m.cores[1 - s.side]
-        if (dist(core, s) <= 12) {
-          if (armed(m, s.side)) core.hp = Math.max(0, core.hp - 1)
+        if (dist(core, s) <= 12 + extra) {
+          if (armed(m, s.side)) core.hp = Math.max(0, core.hp - power)
           return false
         }
       }
       return --s.life > 0
     }
     hit.revealed = c.hz * c.revealSeconds
-    if (hit.armor) {
-      hit.armor--
-      if (!hit.armor) {
-        hit.buff = -1
-        hit.duration = 0
-      }
-      return false
+    for (let i = 0; i < power && hit.hp > 0; i++) {
+      if (hit.armor) {
+        if (!--hit.armor) {
+          hit.buff = -1
+          hit.duration = 0
+        }
+      } else if (hit.solar) hit.solar--
+      else damage(m, hit)
     }
-    if (hit.solar > 0) {
-      hit.solar--
-      return false
-    }
-    damage(m, hit)
     if (!hit.hp) {
       const shooter = m.pilots.find((p) => p.id === s.owner)
       if (shooter) shooter.kills++

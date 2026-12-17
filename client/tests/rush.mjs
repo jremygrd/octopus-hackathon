@@ -49,6 +49,11 @@ try {
   await a.click('#start')
   await b.waitForSelector('#bar')
   await b.waitForSelector('#move')
+  await b.tap('#ultimate')
+  await b.waitForFunction(
+    () => document.querySelector('#cost').textContent === '0/3',
+  )
+  await b.waitForSelector('#ultimate:enabled')
   await b.tap('#fire')
   if (siege)
     assert.notEqual(

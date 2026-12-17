@@ -1,6 +1,7 @@
 import {
   advance,
   begin,
+  shoot,
   hiddenFrom,
   safeRadius,
   armed,
@@ -172,5 +173,9 @@ export function practice(
     // Keep the previous frame available for damage and pickup sounds.
     return { ...snapshot, pilots: snapshot.pilots.map((p) => ({ ...p })) }
   }
-  return { step, view }
+  return {
+    step,
+    view,
+    ultimate: (angle: number) => shoot(game, game.pilots[0], angle, true),
+  }
 }

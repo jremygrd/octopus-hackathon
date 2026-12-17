@@ -90,6 +90,7 @@ app.innerHTML = `
 <div id="top"></div><div id="upgrades" hidden><div data-i18n="rush.relays"></div>${towerPaths.map((path, i) => `<span class="tower" style="color:${relayColors[i]}"><svg viewBox="0 0 24 24" fill="currentColor"><path d="${path}"/></svg><span data-i18n="rush.${i === 1 ? 'repair' : 'perk' + i}"></span> <b id="progress${i}"></b><small id="effect${i}"></small><i id="level${i}"></i></span>`).join('')}</div><div id="buff" hidden></div><div id="hint"><div id="goal"></div><span id="action"></span></div>
 <div id="keys" data-i18n="rush.keys"></div>
 <div id="move" class="stick" data-i18n-aria-label="rush.moveStick">✥</div><button id="fire" class="stick" data-i18n-aria-label="rush.fireStick"><svg width="37" height="37" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="3"><circle cx="20" cy="20" r="13"/><path d="M20 0v12m0 16v12M0 20h12m16 0h12"/><circle cx="20" cy="20" r="2" fill="currentColor"/></svg><span data-i18n="rush.fireStick"></span></button>
+<button id="ultimate" type="button" disabled><svg viewBox="0 0 32 32" width="27" height="27" fill="currentColor" aria-hidden="true"><path d="M19 1 4 19h10l-2 12 16-19H17z"/></svg>Ultimate<small id="cost"></small></button>
 <section id="intro" class="briefing" hidden role="status"><small id="introMode"></small><strong id="introGoal"></strong><p id="steps"></p><p data-i18n="rush.briefPerks"></p></section><div id="countdown" hidden></div><div id="paused" hidden><span data-i18n="rush.pause"></span> · <button id="resume" data-i18n="rush.resume"></button> <button id="restart" data-i18n="rush.restart"></button></div>
 <div id="end" hidden><label data-i18n="rush.end"></label><h2 id="winner"></h2><ol id="results"></ol><button id="replay" hidden data-i18n="rush.replay"></button><button id="again" class="primary"></button></div>
 </section><output id="message" hidden></output>`
@@ -406,6 +407,12 @@ function displayRace(m: Race) {
     $('wait').hidden = !$('start').hidden
     return
   }
+  input('ultimate').disabled = !!p.wait || !!p.cool || p.ammo < c.magazine
+  $('cost').textContent = p.ammo + '/' + c.magazine
+  $('ultimate').style.setProperty(
+    '--ready',
+    ((p.ammo + p.refill) / c.magazine) * 100 + '%',
+  )
   const order = ranking(m)
   $('unit').textContent = t(m.siege ? 'rush.hq' : 'rush.hp')
   $('resource').textContent = t(m.siege ? 'rush.battery' : 'rush.shield')
@@ -590,6 +597,7 @@ let firing = false,
   y = 0
 onkeydown = (e) => {
   if (!match?.countdown) keys.add(e.code)
+  if (e.code === 'KeyE' && !e.repeat) ultimate()
 }
 onkeyup = (e) => keys.delete(e.code)
 onblur = () => {
@@ -600,6 +608,17 @@ onblur = () => {
 }
 const active = () =>
   !paused && match?.phase === 'live' && !match.countdown && !me?.wait
+function ultimate() {
+  if (!active() || input('ultimate').disabled) return
+  const angle = !touchMode && mouse ? aim : heading
+  if (local) {
+    local.ultimate(angle)
+    displayRace(local.view())
+  } else if (conn.isActive) {
+    conn.reducers.rushUltimate({ code, angle }).catch(error)
+  }
+}
+$('ultimate').onclick = ultimate
 function playSolo() {
   owner = 'local'
   code = 'IA'
@@ -659,6 +678,8 @@ onpointermove = (e) => {
   if (
     active() &&
     e.pointerType === 'mouse' &&
+    e.target !== $('ultimate') &&
+    !$('ultimate').contains(e.target as Node) &&
     !$('fire').classList.contains('pressed')
   ) {
     pointGun(e)

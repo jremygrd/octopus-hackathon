@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   advance,
   begin,
+  shoot,
   armed,
   move,
   enter,
@@ -459,4 +460,52 @@ test('briefing freezes players, protection and spawns in both modes', () => {
     assert.equal(m.tick, 1)
     assert.equal(a.hp, m.siege ? c.hp : c.survivalHp)
   }
+})
+
+test('Ultimate needs a full clip, spends it once and carries damage through protection', () => {
+  const m = setup(),
+    [a, b] = m.pilots
+  m.rocks = []
+  Object.assign(a, { x: 0, y: 0, ammo: c.magazine - 1 })
+  Object.assign(b, {
+    x: 7,
+    y: 15,
+    shield: 0,
+    solar: 1,
+    armor: 1,
+    duration: 20,
+    buff: 1,
+  })
+  assert.equal(shoot(m, a, 0, true), false)
+  assert.equal(a.ammo, c.magazine - 1)
+  a.ammo = c.magazine
+  begin(m)
+  assert.equal(shoot(m, a, 0, true), false)
+  run(m, c.hz * c.briefingSeconds)
+  assert.ok(shoot(m, a, 0, true))
+  assert.equal(a.ammo, 0)
+  assert.equal(shoot(m, a, 0, true), false)
+  assert.equal(m.shots.length, 1)
+  run(m, 4)
+  assert.equal(b.armor + b.solar, 0)
+  assert.equal(b.hp, c.survivalHp - 1)
+  assert.equal(m.shots.length, 0)
+  run(m, Math.ceil(c.refill * c.hz * c.magazine))
+  assert.equal(a.ammo, c.magazine)
+})
+test('Ultimate counts an elimination only once and stops at walls', () => {
+  const m = setup(),
+    [a, b] = m.pilots
+  Object.assign(a, { x: 0, y: 0 })
+  Object.assign(b, { x: 0, y: 24, hp: 1, shield: 0 })
+  m.rocks = [{ x: 0, y: 12, r: 3 }]
+  shoot(m, a, 0, true)
+  run(m, 5)
+  assert.equal(b.hp, 1)
+  m.rocks = []
+  run(m, Math.ceil(c.refill * c.hz * c.magazine))
+  shoot(m, a, 0, true)
+  run(m, 5)
+  assert.equal(a.kills, 1)
+  assert.equal(b.hp, 0)
 })

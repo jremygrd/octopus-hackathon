@@ -71,6 +71,7 @@ const timer = table(
 import {
   advance,
   begin,
+  shoot,
   c,
   enter,
   layout,
@@ -324,6 +325,14 @@ export const rushLeave = db.reducer({ code: t.string() }, (ctx, { code }) => {
     ctx.db.rushState.code.delete(code)
   }
 })
+export const rushUltimate = db.reducer(
+  { code: t.string(), angle: t.f64() },
+  (ctx, { code, angle }) => {
+    const m = readRace(ctx, code)
+    const p = m.pilots.find((p) => p.id === ctx.sender.toHexString())
+    if (p && shoot(m, p, angle, true)) writeRace(ctx, code, m)
+  },
+)
 export const rushDrive = db.reducer(
   {
     code: t.string(),

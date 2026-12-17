@@ -42,6 +42,7 @@ import RushDriveReducer from "./rush_drive_reducer";
 import RushJoinReducer from "./rush_join_reducer";
 import RushLeaveReducer from "./rush_leave_reducer";
 import RushStartReducer from "./rush_start_reducer";
+import RushUltimateReducer from "./rush_ultimate_reducer";
 
 // Import all procedure arg schemas
 
@@ -91,6 +92,7 @@ const reducersSchema = __reducers(
   __reducerSchema("rush_join", RushJoinReducer),
   __reducerSchema("rush_leave", RushLeaveReducer),
   __reducerSchema("rush_start", RushStartReducer),
+  __reducerSchema("rush_ultimate", RushUltimateReducer),
 );
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */

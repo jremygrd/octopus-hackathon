@@ -20,6 +20,8 @@
   "briefingSeconds": 4.5,
   "dropLife": 35,
   "bulletSpeed": 105,
+  "ultimateDamage": 3,
+  "ultimateExtraRadius": 3,
   "bulletLife": 1.6,
   "reload": 0.4,
   "innerRadius": 113,

@@ -907,7 +907,10 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       ).project(camera)
       if (Math.abs(head.x) > 1.3 || Math.abs(head.y) > 1.3) continue
       const age = (c.bulletLife * c.hz - s.life) / c.hz
-      const length = Math.min(17, Math.max(1, age * c.bulletSpeed + offset))
+      const length = Math.min(
+        s.ultimate ? 42 : 17,
+        Math.max(1, age * c.bulletSpeed + offset),
+      )
       const color = tint[m.siege ? (s.side ?? 0) : s.owner === live.id ? 0 : 1]
       laser(
         ink,
@@ -915,8 +918,8 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         ((1 - head.y) * h) / 2,
         s.angle,
         length * pixels,
-        color,
-        pixels,
+        s.ultimate ? '#ffbf16' : color,
+        pixels * (s.ultimate ? 2.75 : 1),
       )
     }
     if (!reduce)

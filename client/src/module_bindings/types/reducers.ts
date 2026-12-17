@@ -14,6 +14,7 @@ import RushDriveReducer from "../rush_drive_reducer";
 import RushJoinReducer from "../rush_join_reducer";
 import RushLeaveReducer from "../rush_leave_reducer";
 import RushStartReducer from "../rush_start_reducer";
+import RushUltimateReducer from "../rush_ultimate_reducer";
 
 export type CommandParams = __Infer<typeof CommandReducer>;
 export type JoinParams = __Infer<typeof JoinReducer>;
@@ -23,4 +24,5 @@ export type RushDriveParams = __Infer<typeof RushDriveReducer>;
 export type RushJoinParams = __Infer<typeof RushJoinReducer>;
 export type RushLeaveParams = __Infer<typeof RushLeaveReducer>;
 export type RushStartParams = __Infer<typeof RushStartReducer>;
+export type RushUltimateParams = __Infer<typeof RushUltimateReducer>;
 
