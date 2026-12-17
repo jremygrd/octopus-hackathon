@@ -1,5 +1,6 @@
 // Glue: server rows → scene, mouse input → reducer calls.
 import type { Identity } from 'spacetimedb';
+import { applyTranslations, createLanguagePicker, onLocaleChange, t, type MessageKey } from './i18n';
 import { connect } from './net';
 import { IsoScene } from './scene';
 import type { DbConnection } from './module_bindings';
@@ -8,11 +9,18 @@ import type { Unit } from './module_bindings/types';
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const statusEl = document.querySelector<HTMLParagraphElement>('#status')!;
 const playersEl = document.querySelector<HTMLParagraphElement>('#players')!;
+document.querySelector('#hud')!.append(createLanguagePicker());
+applyTranslations();
 const scene = new IsoScene(canvas);
 const selected = new Set<bigint>();
 
 let conn: DbConnection | null = null;
 let me: Identity | null = null;
+let status: { key: MessageKey; params?: Record<string, string> } = { key: 'status.connecting' };
+
+function renderStatus(): void {
+  statusEl.textContent = t(status.key, status.params);
+}
 
 function colorOf(c: DbConnection, owner: Identity): number {
   return c.db.player.identity.find(owner)?.color ?? 0xcccccc;
@@ -31,11 +39,14 @@ function show(c: DbConnection, u: Unit): void {
 
 function refreshPlayers(c: DbConnection): void {
   const online = [...c.db.player.iter()].filter(p => p.online);
-  playersEl.textContent = `${online.length} joueur(s) en ligne`;
+  playersEl.textContent = t('hud.playersOnline', { n: online.length });
 }
 
 connect({
-  onStatus: text => (statusEl.textContent = text),
+  onStatus: (key, params) => {
+    status = { key, params };
+    renderStatus();
+  },
   onReady: (c, identity) => {
     conn = c;
     me = identity;
@@ -50,6 +61,11 @@ connect({
     c.db.player.onUpdate(() => refreshPlayers(c));
     refreshPlayers(c);
   },
+});
+
+onLocaleChange(() => {
+  renderStatus();
+  if (conn) refreshPlayers(conn);
 });
 
 // --- Input: left drag = box select own units, left click = select one, right click = move ---
