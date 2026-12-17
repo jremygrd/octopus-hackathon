@@ -11,6 +11,11 @@ import JoinReducer from "../join_reducer";
 import LaunchReducer from "../launch_reducer";
 import LeaveReducer from "../leave_reducer";
 import ResumeReducer from "../resume_reducer";
+import RushDriveReducer from "../rush_drive_reducer";
+import RushJoinReducer from "../rush_join_reducer";
+import RushLeaveReducer from "../rush_leave_reducer";
+import RushStartReducer from "../rush_start_reducer";
+import RushUltimateReducer from "../rush_ultimate_reducer";
 import SetDifficultyReducer from "../set_difficulty_reducer";
 
 export type CommandParams = __Infer<typeof CommandReducer>;
@@ -18,5 +23,10 @@ export type JoinParams = __Infer<typeof JoinReducer>;
 export type LaunchParams = __Infer<typeof LaunchReducer>;
 export type LeaveParams = __Infer<typeof LeaveReducer>;
 export type ResumeParams = __Infer<typeof ResumeReducer>;
+export type RushDriveParams = __Infer<typeof RushDriveReducer>;
+export type RushJoinParams = __Infer<typeof RushJoinReducer>;
+export type RushLeaveParams = __Infer<typeof RushLeaveReducer>;
+export type RushStartParams = __Infer<typeof RushStartReducer>;
+export type RushUltimateParams = __Infer<typeof RushUltimateReducer>;
 export type SetDifficultyParams = __Infer<typeof SetDifficultyReducer>;
 

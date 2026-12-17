@@ -60,6 +60,16 @@ export const Departure = __t.object("Departure", {
 });
 export type Departure = __Infer<typeof Departure>;
 
+export const Drive = __t.object("Drive", {
+  key: __t.string(),
+  dx: __t.f64(),
+  dy: __t.f64(),
+  angle: __t.f64(),
+  fire: __t.bool(),
+  at: __t.i64(),
+});
+export type Drive = __Infer<typeof Drive>;
+
 export const Entity = __t.object("Entity", {
   id: __t.u32(),
   team: __t.u8(),
@@ -105,6 +115,14 @@ export const Presence = __t.object("Presence", {
 });
 export type Presence = __Infer<typeof Presence>;
 
+export const Pulse = __t.object("Pulse", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  code: __t.string(),
+  expire: __t.bool(),
+});
+export type Pulse = __Infer<typeof Pulse>;
+
 export const Record = __t.object("Record", {
   id: __t.u32(),
   owner: __t.string(),
@@ -127,6 +145,15 @@ export const RoomConfig = __t.object("RoomConfig", {
   level: __t.u8(),
 });
 export type RoomConfig = __Infer<typeof RoomConfig>;
+
+export const Rush = __t.object("Rush", {});
+export type Rush = __Infer<typeof Rush>;
+
+export const RushState = __t.object("RushState", {
+  code: __t.string(),
+  state: __t.string(),
+});
+export type RushState = __Infer<typeof RushState>;
 
 export const Simulation = __t.object("Simulation", {
   code: __t.string(),

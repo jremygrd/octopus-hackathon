@@ -1,13 +1,13 @@
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 const browser = await chromium.launch({
-  channel: 'chrome',
+  channel: process.env.CHROME_CHANNEL,
   headless: true,
   args: ['--enable-unsafe-swiftshader'],
 })
 const issues = []
 const url = process.env.SURGE_URL || 'http://127.0.0.1:5173/'
-const page = async (target = url) => {
+const page = async (target = url + '?strategy') => {
   const p = await browser.newPage({
     locale: 'fr-FR',
     viewport: { width: 1360, height: 840 },

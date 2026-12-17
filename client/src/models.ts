@@ -48,7 +48,7 @@ export function bake(g: T.Group) {
   g.clear().add(mesh)
   return g
 }
-function piece(
+export function piece(
   g: T.Group,
   geom: T.BufferGeometry,
   color: number,
@@ -62,7 +62,7 @@ function piece(
   g.add(mesh)
   return mesh
 }
-function box(
+export function box(
   g: T.Group,
   c: number,
   x: number,
@@ -74,7 +74,7 @@ function box(
 ) {
   return piece(g, new T.BoxGeometry(w, h, d), c, x, y, z)
 }
-function drum(
+export function drum(
   g: T.Group,
   c: number,
   x: number,
@@ -87,7 +87,13 @@ function drum(
 ) {
   return piece(g, new T.CylinderGeometry(top, r, h, n), c, x, y, z)
 }
-function beam(g: T.Group, c: number, a: number[], b: number[], r: number) {
+export function beam(
+  g: T.Group,
+  c: number,
+  a: number[],
+  b: number[],
+  r: number,
+) {
   const start = new T.Vector3().fromArray(a),
     end = new T.Vector3().fromArray(b)
   const mid = start.clone().lerp(end, 0.5),
@@ -178,21 +184,27 @@ export function steam() {
   return { node, animate }
 }
 
-function rotor(g: T.Group, x: number, z: number, s: number) {
+export function rotor(
+  g: T.Group,
+  x: number,
+  z: number,
+  s: number,
+  paint = colors[2],
+) {
   const mast = group(g, x, 0, z)
   mast.scale.setScalar(s)
   drum(mast, steel, 0, 0.7, 0, 2, 1.4)
   drum(mast, ivory, 0, 10, 0, 1, 19, 0.52)
-  drum(mast, colors[2], 0, 6, 0, 1, 2)
+  drum(mast, paint, 0, 6, 0, 1, 2)
   const hub = new T.Group()
   for (let i = 0; i < 3; i++) {
     const a = group(hub)
     a.rotation.z = (Math.PI * 2 * i) / 3 + 0.3
     box(a, ivory, 0, 4.4, 0, 1.2, 8, 0.35).rotation.z = -0.09
-    box(a, colors[2], 0.42, 8.5, 0, 1, 2, 0.36)
+    box(a, paint, 0.42, 8.5, 0, 1, 2, 0.36)
   }
   box(hub, steel, 0, 0, -0.8, 2, 2, 3)
-  box(hub, colors[2], 0, 0, 0.4, 1.5, 1.5, 1)
+  box(hub, paint, 0, 0, 0.4, 1.5, 1.5, 1)
   bake(hub)
   hub.position.set(x, 19 * s, z + s)
   hub.scale.setScalar(s)
@@ -203,9 +215,14 @@ function rotor(g: T.Group, x: number, z: number, s: number) {
     },
   }
 }
-export function base(g: T.Group, i: number, plants: number, armed: boolean) {
-  const c = colors[i],
-    body = group(g),
+export function base(
+  g: T.Group,
+  i: number,
+  plants: number,
+  armed: boolean,
+  c = colors[i],
+) {
+  const body = group(g),
     parts: Mechanism[] = []
   body.rotation.y = i === 1 ? -0.53 : reactorAngle
   drum(body, steel, 0, 0.6, 0, 11, 1.2, 11, 10)
@@ -213,7 +230,7 @@ export function base(g: T.Group, i: number, plants: number, armed: boolean) {
     drum(body, c, 0, 4, 0, 10, 6, 10)
     drum(body, black, 0, 7, 0, 10.3, 1)
     drum(body, c, 0, 9.5, 0, 10, 4, 8)
-    drum(body, 0xfc66b6, 0, 12.5, 0, 8, 2, 4.5)
+    drum(body, c === colors[2] ? 0xfc66b6 : c, 0, 12.5, 0, 8, 2, 4.5)
     drum(body, black, 0, 13.7, 0, 3.8, 0.5)
     drum(body, glass, 0, 14, 0, 2.4, 0.4)
     for (let j = 0; j < 8; j++) {
@@ -226,7 +243,7 @@ export function base(g: T.Group, i: number, plants: number, armed: boolean) {
       box(arm, glass, 0, 9.6, 9.45, 3, 0.38, 0.4)
     }
     for (let j = 0; j < plants; j++)
-      parts.push(rotor(g, -13 + 10 * j, -10 - j * 2, 1.05 - 0.13 * j))
+      parts.push(rotor(g, -13 + 10 * j, -10 - j * 2, 1.05 - 0.13 * j, c))
   } else if (i === 0) {
     for (const x of [-5, 5]) {
       drum(body, c, x, 3, 0, 5.4, 6, 4)
@@ -365,8 +382,7 @@ function rig(g: T.Group) {
       4 + (i % 2),
     )
 }
-export function truck(g: T.Group, i: number, armor: boolean) {
-  const c = colors[i]
+export function truck(g: T.Group, i: number, armor: boolean, c = colors[i]) {
   for (const x of [-2, 2])
     for (const z of [-2.4, 2.4]) {
       drum(g, black, x, 1.1, z, 1.4, 1.35).rotation.z = Math.PI / 2
@@ -415,7 +431,7 @@ export function truck(g: T.Group, i: number, armor: boolean) {
   g.scale.setScalar(armor ? 1.38 : 1.04)
   bake(g)
 }
-export function planet(g: T.Group, m: Board, seed: number) {
+export function planet(g: T.Group, m: Board, seed: number, rush = false) {
   const rand = () =>
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
   const corners = [
@@ -478,6 +494,48 @@ export function planet(g: T.Group, m: Board, seed: number) {
     for (let j = 0; j < pos.count; j++)
       if (pos.getY(j) > 0) pos.setX(j, pos.getX(j) + p.r * 0.22)
     piece(b, geo, 0xe1a16a, 0, h * 0.46, 0).rotation.y = rand() * 6
+    if (rush) {
+      // Desert outposts share the rock footprint and its collision disk.
+      const site = group(b, 0, h * 0.95, 0)
+      site.scale.setScalar(Math.min(1.25, p.r / 9))
+      site.rotation.y = rand() - 0.5
+      if (p.r >= 6 && rand() < 0.52) {
+        drum(site, steel, 0, 1.1, 0, 0.65, 3)
+        const panel = group(site, 0, 3, 0)
+        panel.rotation.x = 0.45
+        box(panel, ivory, 0, 0, 0, 8, 0.35, 5)
+        for (let x = -3; x <= 3; x += 2)
+          for (const z of [-1.15, 1.15])
+            box(panel, 0x325582, x, 0.22, z, 1.85, 0.22, 2.1)
+      } else {
+        drum(site, 0x3e875d, 0, 1.8, 0, 0.85, 4.6, 0.65, 6)
+        for (const sign of [-1, 1]) {
+          beam(site, 0x4b9865, [0, 1, 0], [sign * 1.7, 1.6, 0], 0.48)
+          drum(site, 0x4b9865, sign * 1.7, 2, 0, 0.52, 1.4)
+        }
+      }
+      for (let j = 0; j < 5; j++) {
+        const a = j * 2.4
+        const tuft = group(
+          b,
+          Math.cos(a) * p.r * 1.13,
+          0.1,
+          Math.sin(a) * p.r * 1.13,
+        )
+        tuft.rotation.y = a
+        for (const k of [-1, 0, 1])
+          box(
+            tuft,
+            k ? 0xb08741 : 0x9c9949,
+            k * 0.55,
+            0.66,
+            0,
+            0.47,
+            1.65,
+            0.42,
+          ).rotation.z = -k * 0.6
+      }
+    }
     for (let j = 0; j < 7; j++) {
       const a = (j * 6.28) / 7,
         r = p.r * (0.12 + rand() * 0.3)

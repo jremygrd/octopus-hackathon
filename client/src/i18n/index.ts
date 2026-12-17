@@ -48,7 +48,8 @@ export function t(
   key: MessageKey,
   params: Record<string, string | number> = {},
 ): string {
-  const template = locales[current].messages[key] ?? fr[key]
+  // Une clé inconnue (calculée) s'affiche telle quelle au lieu de planter le rendu.
+  const template = locales[current].messages[key] ?? fr[key] ?? key
   return template.replace(/\{(\w+)\}/g, (match, name: string) =>
     name in params ? String(params[name]) : match,
   )
@@ -64,7 +65,8 @@ export function list(items: string[]) {
   return new Intl.ListFormat(current, { type: 'conjunction' }).format(items)
 }
 
-type FactionField = 'product' | 'plant' | 'role' | 'drone' | 'defense' | 'vehicle'
+type FactionField =
+  'product' | 'plant' | 'role' | 'drone' | 'defense' | 'vehicle'
 /** Nom traduit d'une ressource, d'un bâtiment ou d'un équipement propre à une faction (0, 1, 2). */
 export function faction(team: number, field: FactionField) {
   return t(('faction.' + team + '.' + field) as MessageKey)
@@ -75,7 +77,10 @@ const serverKeys = (Object.keys(fr) as MessageKey[]).filter((k) =>
 )
 /** Traduit un message du module SpacetimeDB (toujours en français), tel quel s'il est inconnu. */
 export function fromServer(message: string) {
-  const key = serverKeys.find((k) => message.includes(fr[k]))
+  // Le texte le plus long l'emporte : « Salon complet » est contenu dans un autre message.
+  const key = serverKeys
+    .filter((k) => message.includes(fr[k]))
+    .sort((a, b) => fr[b].length - fr[a].length)[0]
   return key ? t(key) : message
 }
 
@@ -111,11 +116,16 @@ export function onLocaleChange(listener: (locale: Locale) => void) {
 }
 
 /** Liste déroulante des langues, liée à setLocale. */
-export function languagePicker(select: HTMLSelectElement) {
+export function languagePicker(
+  select = document.getElementById('language') as HTMLSelectElement,
+) {
+  select.setAttribute('data-i18n-aria-label', 'page.language')
+  select.setAttribute('data-i18n-title', 'page.language')
   for (const [code, { label }] of Object.entries(locales))
     select.add(new Option(label, code, false, code === current))
   select.onchange = () => {
     if (isLocale(select.value)) setLocale(select.value)
   }
   onLocaleChange((next) => (select.value = next))
+  return select
 }

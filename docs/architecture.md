@@ -73,3 +73,47 @@ Env variable **names** are listed in `.env.example`. Never document values here.
 
 Pushes to `surge-louis` deploy the game to its dedicated environment.
 See [deployment](deploy.md) and [ADR 0004](decisions/0004-per-person-environment-branches.md).
+
+## Power Rush
+
+Open `?rush` to play. Both modes freeze simulation for a 4.5-second briefing with a final three-second countdown. Survival gives each pilot one life with six HP. Siege pilots start and respawn with four HP. Random wind and solar sites take five seconds to build and stay active for twenty seconds. Every two seconds in range a turbine restores one HP up to six or a solar panel adds one shield point up to three. Shield points absorb shells. After 18 seconds pollution closes in over 105 seconds. Outside the safe circle players lose one HP per second and cannot heal. The last surviving player wins. Simultaneous final eliminations draw. Eliminated players spectate until the result or leave from the corner. Construction timers and charge rings follow simulation ticks. Particle effects interpolate locally and respect reduced motion.
+
+Players have a three-shot magazine and regenerate one round every 1.15 seconds before upgrades. Ultimate (yellow button or E) spends a full magazine on one wider beam worth three damage. Armor and solar shields absorb damage first. The beam stops at the first opponent, wall or enemy HQ. The arena grows with the lobby. Survival spawns sit at equal angular intervals on a single ring. Starting locks the map and roster, with reconnects allowed. Bushes hide a pilot from opponents beyond 9 m. Bots discard cached firing orders when they lose sight of a target. Shooting or taking a hit reveals the pilot for 1.2 seconds. While in cover the pilot cannot see enemies beyond 37 m, even when revealed.
+
+The rules and settings live in `server/src/rush.ts` and `server/src/rush.json`. See [ADR 0009](decisions/0009-power-rush.md). For phone invitations use a host reachable from both devices. A localhost QR only works on the host itself.
+
+With a local server running, run `cd client && node tests/rush.mjs` with Playwright Chromium installed or set `CHROME_CHANNEL=chrome`. Set `SURGE_URL` to override the Vite URL.
+
+## Launch and Siege
+
+The root screen links to strategy (`?strategy`) and Power Rush (`?rush`). Strategy invites use `?salon=CODE`. Power Rush invitations carry the room code and, for Siege, the `siege` flag. The server owns the room rules.
+
+Run `node tests/modes.mjs` from `client/` to verify both routes, language persistence, the strategy intro and the Power Rush demo. Run `node tests/presence.mjs` to test strategy reconnect and room expiry. Both accept `SURGE_URL` with a trailing slash. When an older strategy room has no difficulty record, the first reconnect restores its first human seat as host with the default difficulty.
+
+Siege randomly chooses the first side, then alternates teams to keep them balanced. Both teams draw from the central lane. Each speed or burst battery adds 10% movement speed or reduces reload time by 10%, up to three levels. A heart battery adds one HQ hit point up to 45. Each tower loses one bonus level every 15 seconds, with HQ decay stopping at 30 HP. Damage below 30 can be repaired permanently. Depositing at least two batteries cumulatively at each of any two towers unlocks attacks for the rest of the round. There is no friendly fire or round timer. Leaving the last seat on a team forfeits the round. The server reclaims a Siege with no client inputs for two minutes.
+
+Both Power Rush modes spawn random pickups on open ground at kickoff and every 12 seconds. A new pickup replaces the previous personal buff. Turbo gives 50% more speed, Blindage absorbs two hits, and Rafale halves reload time. Effects last up to ten seconds or until knockout. Team upgrades stack with these effects.
+
+Run the room browser test with `SIEGE=1 node tests/rush.mjs` from the client directory for the two-team variant.
+
+## Power Rush practice
+
+Use **Jouer avec IA** or open `?rush&bots=6` for free-for-all and `?rush&bots=6&siege` for 3v3. The number includes the human. Practice supports up to ten pilots (5v5). Solo games run in the browser with the shared simulation and per-pilot visibility rules. They never join or populate a multiplayer room. Escape pauses the match. Switching tabs also pauses it. Reloading starts a fresh round.
+
+Tune practice sizes and bot reaction settings in `client/src/practice.json`. Run `node tests/practice.mjs` from the client directory against the running Vite instance.
+
+## Power Rush terrain
+
+Free-for-all repeats the same sector around the center for every player. Construction zones spawn on open terrain within the safe area. Personal bonuses still spawn randomly.
+
+In Siege, batteries only power the three rear relays. Players can carry three. Batteries keep spawning throughout the match and unused batteries stay with the carrier when a tower is full.
+
+The three central pads first release one battery each after five seconds. Each pad refills independently after collection. The interval is five seconds for 2–4 pilots, seven for 5–7, ten for 8–15 and twelve for 16–30. From 16 pilots two outer pads join six seconds after the central pads. The starting roster fixes the rate. The terrain is mirrored. Each base connects to three indestructible relays behind it. Their icons and colors match the HUD and radar. Only the core takes building damage.
+
+## Power Rush on phones
+
+Siege uses the same original eight-armed octopus in light blue and pink. The side determines its color. The optional lobby demo plays staged scenes in an isolated local match with the normal rules and renderer. Survival uses automatically assigned human outfits and highlights the local player in blue and rivals in pink. Strategy keeps its company picker.
+
+Open the deployed game, create a room and scan the QR with a second device. The QR, copy and share buttons use the same room URL. A localhost URL only works on the host computer. Touch controls track each thumb independently. The blue stick sets both movement and aim. Releasing it retains the last heading. Tap the pink fire button for one shot or hold to keep firing. Coarse pointers use a lower render resolution without dynamic shadows.
+
+Power Rush renders shells on a continuous clock bounded to one tick around the latest snapshot. The simulation owns impacts. On desktop the mouse controls the weapon independently of movement. Only the local ammunition arc is shown. Carried cells follow visible pilots and disappear when their carrier is hidden. In Survival the guide points injured pilots to an active turbine and warns of approaching pollution. Mobile entry requests fullscreen on a user gesture and follows the device orientation.

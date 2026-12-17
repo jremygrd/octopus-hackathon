@@ -1,7 +1,8 @@
+import { pilot, mascot } from './rushPilot'
 import * as T from 'three'
 import { group, model } from './models'
 
-export type Portrait = (team: number, kind: string) => string
+export type Portrait = (team: number, kind: string, paint?: number) => string
 
 // Une passe hors écran par modèle et par faction, sans second contexte WebGL.
 export function portraits(renderer: T.WebGLRenderer): Portrait {
@@ -21,13 +22,19 @@ export function portraits(renderer: T.WebGLRenderer): Portrait {
   canvas.width = canvas.height = size
   const ctx = canvas.getContext('2d')!
   const image = ctx.createImageData(size, size)
-  return (team, kind) => {
-    const key = kind === 'mine' ? kind : team + '/' + kind
+  return (team, kind, paint) => {
+    const key = kind === 'mine' ? kind : team + '/' + kind + '/' + paint
     const saved = cache.get(key)
     if (saved) return saved
     const body = group(scene)
-    model(body, team, kind)
-    camera.position.set(-48, kind === 'worker' ? 74 : 48, 72)
+    if (kind === 'mascot' && paint !== undefined) mascot(body, team, paint)
+    else if (kind === 'pilot' && paint !== undefined) pilot(body, team, paint)
+    else model(body, team, kind)
+    camera.position.set(
+      -48,
+      kind === 'pilot' ? 22 : kind === 'worker' ? 74 : 48,
+      72,
+    )
     camera.lookAt(0, 0, 0)
     camera.updateMatrixWorld()
     body.updateWorldMatrix(true, true)

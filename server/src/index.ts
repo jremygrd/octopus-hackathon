@@ -102,7 +102,45 @@ const departure = table(
     owner: t.string(),
   },
 )
+import {
+  advance,
+  begin,
+  shoot,
+  c,
+  enter,
+  layout,
+  perspectiveRace,
+  race,
+  type Race,
+} from './rush.ts'
+const rushState = table(
+  {},
+  { code: t.string().primaryKey(), state: t.string() },
+)
+const drive = table(
+  {},
+  {
+    key: t.string().primaryKey(),
+    dx: t.f64(),
+    dy: t.f64(),
+    angle: t.f64(),
+    fire: t.bool(),
+    at: t.i64(),
+  },
+)
+const pulse = table(
+  {},
+  {
+    scheduledId: t.u64().primaryKey().autoInc(),
+    scheduledAt: t.scheduleAt(),
+    code: t.string(),
+    expire: t.bool(),
+  },
+)
 const db = schema({
+  rushState,
+  drive,
+  pulse,
   simulation,
   board,
   timer,
@@ -128,6 +166,19 @@ export const standings = db.view(
       ...score,
       mine: owner === me,
     }))
+  },
+)
+export const rush = db.view(
+  { name: 'rush', public: true },
+  t.array(rushState.rowType),
+  (ctx) => {
+    const id = ctx.sender.toHexString()
+    const rows = []
+    for (const row of ctx.db.rushState.iter()) {
+      const view = perspectiveRace(JSON.parse(row.state), id)
+      if (view) rows.push({ code: row.code, state: JSON.stringify(view) })
+    }
+    return rows
   },
 )
 export const arena = db.view(
@@ -200,6 +251,12 @@ export const setDifficulty = db.reducer(
   },
 )
 function attach(ctx: Ctx, code: string) {
+  // Legacy strategy rooms predate AI settings. Restore their host on reconnect.
+  if (!ctx.db.roomConfig.code.find(code)) {
+    const host =
+      lookup(ctx, code).players.find(human)?.owner ?? ctx.sender.toHexString()
+    ctx.db.roomConfig.insert({ code, host, level: 0 })
+  }
   const connection = ctx.connectionId
   if (!connection) throw new SenderError('Connexion requise')
   const owner = ctx.sender.toHexString()
@@ -415,5 +472,153 @@ export const clock = db.reducer(
       if (m.phase === 'playing') return
     }
     ctx.db.timer.scheduledId.delete(event.scheduledId)
+  },
+)
+
+function readRace(ctx: Ctx, code: string): Race {
+  const row = ctx.db.rushState.code.find(code)
+  if (!row) throw new SenderError('Salon introuvable')
+  return JSON.parse(row.state)
+}
+function writeRace(ctx: Ctx, code: string, m: Race) {
+  ctx.db.rushState.code.update({ code, state: JSON.stringify(m) })
+}
+function expiry(ctx: Ctx, code: string, seconds: number) {
+  ctx.db.pulse.insert({
+    code,
+    scheduledId: 0n,
+    expire: true,
+    scheduledAt: ScheduleAt.time(
+      ctx.timestamp.microsSinceUnixEpoch + BigInt(seconds * 1000000),
+    ),
+  })
+}
+function clearTimers(ctx: Ctx, code: string) {
+  for (const task of ctx.db.pulse.iter())
+    if (task.code === code) ctx.db.pulse.scheduledId.delete(task.scheduledId)
+}
+export const rushJoin = db.reducer(
+  {
+    code: t.string(),
+    name: t.string(),
+    team: t.u8(),
+    create: t.bool(),
+    siege: t.bool(),
+  },
+  (ctx, { code, name, team, create, siege }) => {
+    if (!/^[A-Z0-9]{5}$/.test(code))
+      throw new SenderError('Code à cinq caractères requis')
+    if (create) {
+      if (ctx.db.rushState.code.find(code))
+        throw new SenderError('Code déjà utilisé')
+      ctx.db.rushState.insert({
+        code,
+        state: JSON.stringify(race(() => ctx.random(), siege)),
+      })
+      expiry(ctx, code, 1800)
+    }
+    const m = readRace(ctx, code)
+    try {
+      enter(m, ctx.sender.toHexString(), name, team)
+    } catch (e) {
+      throw new SenderError(String(e))
+    }
+    writeRace(ctx, code, m)
+  },
+)
+export const rushStart = db.reducer({ code: t.string() }, (ctx, { code }) => {
+  const m = readRace(ctx, code)
+  if (m.phase !== 'ready' || m.pilots[0]?.id !== ctx.sender.toHexString())
+    throw new SenderError('Départ réservé à l’hôte')
+  if (m.pilots.length < 2) throw new SenderError('Il faut deux pilotes')
+  clearTimers(ctx, code)
+  begin(m)
+  writeRace(ctx, code, m)
+  ctx.db.pulse.insert({
+    code,
+    scheduledId: 0n,
+    expire: false,
+    scheduledAt: ScheduleAt.interval(BigInt(1000000 / c.hz)),
+  })
+})
+export const rushLeave = db.reducer({ code: t.string() }, (ctx, { code }) => {
+  const m = readRace(ctx, code),
+    id = ctx.sender.toHexString()
+  m.pilots = m.pilots.filter((p) => p.id !== id)
+  if (m.siege && m.phase === 'live')
+    for (const [i, core] of m.cores.entries())
+      if (!m.pilots.some((p) => p.side === i)) core.hp = 0
+  layout(m)
+  ctx.db.drive.key.delete(code + id)
+  if (m.pilots.length) writeRace(ctx, code, m)
+  else {
+    clearTimers(ctx, code)
+    ctx.db.rushState.code.delete(code)
+  }
+})
+export const rushUltimate = db.reducer(
+  { code: t.string(), angle: t.f64() },
+  (ctx, { code, angle }) => {
+    const m = readRace(ctx, code)
+    const p = m.pilots.find((p) => p.id === ctx.sender.toHexString())
+    if (p && shoot(m, p, angle, true)) writeRace(ctx, code, m)
+  },
+)
+export const rushDrive = db.reducer(
+  {
+    code: t.string(),
+    dx: t.f64(),
+    dy: t.f64(),
+    angle: t.f64(),
+    fire: t.bool(),
+  },
+  (ctx, { code, dx, dy, angle, fire }) => {
+    const id = ctx.sender.toHexString(),
+      key = code + id
+    if (
+      ![dx, dy, angle].every(Number.isFinite) ||
+      Math.abs(dx) > 1 ||
+      Math.abs(dy) > 1
+    )
+      return
+    const row = {
+      key,
+      dx,
+      dy,
+      angle,
+      fire,
+      at: ctx.timestamp.microsSinceUnixEpoch,
+    }
+    if (ctx.db.drive.key.find(key)) ctx.db.drive.key.update(row)
+    else if (readRace(ctx, code).pilots.some((p) => p.id === id))
+      ctx.db.drive.insert(row)
+  },
+)
+export const rushTick = db.reducer(
+  { onSchedule: pulse },
+  { event: pulse.rowType },
+  (ctx, { event }) => {
+    if (!ctx.sender.isEqual(ctx.databaseIdentity))
+      throw new SenderError('Horloge réservée')
+    const { code } = event,
+      m = readRace(ctx, code)
+    if (event.expire || (m.siege && m.idle >= 120 * c.hz)) {
+      if (!event.expire) ctx.db.pulse.scheduledId.delete(event.scheduledId)
+      for (const p of m.pilots) ctx.db.drive.key.delete(code + p.id)
+      ctx.db.rushState.code.delete(code)
+      return
+    }
+    const inputs = new Map()
+    for (const p of m.pilots) {
+      const d = ctx.db.drive.key.find(code + p.id)
+      if (d && ctx.timestamp.microsSinceUnixEpoch - d.at < 400000n)
+        inputs.set(p.id, d)
+    }
+    advance(m, inputs, () => ctx.random())
+    writeRace(ctx, code, m)
+    if (m.phase === 'done') {
+      ctx.db.pulse.scheduledId.delete(event.scheduledId)
+      expiry(ctx, code, 300)
+    }
   },
 )

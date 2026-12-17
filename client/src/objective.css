@@ -1,0 +1,75 @@
+.briefing {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 18px;
+  width: min(550px, 94%);
+  padding: 13px 20px 15px;
+  text-align: center;
+  background: linear-gradient(115deg, #112636f7, #213e51f7);
+  color: var(--milk);
+  pointer-events: none;
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
+  border-bottom: 4px solid var(--gold);
+  text-transform: none;
+}
+.briefing small {
+  font: 700 14px var(--title);
+  color: #89ddd7;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+}
+.briefing strong {
+  display: block;
+  color: var(--gold);
+  font-size: clamp(22px, 3vw, 31px);
+  margin: 4px 0;
+}
+.briefing p {
+  font:
+    500 16px/1.26 Barlow,
+    sans-serif;
+  color: var(--milk);
+}
+#race.briefing-open :is(#keys, #hint) {
+  visibility: hidden;
+}
+#hud .briefing {
+  bottom: calc(var(--console) + 18px);
+}
+#strategy-goal {
+  position: absolute;
+  top: var(--rail);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--gold);
+  padding: 6px 12px;
+  text-align: center;
+}
+@media (pointer: coarse), (max-width: 740px) {
+  .briefing {
+    bottom: clamp(144px, 21dvh, 185px);
+    padding: 9px 12px;
+  }
+  .briefing p {
+    font-size: 14px;
+  }
+}
+@media (max-height: 520px) {
+  .briefing {
+    bottom: 5px;
+    width: min(56%, 520px);
+    padding: 5px 8px;
+  }
+  .briefing small {
+    display: none;
+  }
+  .briefing strong {
+    font-size: 17px;
+  }
+  .briefing p {
+    font-size: 13px;
+  }
+}

@@ -23,7 +23,7 @@ Push to `surge-louis` / `surge-jeremy` → same thing for that environment. The 
 Add an environment: a line in `infra/environments.tsv`, the branch in `.github/workflows/deploy.yml` and `ci.yml`,
 then `scripts/infra.sh`, then push the branch.
 
-A breaking schema change in `server/` **wipes the game data** on publish (`--delete-data=on-conflict`).
+Publishing uses `--delete-data=never`. Client changes can require a refresh. An incompatible storage migration stops publication and preserves the existing database.
 
 ## First setup / infra changes (human, AWS admin credentials)
 
@@ -45,6 +45,10 @@ If the stack is recreated in another account, update `AWS_ROLE_ARN` in `.github/
 | Roll back | re-run the deploy workflow of an older commit, or on the host set `TAG=` in `/opt/<project>/.env` and `docker compose -p <project> up -d` |
 | Wipe one environment's game | on the host: `docker compose -p <project> down -v && docker compose -p <project> up -d` (also drops its server keys) |
 | Delete everything | delete the `octopus-hackathon-env-*` stacks, then `octopus-hackathon`, then the `octopus-hackathon-cert*` stacks (us-east-1) |
+
+## Preview disk space
+
+Before pulling images on `surge-jeremy`, the workflow checks its twelve latest successful deployments. It keeps the two newest distinct releases and removes older local Docker image tags without force. The registry, containers and volumes are untouched by this step. If GitHub history is unavailable the deploy proceeds without this cleanup.
 
 ## Gotchas
 

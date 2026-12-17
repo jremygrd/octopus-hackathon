@@ -11,7 +11,7 @@
     <meta name="theme-color" content="#172936" />
   </head>
   <body>
-    <main id="app">
+    <main id="app" hidden>
       <section id="field">
         <header>
           <h1>SU<span>R</span>GE</h1>
@@ -87,6 +87,7 @@
           </button>
         </div>
         <div id="setup">
+          <a class="rush-link" href="./" data-i18n="lobby.modes">←　Modes de jeu</a>
           <h2 data-i18n="lobby.setupTitle">Choisis ta faction</h2>
           <p data-i18n="lobby.setupIntro">Choisis ta compagnie ou laisse tourner la roue.</p>
           <div id="dial">
@@ -422,6 +423,6 @@
       <div id="rankingList" aria-live="polite"></div>
       <form method="dialog"><button class="primary" data-i18n="settings.close">Fermer</button></form>
     </dialog>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/entry.ts"></script>
   </body>
 </html>

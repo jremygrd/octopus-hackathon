@@ -729,3 +729,14 @@ input::placeholder {
   right: 1px;
   bottom: 1px;
 }
+.rush-link {
+  display:block;
+  color:var(--gold);
+  font:700 18px var(--title);
+  text-transform:uppercase;
+  text-decoration:none;
+  padding:10px 0;
+  border-block:1px solid #527184;
+  margin-bottom:16px;
+}
+.rush-link:hover {color:white}

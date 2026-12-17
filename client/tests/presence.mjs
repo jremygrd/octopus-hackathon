@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 // Test local du dernier départ. La première sortie est explicite, la seconde
 // correspond à un onglet fermé. Le lobby reste ouvert sur la même identité.
 const browser = await chromium.launch({
-  channel: 'chrome',
+  channel: process.env.CHROME_CHANNEL,
   headless: true,
   args: ['--enable-unsafe-swiftshader'],
 })
@@ -17,7 +17,9 @@ try {
   async function lobby() {
     const p = await context.newPage()
     p.setDefaultTimeout(15000)
-    await p.goto('http://127.0.0.1:5173/')
+    await p.goto(
+      (process.env.SURGE_URL || 'http://127.0.0.1:5173/') + '?strategy',
+    )
     await p.waitForSelector('#connection.ok')
     return p
   }

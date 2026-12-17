@@ -1,3 +1,4 @@
+import { rushFr } from './rush.fr.ts'
 // Langue source. Chaque autre langue doit fournir exactement ces clés (vérifié par le compilateur).
 // {nom} est remplacé par un paramètre. Les clés server.* reprennent mot pour mot les messages
 // que le module SpacetimeDB renvoie (server/src) : le client les reconnaît et les traduit.
@@ -405,6 +406,16 @@ export const fr = {
   'server.roomFull': 'Salon complet',
   'server.factionTaken': 'Faction déjà prise',
   'server.clockReserved': 'Horloge réservée au serveur',
+
+  'launch.choose': 'Choisis ton mode de jeu',
+  'launch.strategyMeta': 'Stratégie　 /　 1 – 3 joueurs',
+  'launch.strategyDo': 'Protège ton QG et détruis les deux QG adverses.',
+  'launch.command': 'Commander　→',
+  'launch.rushMeta': 'Action　 /　 1 – 30 joueurs',
+  'launch.rushDo': 'Survis au nuage de pollution en solo ou détruis le QG adverse en équipe.',
+  'launch.pilot': 'Piloter　→',
+  'lobby.modes': '←　Modes de jeu',
+  ...rushFr,
 } as const
 
 export type MessageKey = keyof typeof fr
