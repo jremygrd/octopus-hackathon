@@ -36,6 +36,42 @@ try {
     await a.click('#choices .c' + seat)
     assert.ok((await a.textContent('#loadout')).includes(kit))
   }
+  await a.click('#learn')
+  await a.waitForSelector('#guide:visible')
+  assert.match(await a.innerText('#guideCount'), /1 \/ 7/)
+  const hover = async (selector, pattern) => {
+    const rect = await a.locator(selector).first().boundingBox()
+    assert.ok(rect)
+    await a.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2)
+    await a.waitForSelector('.contact:visible')
+    assert.match(await a.innerText('.contact'), pattern)
+  }
+  await hover('.entity[data-kind=hq]', /QG · OCTOPUS/i)
+  await shot(a, 'guide')
+  await hover('.entity.enemy', /Ennemi/i)
+  await hover('.deposit:not([hidden])', /Filon de métal/i)
+  await a.click('#guideNext')
+  await a.click('#guideNext')
+  await a.waitForSelector('.contact', { state: 'hidden' })
+  await a.setViewportSize({ width: 390, height: 844 })
+  await shot(a, 'guide-phone')
+  await a.setViewportSize({ width: 1360, height: 840 })
+  await a.keyboard.press('Escape')
+  await a.waitForSelector('#guide', { state: 'hidden' })
+  await a.click('#help')
+  assert.match(await a.innerText('#guideText'), /Planeur/)
+  for (let i = 0; i < 4; i++) await a.click('#guideNext')
+  await a.keyboard.press('F2')
+  const trainingTarget = await a.locator('.entity.enemy').boundingBox()
+  await a.mouse.click(trainingTarget.x + 1, trainingTarget.y + 1, {
+    button: 'right',
+  })
+  await a.waitForSelector('.entity[data-kind=scout][data-mode=attack]')
+  await a.click('#guideNext')
+  await a.waitForSelector('#guide', { state: 'hidden' })
+  await a.click('#hud .exit')
+  await a.waitForSelector('#setup:visible')
+  console.log('Tutoriel, survol et attaque en solo vérifiés')
   await a.click('#create')
   await a.waitForSelector('#room:visible')
   const code = await a.innerText('#room')
@@ -59,11 +95,37 @@ try {
   console.log('3 factions synchronisées')
   await a.click('#start')
   for (const p of [a, b, c]) await p.waitForSelector('#hud:visible')
+  await a.click('#help')
+  assert.match(await a.innerText('#guideCount'), /1 \/ 7/)
+  await a.click('#guideClose')
   const center = async (selector) => {
     const box = await a.locator(selector).first().boundingBox()
     assert.ok(box, selector)
     return [box.x + box.width / 2, box.y + box.height / 2]
   }
+  const visibleOrders = () =>
+    a
+      .locator('#orders .order:visible')
+      .evaluateAll((buttons) => buttons.map((button) => button.dataset.icon))
+  assert.deepEqual(await visibleOrders(), [
+    'factory',
+    'plant',
+    'tower',
+    'assault',
+    'stop',
+  ])
+  await a.keyboard.press('Escape')
+  assert.deepEqual(await visibleOrders(), [])
+  await a.mouse.click(
+    ...(await center('.entity[data-kind=worker][data-mode=idle]')),
+  )
+  assert.deepEqual(await visibleOrders(), [
+    'factory',
+    'plant',
+    'tower',
+    'assault',
+    'stop',
+  ])
   const own = '.entity[data-team="2"]',
     scout = own + '[data-kind=scout]',
     factory = own + '[data-kind=factory]'
@@ -169,6 +231,7 @@ try {
   await a.mouse.move(x + 14, y + 14, { steps: 5 })
   await a.mouse.up()
   await a.waitForSelector(scout + '.chosen')
+  assert.deepEqual(await visibleOrders(), ['assault', 'stop'])
 
   await a.mouse.click(cx + 12, cy - 5, { button: 'right' })
   await a.waitForSelector(scout + '[data-mode=move]')
@@ -189,6 +252,7 @@ try {
   )
   await a.mouse.click(buildX + scale * 15, buildY, { button: 'right' })
   await a.waitForSelector('.flag:visible')
+  assert.deepEqual(await visibleOrders(), ['scout', 'tank'])
   assert.equal(await a.innerText('.order:first-child .duration'), '4 s')
   await a.click('.order:first-child', { clickCount: 3 })
   await a.waitForFunction(
@@ -211,6 +275,7 @@ try {
   await a.waitForFunction(() =>
     document.querySelector('#action').textContent.includes('QG'),
   )
+  assert.deepEqual(await visibleOrders(), ['worker'])
   await a.click('.order:first-child', { clickCount: 2 })
   await a.waitForFunction(
     () => document.querySelectorAll('.productionRow').length === 2,
