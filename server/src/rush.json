@@ -1,0 +1,21 @@
+{
+  "hz": 20,
+  "slots": 30,
+  "seconds": 300,
+  "target": 500,
+  "capacity": 100,
+  "charge": 25,
+  "deposit": 50,
+  "steal": 15,
+  "sources": 12,
+  "relocate": 30,
+  "range": 15,
+  "speed": 34,
+  "hp": 4,
+  "respawn": 4,
+  "shield": 2,
+  "dropLife": 35,
+  "bulletSpeed": 105,
+  "bulletLife": 1.6,
+  "reload": 0.4
+}

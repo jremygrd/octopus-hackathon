@@ -1,0 +1,263 @@
+import * as T from 'three'
+import { group, planet, base, truck } from './models'
+import { c, type Race, type Pilot } from '../../server/src/rush'
+import { dist, type Point } from '../../server/src/navigation'
+
+export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
+  const gl = new T.WebGLRenderer({ canvas, alpha: true, antialias: true })
+  gl.shadowMap.enabled = true
+  gl.shadowMap.type = T.PCFSoftShadowMap
+  const scene = new T.Scene(),
+    camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 1400)
+  const sun = new T.DirectionalLight(0xffefd7, 2.38)
+  sun.position.set(180, 320, 100)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  Object.assign(sun.shadow.camera, {
+    left: -310,
+    right: 310,
+    top: 310,
+    bottom: -310,
+    near: 1,
+    far: 900,
+  })
+  sun.shadow.normalBias = 0.09
+  scene.add(sun, new T.HemisphereLight(0xfffaff, 0xffd0b1, 1.82))
+  const ink = overlay.getContext('2d')!
+  let w = 0,
+    h = 0,
+    land: T.Group | undefined,
+    layout = ''
+  const bursts: { x: number; y: number; at: number; ko: boolean }[] = []
+  const health = new Map<string, number>()
+  const pilots = new Map<
+    string,
+    { hq: T.Group; tank: T.Group; fans: T.Group[] }
+  >()
+  function mesh(geo: T.BufferGeometry, color: number) {
+    return new T.Mesh(geo, new T.MeshBasicMaterial({ color }))
+  }
+  function ring(parent: T.Group, r: number, color: number) {
+    const o = mesh(new T.RingGeometry(r - 0.85, r, 60), color)
+    o.position.y = 0.24
+    o.rotation.x = -Math.PI / 2
+    parent.add(o)
+  }
+  const beacon = new T.Group()
+  ring(beacon, c.range, 0x098e91)
+  ring(beacon, c.range - 2, 0xeaffee)
+  for (const [r, y, col] of [
+    [6, 1, 0x15344a],
+    [5, 2, 0x28ffdf],
+    [4, 3, 0x165474],
+  ]) {
+    const disk = mesh(new T.CylinderGeometry(r, r, 1.5, 8), col)
+    disk.position.y = y
+    beacon.add(disk)
+  }
+  const crystal = mesh(new T.OctahedronGeometry(3.6), 0x38ffde)
+  crystal.scale.y = 1.65
+  crystal.position.y = 10
+  beacon.add(crystal)
+  const pack = new T.Group()
+  ring(pack, 7, 0xf46225)
+  for (const [y, r, col] of [
+    [3, 3, 0x163549],
+    [3, 2.3, 0xffce56],
+    [6.5, 1.3, 0xfff9d2],
+  ]) {
+    const cell = mesh(
+      new T.BoxGeometry(
+        r * 2,
+        r === 3 ? 6 : r === 2.3 ? 4 : 1.5,
+        r === 3 ? 4 : 4.4,
+      ),
+      col,
+    )
+    cell.position.y = y
+    pack.add(cell)
+  }
+  const shot = mesh(new T.SphereGeometry(1.65, 8, 6), 0xff5c19)
+  const tail = mesh(new T.BoxGeometry(1.3, 1.3, 6), 0xffffb1)
+  tail.position.z = -3
+  shot.add(tail)
+  const pools = new Map<T.Object3D, T.Object3D[]>()
+  function drawPool(template: T.Object3D, points: Point[], height: number) {
+    const pool = pools.get(template) ?? []
+    pools.set(template, pool)
+    points.forEach((p, i) => {
+      if (!pool[i]) scene.add((pool[i] = template.clone()))
+      const o = pool[i]
+      o.position.set(p.x, height, p.y)
+      if ('angle' in p) o.rotation.y = Number(p.angle)
+      if (template === beacon)
+        o.children.at(-1)!.position.y =
+          10 + Math.sin(performance.now() / 380 + i)
+    })
+    pool.forEach((o, i) => (o.visible = i < points.length))
+  }
+  function tag(p: Point, height: number, label: string, color: string) {
+    const v = new T.Vector3(p.x, height, p.y).project(camera)
+    if (Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) return
+    const x = ((1 + v.x) * w) / 2,
+      y = ((1 - v.y) * h) / 2
+    ink.font = '700 14px "Barlow Condensed",sans-serif'
+    const l = ink.measureText(label).width + 14
+    ink.fillStyle = '#102737ed'
+    ink.fillRect(x - l / 2, y - 11, l, 21)
+    ink.textAlign = 'center'
+    ink.fillStyle = color
+    ink.fillText(label, x, y + 5)
+  }
+  function radar(m: Race, me: Pilot) {
+    const r = Math.min(w * 0.135, 91)
+    ink.save()
+    ink.translate(w - r - 12, r + 80)
+    ink.fillStyle = '#112a3def'
+    ink.beginPath()
+    ink.arc(0, 0, r, 0, 7)
+    ink.fill()
+    ink.save()
+    ink.clip()
+    ink.strokeStyle = '#ffffff21'
+    ink.beginPath()
+    for (let i = -2; i <= 2; i++) {
+      ink.moveTo(-r, (i * r) / 3)
+      ink.lineTo(r, (i * r) / 3)
+      ink.moveTo((i * r) / 3, -r)
+      ink.lineTo((i * r) / 3, r)
+    }
+    ink.stroke()
+    ink.restore()
+    ink.strokeStyle = '#fff4d9'
+    ink.lineWidth = 2
+    ink.beginPath()
+    ink.arc(0, 0, r, 0, 7)
+    ink.stroke()
+    function dot(p: Point, color: string, size: number) {
+      ink.fillStyle = color
+      ink.beginPath()
+      ink.arc((p.x * r) / 260, (p.y * r) / 260, size, 0, 7)
+      ink.fill()
+    }
+    m.rocks.forEach((n) => dot(n, '#927d68', (n.r * r) / 260))
+    m.nodes.forEach((n) => dot(n, '#40ffdc', 2.6))
+    m.packs.forEach((n) => dot(n, '#ffb545', 3))
+    for (const p of m.pilots) {
+      dot(p.home, p === me ? '#ffcd53' : '#f67b5e', p === me ? 5 : 3)
+      if (!p.wait) dot(p, p === me ? 'white' : '#dfadad', p === me ? 3.5 : 1.6)
+    }
+    ink.restore()
+  }
+  return (m: Race, me: Pilot | undefined, aim: number) => {
+    if (!canvas.clientWidth || !canvas.clientHeight) return
+    const live = m.phase !== 'ready' && me
+    if (w !== canvas.clientWidth || h !== canvas.clientHeight) {
+      w = canvas.clientWidth
+      h = canvas.clientHeight
+      const d = Math.min(devicePixelRatio, 1.6)
+      gl.setPixelRatio(d)
+      gl.setSize(w, h, false)
+      overlay.width = w * d
+      overlay.height = h * d
+      ink.setTransform(d, 0, 0, d, 0, 0)
+    }
+    ink.clearRect(0, 0, w, h)
+    const key = JSON.stringify(m.rocks)
+    if (layout !== key) {
+      if (land) scene.remove(land)
+      land = group(scene)
+      planet(land, { nodes: [], rocks: m.rocks }, 101)
+      layout = key
+    }
+    for (const [id, v] of pilots)
+      if (!m.pilots.some((p) => p.id === id)) {
+        scene.remove(v.hq, v.tank)
+        pilots.delete(id)
+      }
+    for (const p of m.pilots) {
+      if ((health.get(p.id) ?? 0) > p.hp)
+        bursts.push({ x: p.x, y: p.y, at: performance.now(), ko: p.hp === 0 })
+      health.set(p.id, p.hp)
+      let v = pilots.get(p.id)
+      if (!v) {
+        const hq = group(scene, p.home.x, 0, p.home.y),
+          tank = group(scene, p.x, 0, p.y)
+        const body = group(hq, 0, 0, -10)
+        const fans = base(body, p.team, 2, true)
+        body.scale.setScalar(0.53)
+        ring(hq, c.range, p === me ? 0xffef79 : 0xce4528)
+        truck(group(tank), p.team, true)
+        if (p === me) ring(tank, 8, 0xffffff)
+        pilots.set(p.id, (v = { hq, tank, fans }))
+      }
+      v.fans.forEach((f) => (f.rotation.z = performance.now() / 450))
+      v.tank.visible = !p.wait
+      v.tank.position.lerp(new T.Vector3(p.x, 0, p.y), p === me ? 0.72 : 0.36)
+      v.tank.rotation.y = p === me && live ? aim : p.angle
+      v.hq.children[0].visible =
+        !live || dist(live, { x: p.home.x, y: p.home.y - 10 }) > 7
+    }
+    drawPool(beacon, m.nodes, 0)
+    drawPool(shot, m.shots, 6)
+    drawPool(pack, m.packs, 1)
+    const focus = live ? pilots.get(live.id)!.tank.position : new T.Vector3()
+    const span = live
+      ? Math.max(124, ((w < 600 ? 130 : 178) * h) / w)
+      : Math.max(367, (540 * h) / w)
+    camera.position.set(focus.x, 480, focus.z + 360)
+    camera.lookAt(focus)
+    Object.assign(camera, {
+      top: span / 2,
+      bottom: -span / 2,
+      left: (-span * w) / h / 2,
+      right: (span * w) / h / 2,
+    })
+    camera.updateProjectionMatrix()
+    gl.render(scene, camera)
+    if (!live) return
+    m.nodes.forEach((n) => tag(n, 19, 'ϟ SOURCE', '#55ffdc'))
+    m.packs.forEach((b) =>
+      tag(b, 12, '+' + Math.ceil(b.amount) + ' ϟ', '#ffc76a'),
+    )
+    for (const p of m.pilots) {
+      tag(
+        p.home,
+        w < 600 ? 38 : 33,
+        (p === me ? 'MON QG' : p.name) + ' · ' + Math.floor(p.bank),
+        p === me ? '#ffda79' : '#ff9676',
+      )
+      if (!p.wait)
+        tag(
+          p,
+          13,
+          (p === me ? 'MOI' : p.name) + '  ' + '▮'.repeat(p.hp),
+          p.shield ? '#76dfff' : 'white',
+        )
+    }
+    for (let i = bursts.length - 1; i >= 0; i--) {
+      const b = bursts[i],
+        t = (performance.now() - b.at) / (b.ko ? 650 : 260)
+      if (t >= 1) {
+        bursts.splice(i, 1)
+        continue
+      }
+      const pos = new T.Vector3(b.x, 5, b.y).project(camera)
+      ink.save()
+      ink.translate(((1 + pos.x) * w) / 2, ((1 - pos.y) * h) / 2)
+      ink.globalAlpha = 1 - t
+      for (let j = 0; j < 12; j++) {
+        ink.rotate(Math.PI / 6)
+        ink.fillStyle = ['#fffbe2', '#ff6329', '#ffcb50'][j % 3]
+        ink.fillRect(
+          (b.ko ? 90 : 38) * t * (1 + (j % 3) * 0.2),
+          0,
+          14 * (1 - t),
+          5,
+        )
+      }
+      ink.restore()
+    }
+    radar(m, live)
+  }
+}

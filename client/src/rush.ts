@@ -1,0 +1,346 @@
+import '@fontsource/barlow-condensed/latin-700.css'
+import '@fontsource/barlow-condensed/latin-800-italic.css'
+import '@fontsource/barlow/latin-500.css'
+import './style.css'
+import './rush.css'
+import QR from 'qrcode'
+import { DbConnection, tables } from './module_bindings'
+import {
+  c,
+  race,
+  enter,
+  ranking,
+  type Race,
+  type Pilot,
+} from '../../server/src/rush'
+import { dist } from '../../server/src/navigation'
+import { field } from './rushView'
+import { sounds } from './sound'
+
+const $ = (id: string) => document.getElementById(id)!
+const input = (id: string) => $(id) as HTMLInputElement
+const app = $('app')
+document.title = 'Surge · Power Rush'
+app.innerHTML = `
+<section id="field">
+<header><h1>SU<span>R</span>GE</h1><div id="brand">Power Rush</div></header>
+<div id="arena"><canvas id="ground"></canvas><canvas id="tags"></canvas></div>
+<div id="legend"><strong>ϟ Power Rush</strong>　1 – 30 pilotes　 /　5 min</div>
+</section>
+<aside id="lobby">
+<div id="connection"><i></i><span id="status">Connexion…</span></div>
+<div id="setup">
+<h2>La course au courant</h2>
+<p>Recharge ton blindé aux cristaux turquoise ou siphonne un QG adverse. Rapporte ${c.target} ϟ au tien pour gagner. Tire sur tes rivaux et récupère leur batterie !</p>
+<div id="choices" class="trio"><button class="c0">EDF</button><button class="c1">Total</button><button class="c2">Octopus</button></div>
+<label for="nick">Indicatif</label><input id="nick" placeholder="Ton pseudo" maxlength="18">
+<button class="primary" id="create" disabled>Créer un salon　→</button>
+<div class="join"><input id="code" maxlength="5" placeholder="CODE" aria-label="Code"><button id="join" disabled>Rejoindre</button></div>
+<a class="rush-link" href="./">←　Guerre des concessions</a>
+</div>
+<div id="room" hidden>
+<label>Scanne pour rejoindre</label><h2 id="pin"></h2>
+<canvas id="qr"></canvas><button class="link" id="copy">Copier le lien</button>
+<strong id="count"></strong><p id="names"></p>
+<button id="start" class="primary">Lancer la course　→</button>
+<p id="wait">En attente du départ…</p>
+<button class="link" id="back">Quitter</button>
+</div>
+</aside>
+<section id="race" hidden>
+<div id="bar"><strong id="clock"></strong><div>QG <b id="score"></b><meter id="bank"></meter></div><div>Batterie <b id="charge"></b><meter id="battery"></meter></div>
+<button id="sound" aria-pressed="false" title="Activer les sons">♫</button><button id="exit" aria-label="Quitter">×</button></div>
+<div id="top"></div><div id="hint"></div>
+<div id="keys">ZQSD / WASD ou flèches　·　Souris pour viser　·　Clic pour tirer</div>
+<div id="move" class="stick">Rouler</div><div id="fire" class="stick">Tirer</div>
+<div id="end" hidden><label>Fin de la course</label><h2 id="winner"></h2><ol id="results"></ol><button id="again" class="primary">Retour aux salons</button></div>
+</section><output id="message" hidden></output>`
+const render = field(
+  $('ground') as HTMLCanvasElement,
+  $('tags') as HTMLCanvasElement,
+)
+const sound = sounds()
+const demo = race(Math.random)
+for (let i = 0; i < 9; i++) {
+  enter(demo, String(i), 'Pilote', i % 3)
+  const p = demo.pilots[i]
+  p.x *= 0.8
+  p.y *= 0.8
+  p.angle = i
+}
+let team = 2,
+  owner = '',
+  code = '',
+  match: Race | undefined,
+  me: Pilot | undefined,
+  aim = 0
+function choose(n: number) {
+  team = n
+  document.querySelectorAll('#choices button').forEach((el, i) => {
+    el.setAttribute('aria-pressed', String(i === n))
+    ;(el as HTMLButtonElement).onclick = () => choose(i)
+  })
+}
+choose(team)
+const invite = new URLSearchParams(location.search).get('rush') || ''
+input('code').value = invite
+input('nick').value = localStorage.rushNick || ''
+if (invite) $('setup').classList.add('invited')
+let timer = 0
+function error(e: unknown) {
+  $('message').textContent = String(e)
+  $('message').hidden = false
+  clearTimeout(timer)
+  timer = window.setTimeout(() => ($('message').hidden = true), 3500)
+}
+const uri =
+  import.meta.env.VITE_SPACETIME_URI || location.origin.replace(/^http/, 'ws')
+const db = import.meta.env.VITE_DATABASE || 'surge-frontier'
+const key = uri + '/' + db + '/rush'
+function online(ok: boolean) {
+  $('connection').classList.toggle('ok', ok)
+  $('status').textContent = ok ? 'Réseau connecté' : 'Réseau indisponible'
+  input('create').disabled = input('join').disabled = !ok
+}
+const conn = DbConnection.builder()
+  .withUri(uri)
+  .withDatabaseName(db)
+  .withToken(sessionStorage.getItem(key) ?? undefined)
+  .withAutomaticReconnect()
+  .onConnect((_, id, token) => {
+    owner = id.toHexString()
+    sessionStorage.setItem(key, token)
+    online(true)
+    if (invite && sessionStorage.getItem(key + '/room') === invite)
+      watch(invite)
+  })
+  .onAutomaticReconnect(() => online(true))
+  .onConnectError(() => online(false))
+  .onDisconnect(() => {
+    online(false)
+    error('Connexion interrompue')
+  })
+  .build()
+function watch(room: string) {
+  code = room
+  sessionStorage.setItem(key + '/room', code)
+  history.replaceState(null, '', '?rush=' + code)
+  $('pin').textContent = code
+  QR.toCanvas($('qr'), location.href, { width: 186, margin: 4 }).catch(error)
+  conn
+    .subscriptionBuilder()
+    .onApplied(sync)
+    .onError(() => error('Salon indisponible'))
+    .subscribe(tables.rush.where((r) => r.code.eq(code)))
+}
+async function join(create: boolean) {
+  const name =
+    input('nick').value.trim() || 'Pilote ' + Math.floor(Math.random() * 1000)
+  const room = create
+    ? Array.from(
+        crypto.getRandomValues(new Uint8Array(5)),
+        (n) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n % 32],
+      ).join('')
+    : input('code').value.trim().toUpperCase()
+  input('create').disabled = input('join').disabled = true
+  try {
+    await conn.reducers.rushJoin({ code: room, name, team, create })
+    localStorage.rushNick = name
+    watch(room)
+  } catch (e) {
+    error(e)
+  } finally {
+    online(true)
+  }
+}
+$('create').onclick = () => join(true)
+$('join').onclick = () => join(false)
+$('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(location.href)
+    $('copy').textContent = 'Lien copié ✓'
+  } catch {
+    prompt('Lien du salon', location.href)
+  }
+}
+$('start').onclick = () => conn.reducers.rushStart({ code }).catch(error)
+async function leave() {
+  sessionStorage.removeItem(key + '/room')
+  try {
+    await conn.reducers.rushLeave({ code })
+  } finally {
+    location.href = '?rush'
+  }
+}
+$('back').onclick = $('exit').onclick = $('again').onclick = leave
+function sync() {
+  const row = conn.db.rush.code.find(code)
+  if (!row) {
+    sessionStorage.removeItem(key + '/room')
+    if (match) location.href = '?rush'
+    return
+  }
+  const m: Race = JSON.parse(row.state),
+    p = m.pilots.find((p) => p.id === owner)
+  if (!p) return
+  if (me) {
+    if (p.hp < me.hp) sound('boom')
+    else if (p.cool > me.cool) sound('shot')
+    else if (
+      Math.floor(p.load / 20) > Math.floor(me.load / 20) ||
+      Math.floor(p.bank / 20) > Math.floor(me.bank / 20)
+    )
+      sound('ore')
+  }
+  match = m
+  me = p
+  const ready = m.phase === 'ready'
+  $('setup').hidden = true
+  $('room').hidden = !ready
+  $('lobby').hidden = !ready
+  $('race').hidden = ready
+  app.classList.toggle('racing', !ready)
+  if (ready) {
+    $('count').textContent = m.pilots.length + ' / ' + c.slots + ' pilotes'
+    $('names').textContent = m.pilots.map((q) => q.name).join(' · ')
+    $('start').hidden = p !== m.pilots[0]
+    $('wait').hidden = !$('start').hidden
+    return
+  }
+  const left = Math.ceil(c.seconds - m.tick / c.hz),
+    order = ranking(m)
+  $('clock').textContent =
+    Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0')
+  $('score').textContent = Math.floor(p.bank) + ' / ' + c.target
+  $('charge').textContent = Math.floor(p.load) + ' ϟ'
+  for (const [id, value] of [
+    ['bank', p.bank / c.target],
+    ['battery', p.load / c.capacity],
+  ] as const)
+    ($(id) as HTMLMeterElement).value = value
+  $('top').textContent =
+    '№ ' +
+    (order.indexOf(p) + 1) +
+    ' / ' +
+    order.length +
+    '　·　♛ ' +
+    order[0].name +
+    '　' +
+    Math.floor(order[0].bank) +
+    ' ϟ　·　' +
+    code
+  const home = dist(p, p.home) <= c.range
+  const nearest = m.nodes.reduce((a, b) => (dist(p, a) < dist(p, b) ? a : b))
+  const goal =
+    p.load >= c.capacity || (p.load > 0 && dist(p, nearest) > c.range)
+      ? p.home
+      : nearest
+  const arrow = '→↘↓↙←↖↑↗'[
+    (Math.round((Math.atan2(goal.y - p.y, goal.x - p.x) * 4) / Math.PI) + 8) % 8
+  ]
+  $('hint').textContent = p.wait
+    ? 'Débranché ! Retour dans ' + Math.ceil(p.wait / c.hz) + ' s'
+    : home && p.load
+      ? 'Transfert au QG…'
+      : m.pilots.some((q) => q !== p && dist(p, q.home) <= c.range && q.bank) &&
+          p.load < c.capacity
+        ? 'Siphonnage…'
+        : dist(p, nearest) <= c.range && p.load < c.capacity
+          ? 'Recharge…'
+          : arrow +
+            (goal === p.home ? ' Mon QG' : ' Source') +
+            ' · ' +
+            Math.round(dist(p, goal)) +
+            ' m'
+  if (m.phase === 'done') {
+    $('end').hidden = false
+    $('winner').textContent = order[0].name + ' gagne !'
+    $('results').replaceChildren(
+      ...order.map((q) => {
+        const li = document.createElement('li')
+        li.textContent =
+          q.name + ' · ' + Math.floor(q.bank) + ' ϟ · ' + q.kills + ' KO'
+        return li
+      }),
+    )
+  }
+}
+conn.db.rush.onUpdate(sync)
+conn.db.rush.onInsert(sync)
+conn.db.rush.onDelete(sync)
+const keys = new Set<string>()
+let firing = false,
+  tap = false,
+  x = 0,
+  y = 0
+onkeydown = (e) => keys.add(e.code)
+onkeyup = (e) => keys.delete(e.code)
+onblur = () => {
+  keys.clear()
+  firing = tap = false
+  x = y = 0
+}
+const active = () => match?.phase === 'live'
+onpointermove = (e) => {
+  if (active() && e.pointerType === 'mouse')
+    aim = Math.atan2(
+      e.clientX - innerWidth / 2,
+      (e.clientY - innerHeight / 2) / 0.8,
+    )
+}
+$('arena').onpointerdown = (e) => {
+  if (active() && e.pointerType === 'mouse' && e.button === 0)
+    firing = tap = true
+}
+onpointerup = (e) => {
+  if (e.pointerType === 'mouse') firing = false
+}
+for (const id of ['move', 'fire']) {
+  const pad = $(id)
+  function drag(e: PointerEvent) {
+    const b = pad.getBoundingClientRect(),
+      dx = e.clientX - b.left - b.width / 2,
+      dy = e.clientY - b.top - b.height / 2
+    if (id === 'move') {
+      const r = Math.max(24, Math.hypot(dx, dy))
+      x = dx / r
+      y = dy / r
+    } else {
+      aim = Math.atan2(dx, dy / 0.8)
+      firing = true
+    }
+  }
+  pad.onpointerdown = (e) => {
+    pad.setPointerCapture(e.pointerId)
+    drag(e)
+    if (id === 'fire') tap = true
+  }
+  pad.onpointermove = (e) => {
+    if (pad.hasPointerCapture(e.pointerId)) drag(e)
+  }
+  pad.onlostpointercapture = () => {
+    if (id === 'move') x = y = 0
+    else firing = false
+  }
+}
+const pressed = (...codes: string[]) => Number(codes.some((k) => keys.has(k)))
+setInterval(() => {
+  if (!active() || !conn.isActive) return
+  const dx = x || pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft')
+  const dy = y || pressed('KeyS', 'ArrowDown') - pressed('KeyW', 'ArrowUp')
+  conn.reducers
+    .rushDrive({
+      code,
+      dx,
+      dy,
+      angle: aim,
+      fire: firing || tap || keys.has('Space'),
+    })
+    .catch(error)
+  tap = false
+}, 1000 / c.hz)
+function frame() {
+  render(match ?? demo, me, aim)
+  requestAnimationFrame(frame)
+}
+frame()

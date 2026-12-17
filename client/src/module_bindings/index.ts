@@ -38,12 +38,17 @@ import CommandReducer from "./command_reducer";
 import JoinReducer from "./join_reducer";
 import LaunchReducer from "./launch_reducer";
 import LeaveReducer from "./leave_reducer";
+import RushDriveReducer from "./rush_drive_reducer";
+import RushJoinReducer from "./rush_join_reducer";
+import RushLeaveReducer from "./rush_leave_reducer";
+import RushStartReducer from "./rush_start_reducer";
 
 // Import all procedure arg schemas
 
 // Import all table schema definitions
 import ArenaRow from "./arena_table";
 import BoardRow from "./board_table";
+import RushRow from "./rush_table";
 
 /** Type-only namespace exports for generated type groups. */
 
@@ -60,6 +65,17 @@ const tablesSchema = __schema({
       { name: 'board_code_key', constraint: 'unique', columns: ['code'] },
     ],
   }, BoardRow),
+  rush: __table({
+    name: 'rush',
+    indexes: [
+      { accessor: 'code', name: 'rush_code_idx_btree', algorithm: 'btree', columns: [
+        'code',
+      ] },
+    ],
+    constraints: [
+      { name: 'rush_code_key', constraint: 'unique', columns: ['code'] },
+    ],
+  }, RushRow),
   arena: __table({
     name: 'arena',
     indexes: [
@@ -75,6 +91,10 @@ const reducersSchema = __reducers(
   __reducerSchema("join", JoinReducer),
   __reducerSchema("launch", LaunchReducer),
   __reducerSchema("leave", LeaveReducer),
+  __reducerSchema("rush_drive", RushDriveReducer),
+  __reducerSchema("rush_join", RushJoinReducer),
+  __reducerSchema("rush_leave", RushLeaveReducer),
+  __reducerSchema("rush_start", RushStartReducer),
 );
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */

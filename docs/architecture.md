@@ -64,3 +64,11 @@ Env variable **names** are listed in `.env.example`. Never document values here.
 
 Pushes to `surge-louis` deploy the game to its dedicated environment.
 See [deployment](deploy.md) and [ADR 0004](decisions/0004-per-person-environment-branches.md).
+
+## Power Rush
+
+Open `?rush` to play. Each pilot owns one base and one tank. Drive into a turquoise source to charge, a rival base to steal, or your gold base to deposit. Aim with the mouse and hold click to fire. On touchscreens use the left pad to drive and the right pad to aim and shoot. Knocked-out pilots drop carried charge and respawn at home. First to 500 wins, otherwise rank after five minutes by bank, knockouts, then carried charge.
+
+The rules and settings live in `server/src/rush.ts` and `server/src/rush.json`. See [ADR 0006](decisions/0006-power-rush.md). For phone invitations use a host reachable from both devices. A localhost QR only works on the host itself.
+
+With a local server running, run `cd client && node tests/rush.mjs` with Playwright Chromium installed or set `CHROME_CHANNEL=chrome`. Set `SURGE_URL` to override the Vite URL.
