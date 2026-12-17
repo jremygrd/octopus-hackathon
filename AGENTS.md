@@ -12,12 +12,14 @@ The module is the authoritative simulation; the client only renders and calls re
 
 Game-specific rules:
 - **Keep simulation and rendering separate.** Game logic (units, resources, pathfinding, combat, tick/update) must not depend on the renderer, so it stays testable and agents can work on it in parallel with art/UI.
+- **Rules are pure functions** in `server/src/rules/` with tests; reducers stay thin ([ADR 0005](docs/decisions/0005-pure-rules-and-content-driven-balance.md)).
 - **Data-driven content.** Units, buildings, techs and balance values live in data files (JSON/YAML/etc.), not hard-coded, so many people can tune content without touching engine code.
 - **Binary assets** (sprites, tilesets, audio, scenes/prefabs/maps) don't merge. One owner per asset/scene at a time; say so in the issue. Don't commit huge or generated binaries without asking (see `docs/architecture.md#assets`).
 - **Only use assets we have the rights to** (own, generated, or properly licensed). Record the source/license in `docs/assets.md`. Do not copy Age of Empires or other commercial game assets.
 
 ## Read first
 
+1. `docs/game-design.md` — what the game is (factions, resources, events, roadmap).
 1. `docs/architecture.md` — current shape of the system (source of truth).
 2. `docs/decisions/` — ADRs: why things are the way they are. Do not re-litigate an accepted ADR; write a new one that supersedes it.
 3. `CONTRIBUTING.md` — branching, commits, PR rules.
