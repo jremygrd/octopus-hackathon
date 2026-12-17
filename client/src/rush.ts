@@ -41,6 +41,7 @@ import {
 } from './i18n/index.ts'
 import { practice, config } from './practice'
 import { sounds } from './sound'
+import { lobbyMusic } from './lobbyMusic'
 
 const $ = (id: string) => document.getElementById(id)!
 const input = (id: string) => $(id) as HTMLInputElement
@@ -115,6 +116,7 @@ const render = field(
   $('tags') as HTMLCanvasElement,
 )
 const sound = sounds()
+lobbyMusic()
 const demo = race(Math.random)
 for (let i = 0; i < 8; i++) {
   enter(demo, String(i), t('rush.demoPilot'), (i * 7) % 27)
