@@ -10,7 +10,7 @@ Isometric RTS rendered in the browser with Three.js (orthographic camera, true i
 
 ```
 src/
-  sim/      grid <-> world coordinates (+ tests)      <- no three.js imports
+  sim/      grid, teams, buildings, units (+ tests)   <- no three.js imports
   render/   terrain (procedural slab), models (GLB)   <- three.js only here
   palette.ts  shared colours (single source of truth)
 public/models/  GLB assets (see docs/assets.md)
@@ -21,6 +21,16 @@ public/models/  GLB assets (see docs/assets.md)
 | Component | Responsibility | Owner / area | Path |
 | --- | --- | --- | --- |
 | _TBD_ | | | |
+
+## Teams (1v1v1)
+
+| Team | HQ | Unit | Colour |
+| --- | --- | --- | --- |
+| Tadmor | Refinery | Snot blob | orange |
+| Chernob | Nuclear plant | Mutant | Cherenkov blue |
+| Okpus | Wind turbine | Octopus technician | magenta |
+
+Defined in `src/sim/teams.ts`; colours in `src/palette.ts`.
 
 ## Game modules (proposed split — confirm in an ADR once the engine is chosen)
 

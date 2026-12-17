@@ -3,6 +3,7 @@
  * Content is data-driven: add a building here, then its model in public/models (see docs/assets.md).
  */
 import { GRID_SIZE, inBounds, tileToWorld, type Tile, type WorldXZ } from "./grid";
+import type { TeamId } from "./teams";
 
 export const BUILDING_DEFS = {
   wind_turbine: { name: "Wind turbine", model: "models/wind_turbine.glb", size: 1 },
@@ -15,6 +16,7 @@ export type BuildingType = keyof typeof BUILDING_DEFS;
 /** A building on the map; (i, j) is its footprint corner with the smallest indices. */
 export interface Placement {
   type: BuildingType;
+  team: TeamId;
   i: number;
   j: number;
 }

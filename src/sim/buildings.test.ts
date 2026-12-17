@@ -3,8 +3,8 @@ import { buildingAt, canPlace, footprint, footprintCenter, type Placement } from
 import { GRID_SIZE, tileToWorld } from "./grid";
 
 describe("buildings", () => {
-  const refinery: Placement = { type: "refinery", i: 3, j: 10 };
-  const turbine: Placement = { type: "wind_turbine", i: 8, j: 8 };
+  const refinery: Placement = { type: "refinery", team: "tadmor", i: 3, j: 10 };
+  const turbine: Placement = { type: "wind_turbine", team: "okpus", i: 8, j: 8 };
 
   it("computes footprints from the building size", () => {
     expect(footprint(turbine)).toEqual([{ i: 8, j: 8 }]);
@@ -24,8 +24,8 @@ describe("buildings", () => {
 
   it("rejects overlaps and out-of-bounds placements", () => {
     const placed = [refinery];
-    expect(canPlace(placed, { type: "wind_turbine", i: 4, j: 11 })).toBe(false);
-    expect(canPlace(placed, { type: "nuclear_plant", i: GRID_SIZE - 1, j: 0 })).toBe(false);
-    expect(canPlace(placed, { type: "nuclear_plant", i: 11, j: 3 })).toBe(true);
+    expect(canPlace(placed, { type: "wind_turbine", team: "okpus", i: 4, j: 11 })).toBe(false);
+    expect(canPlace(placed, { type: "nuclear_plant", team: "chernob", i: GRID_SIZE - 1, j: 0 })).toBe(false);
+    expect(canPlace(placed, { type: "nuclear_plant", team: "chernob", i: 11, j: 3 })).toBe(true);
   });
 });

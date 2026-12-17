@@ -1,31 +1,35 @@
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { PALETTE, type FactionId } from "../palette";
+import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
+import { PALETTE } from "../palette";
+import type { TeamId } from "../sim/teams";
 
-export interface BuildingView {
+export interface ModelView {
   object: THREE.Group;
-  setFaction(faction: FactionId): void;
-  /** Idle animations driven by node/material naming conventions. */
-  update(dt: number, time: number): void;
+  setTeam(team: TeamId): void;
+  /** Idle animations driven by node/material naming conventions. `moving` is for units. */
+  update(dt: number, time: number, moving?: boolean): void;
 }
 
 const loader = new GLTFLoader();
+const cache = new Map<string, Promise<GLTF>>();
 
 /**
- * Loads a building GLB. Naming conventions (see docs/assets.md):
+ * Loads a GLB once and returns a fresh instance each call. Naming conventions (see docs/assets.md):
  * - material `faction`: team colour
  * - node `rotor`: spins around its local Z axis
  * - nodes `steam_*`: rise and breathe
  * - materials `glow`, `eye`: pulsing emissive
- * - nodes `mutant_*`: wobble on the spot
+ * - nodes `mutant_<n>`: wobble on the spot
  * - nodes `snot_pile*`: slowly breathe
+ * - node `body*` (units): hop/squash, faster while moving
+ * - nodes `tentacle_*` (units): wiggle
  */
-export async function loadBuilding(url: string): Promise<BuildingView> {
-  const gltf = await loader.loadAsync(url);
-  const scene = gltf.scene;
+export async function loadModel(url: string): Promise<ModelView> {
+  if (!cache.has(url)) cache.set(url, loader.loadAsync(url));
+  const scene = (await cache.get(url)!).scene.clone(true);
+
   const factionMaterials: THREE.MeshStandardMaterial[] = [];
   const glowMaterials: { mat: THREE.MeshStandardMaterial; base: number }[] = [];
-
   scene.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) return;
     child.castShadow = true;
@@ -39,31 +43,31 @@ export async function loadBuilding(url: string): Promise<BuildingView> {
   });
 
   const rotor = scene.getObjectByName("rotor");
-  const animated = (prefix: string) => {
+  const collect = (test: (name: string) => boolean) => {
     const nodes: { node: THREE.Object3D; pos: THREE.Vector3; scale: THREE.Vector3; rot: THREE.Euler; phase: number }[] = [];
     scene.traverse((n) => {
-      if (n.name.startsWith(prefix)) {
-        nodes.push({ node: n, pos: n.position.clone(), scale: n.scale.clone(), rot: n.rotation.clone(), phase: nodes.length * 1.7 });
-      }
+      if (test(n.name)) nodes.push({ node: n, pos: n.position.clone(), scale: n.scale.clone(), rot: n.rotation.clone(), phase: nodes.length * 1.7 + Math.random() * 6 });
     });
     return nodes;
   };
-  const steam = animated("steam_");
-  const mutants = animated("mutant_").filter((m) => /^mutant_\d+$/.test(m.node.name));
-  const snot = animated("snot_pile");
+  const steam = collect((n) => n.startsWith("steam_"));
+  const mutants = collect((n) => /^mutant_\d+$/.test(n));
+  const snot = collect((n) => n.startsWith("snot_pile"));
+  const bodies = collect((n) => /^body(\.\d+)?$/.test(n));
+  const tentacles = collect((n) => /^tentacle_\d+$/.test(n));
 
   const object = new THREE.Group();
   object.add(scene);
 
   return {
     object,
-    setFaction(faction) {
-      for (const m of factionMaterials) m.color.setHex(PALETTE.factions[faction]);
+    setTeam(team) {
+      for (const m of factionMaterials) m.color.setHex(PALETTE.teams[team]);
     },
-    update(dt, t) {
+    update(dt, t, moving = false) {
       if (rotor) rotor.rotation.z += dt * 1.4;
       for (const s of steam) {
-        const k = (t * 0.25 + s.phase * 0.13) % 1; // 0..1 rising cycle
+        const k = (t * 0.25 + s.phase * 0.13) % 1;
         s.node.position.set(s.pos.x, s.pos.y + k * 0.35, s.pos.z);
         s.node.scale.copy(s.scale).multiplyScalar(0.85 + 0.3 * Math.sin(k * Math.PI));
       }
@@ -75,6 +79,17 @@ export async function loadBuilding(url: string): Promise<BuildingView> {
       for (const s of snot) {
         const b = 1 + 0.04 * Math.sin(t * 1.5 + s.phase);
         s.node.scale.set(s.scale.x * b, s.scale.y / b, s.scale.z * b);
+      }
+      const speed = moving ? 9 : 3;
+      for (const b of bodies) {
+        const w = Math.sin(t * speed + b.phase);
+        const squash = 1 + (moving ? 0.1 : 0.04) * w;
+        b.node.scale.set(b.scale.x / Math.sqrt(squash), b.scale.y * squash, b.scale.z / Math.sqrt(squash));
+        b.node.position.set(b.pos.x, b.pos.y + (moving ? Math.abs(w) * 0.04 : 0), b.pos.z);
+        b.node.rotation.set(b.rot.x, b.rot.y, b.rot.z + (moving ? 0.08 * w : 0));
+      }
+      for (const tt of tentacles) {
+        tt.node.rotation.set(tt.rot.x, tt.rot.y + 0.25 * Math.sin(t * (moving ? 8 : 2.5) + tt.phase), tt.rot.z);
       }
     },
   };

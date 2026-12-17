@@ -1,21 +1,25 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { PALETTE, type FactionId } from "./palette";
-import { GRID_SIZE, tileToWorld, worldToTile } from "./sim/grid";
-import { createTerrain } from "./render/terrain";
-import { loadBuilding, type BuildingView } from "./render/models";
+import { PALETTE } from "./palette";
+import { GRID_SIZE, tileToWorld, worldToTile, type WorldXZ } from "./sim/grid";
 import { BUILDING_DEFS, buildingAt, footprintCenter, type BuildingType, type Placement } from "./sim/buildings";
+import { TEAMS, TEAM_IDS } from "./sim/teams";
+import { pickTarget, stepUnits, UNIT_DEFS, type Unit } from "./sim/units";
+import { createTerrain } from "./render/terrain";
+import { loadModel, type ModelView } from "./render/models";
 
-/** Starting map layout (sim data). */
+/** Starting map layout (sim data): one HQ per team, 1v1v1. */
 const PLACEMENTS: Placement[] = [
-  { type: "wind_turbine", i: 8, j: 8 },
-  { type: "refinery", i: 3, j: 10 },
-  { type: "nuclear_plant", i: 11, j: 3 },
+  { type: "wind_turbine", team: "okpus", i: 8, j: 8 },
+  { type: "refinery", team: "tadmor", i: 3, j: 10 },
+  { type: "nuclear_plant", team: "chernob", i: 11, j: 3 },
 ];
+const UNITS_PER_TEAM = 4;
 /** Render-only tweaks per model (models face the camera by default). */
 const MODEL_TWEAKS: Partial<Record<BuildingType, { scale?: number; rotationY?: number }>> = {
   wind_turbine: { rotationY: Math.PI / 4 }, // rotor faces the camera
 };
+const UNIT_SCALE = 1.3;
 const VIEW_HEIGHT = 16; // world units visible vertically at zoom 1
 
 const app = document.getElementById("app")!;
@@ -57,7 +61,7 @@ controls.enableRotate = false; // keep the isometric angle fixed
 controls.screenSpacePanning = true;
 controls.enableDamping = true;
 controls.minZoom = 0.5;
-controls.maxZoom = 4;
+controls.maxZoom = 5;
 controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
 controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
 controls.update();
@@ -74,7 +78,7 @@ sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.03;
 scene.add(sun);
 
-// ---- world ----
+// ---- terrain ----
 const terrain = createTerrain(PLACEMENTS.map((p) => footprintCenter(p)));
 scene.add(terrain.group);
 
@@ -85,21 +89,20 @@ const highlight = new THREE.Mesh(
 highlight.visible = false;
 scene.add(highlight);
 
-let faction: FactionId = "octopus";
-const views: BuildingView[] = [];
-
+// ---- buildings ----
+const buildingViews: ModelView[] = [];
 for (const p of PLACEMENTS) {
   const def = BUILDING_DEFS[p.type];
-  loadBuilding(`${import.meta.env.BASE_URL}${def.model}`)
+  loadModel(`${import.meta.env.BASE_URL}${def.model}`)
     .then((v) => {
       const c = footprintCenter(p);
       const tweak = MODEL_TWEAKS[p.type] ?? {};
       v.object.scale.setScalar(tweak.scale ?? 1);
       v.object.rotation.y = tweak.rotationY ?? 0;
       v.object.position.set(c.x, terrain.heightAt(c.x, c.z), c.z);
-      v.setFaction(faction);
+      v.setTeam(p.team);
       scene.add(v.object);
-      views.push(v);
+      buildingViews.push(v);
     })
     .catch((err) => {
       console.error(err);
@@ -107,18 +110,38 @@ for (const p of PLACEMENTS) {
     });
 }
 
-// ---- factions ----
-const buttons = document.querySelectorAll<HTMLButtonElement>("#factions button");
-function setFaction(f: FactionId) {
-  faction = f;
-  views.forEach((v) => v.setFaction(f));
-  buttons.forEach((b) => b.classList.toggle("active", b.dataset.faction === f));
+// ---- units (sim state + views) ----
+const rng = Math.random;
+const walkable = (p: WorldXZ) => {
+  const t = worldToTile(p.x, p.z);
+  return t !== null && buildingAt(PLACEMENTS, t.i, t.j) === null;
+};
+const units: Unit[] = [];
+for (const team of TEAM_IDS) {
+  const hq = PLACEMENTS.find((p) => p.team === team)!;
+  const home = footprintCenter(hq);
+  for (let k = 0; k < UNITS_PER_TEAM; k++) {
+    const start = pickTarget(home, rng, walkable);
+    units.push({ id: units.length, type: TEAMS[team].unit, team, pos: start, home, target: start, wait: rng() * 2 });
+  }
 }
-buttons.forEach((b) => b.addEventListener("click", () => setFaction(b.dataset.faction as FactionId)));
-window.addEventListener("keydown", (e) => {
-  if (e.key === "1") setFaction("octopus");
-  if (e.key === "2") setFaction("kraken");
-});
+const unitViews = new Map<number, ModelView>();
+for (const u of units) {
+  loadModel(`${import.meta.env.BASE_URL}${UNIT_DEFS[u.type].model}`)
+    .then((v) => {
+      v.object.scale.setScalar(UNIT_SCALE);
+      v.setTeam(u.team);
+      scene.add(v.object);
+      unitViews.set(u.id, v);
+    })
+    .catch((err) => console.error(err));
+}
+
+// ---- team legend ----
+const legend = document.getElementById("teams")!;
+legend.innerHTML = TEAM_IDS.map(
+  (id) => `<span class="team"><i style="background:#${PALETTE.teams[id].toString(16).padStart(6, "0")}"></i>${TEAMS[id].name.toUpperCase()}</span>`,
+).join("");
 
 // ---- hover tile ----
 const raycaster = new THREE.Raycaster();
@@ -137,7 +160,7 @@ renderer.domElement.addEventListener("pointermove", (e) => {
   highlight.position.set(c.x, terrain.heightAt(c.x, c.z) + 0.04, c.z);
   highlight.visible = true;
   const b = buildingAt(PLACEMENTS, tile.i, tile.j);
-  tileLabel.textContent = `TILE ${tile.i},${tile.j}${b ? " · " + BUILDING_DEFS[b.type].name.toUpperCase() : ""}`;
+  tileLabel.textContent = `TILE ${tile.i},${tile.j}${b ? ` · ${TEAMS[b.team].name.toUpperCase()} ${BUILDING_DEFS[b.type].name.toUpperCase()}` : ""}`;
 });
 
 // ---- loop ----
@@ -145,11 +168,30 @@ let last = performance.now();
 function frame(now: number) {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
-  for (const v of views) v.update(dt, now / 1000);
+  const t = now / 1000;
+
+  stepUnits(units, dt, rng, walkable);
+  for (const u of units) {
+    const v = unitViews.get(u.id);
+    if (!v) continue;
+    const moving = u.wait <= 0;
+    const dx = u.target.x - u.pos.x;
+    const dz = u.target.z - u.pos.z;
+    if (moving && Math.hypot(dx, dz) > 1e-3) {
+      const want = Math.atan2(dx, dz); // models face +Z
+      let diff = want - v.object.rotation.y;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      v.object.rotation.y += diff * Math.min(1, dt * 8);
+    }
+    v.object.position.set(u.pos.x, terrain.heightAt(u.pos.x, u.pos.z), u.pos.z);
+    v.update(dt, t, moving);
+  }
+  for (const v of buildingViews) v.update(dt, t);
+
   controls.update();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 
-console.info(`Octopus RTS — ${GRID_SIZE}x${GRID_SIZE} map`);
+console.info(`Octopus RTS — ${GRID_SIZE}x${GRID_SIZE} map, teams: ${TEAM_IDS.join(" / ")}`);
