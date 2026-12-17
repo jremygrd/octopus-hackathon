@@ -39,6 +39,7 @@ import { trainingMatch, lessonStep, type LessonStep } from './tutorial'
 import { objective, shortcuts, shortage } from './guidance'
 import { world } from './world'
 import { introOn, playIntro } from './intro'
+import { lobbyMusic } from './lobbyMusic'
 import {
   applyTranslations,
   faction,
@@ -51,6 +52,7 @@ import {
 declare const __DEMO_BOARD__: Board
 applyTranslations()
 playIntro()
+lobbyMusic()
 const $ = (id: string) => document.getElementById(id)!
 const input = (id: string) => $(id) as HTMLInputElement
 const button = (id: string) => $(id) as HTMLButtonElement
