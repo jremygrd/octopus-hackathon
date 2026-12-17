@@ -103,7 +103,7 @@ try {
     areaB = await b.locator('#terrain').boundingBox()
   const scaleB = (hqB.x + 1 - areaB.width / 2) / (152.42 * 0.16)
   await b.click('.order:nth-child(2)')
-  await b.mouse.click(hqB.x + 1 - scaleB * 21, hqB.y + 1 + scaleB * 10.5)
+  await b.mouse.click(hqB.x + 1, hqB.y + 1 - scaleB * 7.76)
   await b.waitForSelector('.entity[data-kind=plant]')
   await a.click('#sound')
   await a.waitForSelector('#sound[aria-pressed=true]')
@@ -149,7 +149,7 @@ try {
   )
   console.log('Vision séparée et panoramique vérifiés')
   const scale = (cx - hx) / (152.42 * 0.16)
-  const buildX = hx + scale * 24,
+  const buildX = hx + scale * 6,
     buildY = hy + scale * 17
 
   const worker = own + '[data-kind=worker][data-mode=idle]'
