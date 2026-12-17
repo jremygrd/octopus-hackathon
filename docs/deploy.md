@@ -46,6 +46,10 @@ If the stack is recreated in another account, update `AWS_ROLE_ARN` in `.github/
 | Wipe one environment's game | on the host: `docker compose -p <project> down -v && docker compose -p <project> up -d` (also drops its server keys) |
 | Delete everything | delete the `octopus-hackathon-env-*` stacks, then `octopus-hackathon`, then the `octopus-hackathon-cert*` stacks (us-east-1) |
 
+## Preview disk space
+
+Before pulling images on `surge-jeremy`, the workflow checks its twelve latest successful deployments. It keeps the two newest distinct releases and removes older local Docker image tags without force. The registry, containers and volumes are untouched by this step. If GitHub history is unavailable the deploy proceeds without this cleanup.
+
 ## Gotchas
 
 - The `deploy` job must not use a GitHub `environment:`: it changes the OIDC subject the AWS role trusts.

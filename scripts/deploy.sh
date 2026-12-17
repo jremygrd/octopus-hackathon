@@ -32,12 +32,29 @@ docker buildx bake -f docker-compose.yml --set '*.platform=linux/amd64' --push
 
 echo "→ Roll out $BRANCH → $project on $instance (:$web_port)"
 compose_b64="$(base64 < docker-compose.yml | tr -d '\n')"
+# On the shared host, reclaim only this preview's superseded local image
+# cache before pulling. Keep two successful releases for immediate rollback.
+old_tags=""
+if [[ "$BRANCH" == surge-jeremy && -n "${GITHUB_REPOSITORY:-}" ]]; then
+  old_tags="$(curl -fsS --max-time 10 \
+    "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?branch=$BRANCH&status=success&per_page=12" |
+    python3 -I -c '
+import json, re, sys
+branch, current = sys.argv[1:]
+tags = [run["head_sha"][:12] for run in json.load(sys.stdin)["workflow_runs"]
+        if run["head_branch"] == branch and run["conclusion"] == "success"
+        and re.fullmatch("[0-9a-f]{40}", run["head_sha"])]
+print(" ".join(t for t in list(dict.fromkeys(tags))[2:] if t != current))
+' "$BRANCH" "$TAG")" || old_tags=""
+fi
 params="$(python3 -I -c '
 import json, sys
-compose, registry, host, tag, region, project, web_port, stdb_port = sys.argv[1:]
+compose, registry, host, tag, region, project, web_port, stdb_port, old_tags = sys.argv[1:]
 dc = f"docker compose -p {project}"
 print(json.dumps({"commands": [
   "set -eu",
+  *[f"docker image rm {registry}/{service}:{old} >/dev/null 2>&1 || true"
+    for old in old_tags.split() for service in ("web", "publisher", "spacetimedb")],
   f"mkdir -p /opt/{project} && cd /opt/{project}",
   f"echo {compose} | base64 -d > docker-compose.yml",
   f"printf \"REGISTRY={registry}\\nTAG={tag}\\nWEB_PORT={web_port}\\nSTDB_PORT={stdb_port}\\n\" > .env",
@@ -47,7 +64,7 @@ print(json.dumps({"commands": [
   f"{dc} wait publisher",
   f"{dc} logs --no-color --tail 5 publisher",
   "docker image prune -af --filter until=72h >/dev/null 2>&1 || true",  # may clash with another environment deploy
-]}))' "$compose_b64" "$REGISTRY" "$registry_host" "$TAG" "$AWS_REGION" "$project" "$web_port" "$stdb_port")"
+]}))' "$compose_b64" "$REGISTRY" "$registry_host" "$TAG" "$AWS_REGION" "$project" "$web_port" "$stdb_port" "$old_tags")"
 
 cmd_id="$(aws ssm send-command --instance-ids "$instance" --document-name AWS-RunShellScript \
   --comment "deploy $BRANCH $TAG" --parameters "$params" --timeout-seconds 900 \
