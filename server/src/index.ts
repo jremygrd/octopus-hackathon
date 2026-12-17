@@ -106,6 +106,7 @@ const departure = table(
 import {
   advance,
   begin,
+  dash,
   shoot,
   c,
   enter,
@@ -639,6 +640,14 @@ export const rushLeave = db.reducer({ code: t.string() }, (ctx, { code }) => {
     dropRace(ctx, code)
   }
 })
+export const rushDash = db.reducer(
+  { code: t.string(), angle: t.f64() },
+  (ctx, { code, angle }) => {
+    const m = readRace(ctx, code)
+    const p = m.pilots.find((p) => p.id === ctx.sender.toHexString())
+    if (p && dash(m, p, angle)) writeRace(ctx, code, m)
+  },
+)
 export const rushUltimate = db.reducer(
   { code: t.string(), angle: t.f64() },
   (ctx, { code, angle }) => {

@@ -5,6 +5,11 @@
 #   BRANCH=surge-louis scripts/deploy.sh   # BRANCH defaults to the CI/current branch, TAG to the current commit
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
+# CI checks out LFS pointers. Fetch only the playable track, leaving source media out.
+if [[ -f client/public/audio/neon-runaway.mp3 ]] && [[ $(wc -c < client/public/audio/neon-runaway.mp3) -lt 1024 ]]; then
+  git lfs pull --include="client/public/audio/neon-runaway.mp3"
+  test "$(wc -c < client/public/audio/neon-runaway.mp3)" -gt 1024
+fi
 STACK="${STACK:-octopus-hackathon}"
 export AWS_REGION="${AWS_REGION:-eu-west-3}"
 export TAG="${TAG:-$(git rev-parse --short=12 HEAD)}"

@@ -3,6 +3,8 @@ import { dist, inside, type Point } from './navigation.ts'
 export { c }
 export type Drive = { dx: number; dy: number; angle: number; fire: boolean }
 export type Pilot = Point & {
+  dash?: number
+  jump?: Point
   slot?: number
   id: string
   name: string
@@ -28,6 +30,7 @@ export type Pilot = Point & {
   cool: number
 }
 type Shot = Point & {
+  sniper?: boolean
   ultimate?: boolean
   side?: number
   owner: string
@@ -210,7 +213,7 @@ export function layout(m: Race) {
 function polar(angle: number, r: number) {
   return { x: Math.cos(angle) * r, y: Math.sin(angle) * r }
 }
-export const perks = ['Turbo', 'Blindage', 'Rafale']
+export const perks = ['Turbo', 'Blindage', 'Rafale', 'Sniper']
 export function activated(r: Relay) {
   return (r.delivered ?? r.energy) >= c.relayCost
 }
@@ -298,7 +301,14 @@ export function perspectiveRace(m: Race, id: string) {
     ...m,
     pilots: m.pilots.map((p) =>
       hiddenFrom(m, viewer, p)
-        ? { ...p, x: p.home.x, y: p.home.y, angle: 0, hidden: true }
+        ? {
+            ...p,
+            x: p.home.x,
+            y: p.home.y,
+            angle: 0,
+            jump: undefined,
+            hidden: true,
+          }
         : p,
     ),
   }
@@ -463,6 +473,7 @@ function damage(m: Race, p: Pilot) {
   if (p.hp > 0) return
   const amount = m.siege ? p.load : 0
   if (amount) m.packs.push({ x: p.x, y: p.y, amount, life: c.dropLife * c.hz })
+  delete p.jump
   delete p.burst
   p.buff = -1
   p.duration = p.load = p.armor = p.solar = 0
@@ -497,6 +508,7 @@ export function shoot(m: Race, p: Pilot, angle: number, ultimate = false) {
 }
 function fireRound(m: Race, p: Pilot, angle: number, ultimate: boolean) {
   m.shots.push({
+    sniper: p.buff === 3,
     ultimate,
     owner: p.id,
     side: p.side,
@@ -505,6 +517,28 @@ function fireRound(m: Race, p: Pilot, angle: number, ultimate: boolean) {
     angle,
     life: c.bulletLife * c.hz,
   })
+}
+// Pick a safe landing before takeoff. Obstacles between the two points can be vaulted.
+export function dash(m: Race, p: Pilot, angle: number) {
+  if (
+    m.phase !== 'live' ||
+    m.countdown ||
+    p.wait ||
+    p.dash ||
+    !Number.isFinite(angle)
+  )
+    return false
+  for (let distance = c.dashDistance; distance >= 6; distance--) {
+    const target = {
+      x: p.x + Math.sin(angle) * distance,
+      y: p.y + Math.cos(angle) * distance,
+    }
+    if (!free(m, target, pilotRadius)) continue
+    p.jump = target
+    p.dash = c.dashSeconds * c.hz
+    return true
+  }
+  return false
 }
 export function begin(m: Race) {
   // Stable roster indices keep the original map and player identities after a leave.
@@ -541,6 +575,7 @@ export function advance(
   }
   for (const p of m.pilots) {
     if (p.wait) {
+      if (p.dash) p.dash--
       if (!m.siege) continue
       if (!--p.wait)
         Object.assign(p, spawn(m, p), {
@@ -575,8 +610,14 @@ export function advance(
       }
     }
     const d = inputs.get(p.id)
+    if (p.jump) {
+      const left = c.dashTicks - (c.dashSeconds * c.hz - p.dash!)
+      p.x += (p.jump.x - p.x) / left
+      p.y += (p.jump.y - p.y) / left
+      if (left === 1) delete p.jump
+    } else if (d) Object.assign(p, move(m, p, d.dx, d.dy, 1 / c.hz))
+    if (p.dash) p.dash--
     if (d) {
-      Object.assign(p, move(m, p, d.dx, d.dy, 1 / c.hz))
       p.angle = d.angle
       if (d.fire) shoot(m, p, d.angle)
     }
@@ -638,8 +679,9 @@ export function advance(
   }
   m.packs = m.packs.filter((b) => b.amount > 0 && --b.life > 0)
   m.shots = m.shots.filter((s) => {
-    s.x += (Math.sin(s.angle) * c.bulletSpeed) / c.hz
-    s.y += (Math.cos(s.angle) * c.bulletSpeed) / c.hz
+    const travel = (c.bulletSpeed * (s.sniper ? c.sniperSpeed : 1)) / c.hz
+    s.x += Math.sin(s.angle) * travel
+    s.y += Math.cos(s.angle) * travel
     if (!free(m, s, 1)) return false
     const hit = m.pilots.find(
       (p) =>

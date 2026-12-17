@@ -1,6 +1,6 @@
 import * as T from 'three'
 
-export const perkColors = ['#96ff72', '#8abaff', '#ff92ef']
+export const perkColors = ['#96ff72', '#8abaff', '#ff92ef', '#ff944e']
 
 // Shared templates. Clones reuse geometry and materials across pickups and pilots.
 export function perkModels() {
@@ -78,6 +78,23 @@ export function perkModels() {
       halo.rotation.x = Math.PI / 2
       halo.position.y = 3
       effects[i].add(halo)
+    } else if (i === 3) {
+      const sight = new T.Group()
+      const circle = new T.Mesh(new T.TorusGeometry(3, 0.45, 6, 24), light)
+      sight.add(circle)
+      for (let j = 0; j < 4; j++) {
+        const a = (j * Math.PI) / 2
+        const mark = new T.Mesh(new T.BoxGeometry(2.5, 0.7, 0.7), light)
+        mark.rotation.z = a
+        mark.position.set(3.35 * Math.cos(a), 3.35 * Math.sin(a), 0)
+        sight.add(mark)
+      }
+      sight.position.z = 1.5
+      group.add(sight)
+      const scope = sight.clone()
+      scope.position.set(0, 7, 12)
+      scope.rotation.x = -Math.PI / 2
+      effects[i].add(scope)
     } else {
       for (const x of [-2.7, 0, 2.7])
         icon(

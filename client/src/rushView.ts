@@ -593,8 +593,18 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
           Math.hypot(p.x - v.tank.position.x, p.y - v.tank.position.z) > 18)
       if (snap) v.trail.length = 0
       v.tank.visible = !p.wait && !p.hidden
+      const airborne = p.dash
+        ? Math.max(
+            0,
+            1 -
+              (c.dashSeconds * c.hz -
+                p.dash +
+                Math.min(c.publishEvery, ((now - sample) * c.hz) / 1000)) /
+                c.dashTicks,
+          )
+        : 0
       const pos =
-        live === p && m.phase === 'live' && !p.wait
+        !airborne && live === p && m.phase === 'live' && !p.wait
           ? move(
               m,
               p,
@@ -618,7 +628,9 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       v.tank.scale.setScalar(
         1 - 0.8 * arrival ** 3 + 0.14 * Math.sin(arrival * Math.PI),
       )
-      model.position.y = reduce ? 0 : flash * 1.3 + 9 * arrival ** 2
+      model.position.y = reduce
+        ? 0
+        : flash * 1.3 + 9 * arrival ** 2 + 17 * Math.sin(Math.PI * airborne)
       model.traverse((o) => {
         if (o instanceof T.Mesh) {
           o.material.emissive.setRGB(flash, flash * 0.23, flash * 0.08)
@@ -763,7 +775,8 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     }
     const targetSpan =
       live && !spectating
-        ? Math.max(m.siege ? 156 : 124, ((w < 600 ? 145 : 190) * h) / w)
+        ? (live.buff === 3 ? 1.32 : 1) *
+          Math.max(m.siege ? 156 : 124, ((w < 600 ? 145 : 190) * h) / w)
         : (m.scale * Math.max(420, (540 * h) / w)) / view.zoom
     const framed =
       (cinematic ? Math.max(92, (112 * h) / w) : targetSpan) *
@@ -812,7 +825,8 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     if (live) {
       const actor = pilots.get(live.id)!
       actor.rig.torso.rotation.y = bearing - actor.tank.rotation.y
-      actor.fx[2].rotation.y = actor.rig.torso.rotation.y
+      actor.fx[2].rotation.y = actor.fx[3].rotation.y =
+        actor.rig.torso.rotation.y
     }
     gl.render(scene, camera)
     if (previewing && !m.siege) {
@@ -972,7 +986,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     }
     const pixels = h / span
     for (const s of m.shots) {
-      const offset = travel
+      const offset = travel * (s.sniper ? c.sniperSpeed : 1)
       const head = new T.Vector3(
         s.x + Math.sin(s.angle) * offset,
         muzzleHeight,
@@ -982,7 +996,10 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       const age = (c.bulletLife * c.hz - s.life) / c.hz
       const length = Math.min(
         s.ultimate ? 34 : 17,
-        Math.max(1, age * c.bulletSpeed + offset),
+        Math.max(
+          1,
+          age * c.bulletSpeed * (s.sniper ? c.sniperSpeed : 1) + offset,
+        ),
       )
       const color = tint[m.siege ? (s.side ?? 0) : s.owner === live.id ? 0 : 1]
       laser(
@@ -1023,10 +1040,13 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       const scale = h / span
       const length = cursor
         ? Math.min(
-            c.bulletSpeed * c.bulletLife * scale,
+            c.bulletSpeed *
+              c.bulletLife *
+              scale *
+              (live.buff === 3 ? c.sniperSpeed : 1),
             Math.hypot(cursor.x - pivot.x, (cursor.y - pivot.y) / 0.8),
           )
-        : 30 * scale
+        : (live.buff === 3 ? 90 : 30) * scale
       ink.save()
       ink.translate(pivot.x, pivot.y)
       ink.scale(1, 0.8)
@@ -1039,7 +1059,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       ink.strokeStyle = '#132738a0'
       ink.stroke()
       ink.lineWidth = 2
-      ink.strokeStyle = '#fff9cd'
+      ink.strokeStyle = live.buff === 3 ? perksColor[3] : '#fff9cd'
       ink.stroke()
       ink.restore()
       if (cursor) {

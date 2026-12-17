@@ -6,7 +6,7 @@ import track from './audio/lobby-pull-the-plug.m4a'
 const VOLUME = 0.35
 const STEP = 0.025
 
-export function lobbyMusic() {
+export function lobbyMusic(music?: HTMLInputElement) {
   const lobby = document.getElementById('lobby')
   if (!lobby) return
   const audio = new Audio(track)
@@ -17,6 +17,7 @@ export function lobbyMusic() {
   let locked = false
 
   const wanted = () =>
+    (!music || (music.checked && localStorage.rushSound !== 'off')) &&
     !document.hidden &&
     !document.querySelector('.intro') &&
     lobby.getClientRects().length > 0
@@ -67,6 +68,7 @@ export function lobbyMusic() {
     attributeFilter: ['hidden'],
   })
   new MutationObserver(schedule).observe(document.body, { childList: true })
+  music?.addEventListener('change', schedule)
   document.addEventListener('visibilitychange', schedule)
   schedule()
 }

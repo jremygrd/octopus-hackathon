@@ -40,7 +40,7 @@ import {
   type MessageKey,
 } from './i18n/index.ts'
 import { practice, config } from './practice'
-import { sounds } from './sound'
+import { rushAudio } from './rushAudio'
 import { lobbyMusic } from './lobbyMusic'
 
 const $ = (id: string) => document.getElementById(id)!
@@ -74,6 +74,7 @@ app.innerHTML = `
 <p data-i18n="rush.basics"></p>
 <p id="controls"></p></details>
 <label for="nick" data-i18n="rush.nick"></label><input id="nick" data-i18n-placeholder="rush.nickPlaceholder" maxlength="18">
+<div id="feedbackOptions"><label><input id="music" type="checkbox"><span data-i18n="rush.music"></span></label><label hidden><input id="vibrate" type="checkbox"><span data-i18n="rush.vibration"></span></label></div>
 <div id="training"><select id="size" data-i18n-aria-label="rush.size"></select><button id="bots" data-i18n="rush.playBots"></button></div>
 <button class="primary" id="create" disabled data-i18n="rush.create"></button>
 <div class="join"><input id="code" maxlength="5" data-i18n-placeholder="rush.codePlaceholder" data-i18n-aria-label="rush.code"><button id="join" disabled data-i18n="rush.join"></button></div>
@@ -98,6 +99,7 @@ app.innerHTML = `
 <div id="top"></div><div id="upgrades" hidden><div data-i18n="rush.relays"></div>${towerPaths.map((path, i) => `<span class="tower" style="color:${relayColors[i]}"><svg viewBox="0 0 24 24" fill="currentColor"><path d="${path}"/></svg><span data-i18n="rush.${i === 1 ? 'repair' : 'perk' + i}"></span> <b id="progress${i}"></b><small id="effect${i}"></small><i id="level${i}"></i></span>`).join('')}</div><div id="buff" hidden></div><div id="hint"><div id="goal"></div><span id="action"></span></div>
 <div id="keys" data-i18n="rush.keys"></div>
 <div id="move" class="stick" data-i18n-aria-label="rush.moveStick">✥</div><button id="fire" class="stick" data-i18n-aria-label="rush.fireStick"><svg width="37" height="37" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="3"><circle cx="20" cy="20" r="13"/><path d="M20 0v12m0 16v12M0 20h12m16 0h12"/><circle cx="20" cy="20" r="2" fill="currentColor"/></svg><span data-i18n="rush.fireStick"></span></button>
+<button id="dash" type="button" disabled><svg width="26" height="20" viewBox="0 0 26 20" fill="none" stroke="currentColor" stroke-width="4"><path d="M2 2l8 8-8 8M13 2l8 8-8 8"/></svg><small id="dashTime">Dash</small></button>
 <button id="ultimate" type="button" disabled><svg viewBox="0 0 32 32" width="27" height="27" fill="currentColor" aria-hidden="true"><path d="M19 1 4 19h10l-2 12 16-19H17z"/></svg>Ultimate<small id="cost"></small></button>
 <section id="intro" class="briefing" hidden role="status"><small id="introMode"></small><strong id="introGoal"></strong><p id="steps"></p><p data-i18n="rush.briefPerks"></p></section><div id="countdown" hidden></div><div id="paused" hidden><span data-i18n="rush.pause"></span> · <button id="resume" data-i18n="rush.resume"></button> <button id="restart" data-i18n="rush.restart"></button></div>
 <div id="end" hidden><label data-i18n="rush.end"></label><h2 id="winner"></h2><ol id="results"></ol><button id="replay" hidden data-i18n="rush.replay"></button><button id="rematch" class="primary" data-i18n="rush.rematch" hidden></button><button id="again" class="link"></button></div>
@@ -115,8 +117,8 @@ const render = field(
   $('ground') as HTMLCanvasElement,
   $('tags') as HTMLCanvasElement,
 )
-const sound = sounds()
-lobbyMusic()
+const sound = rushAudio($('sound'), input('music'), input('vibrate'))
+lobbyMusic(input('music'))
 const demo = race(Math.random)
 for (let i = 0; i < 8; i++) {
   enter(demo, String(i), t('rush.demoPilot'), (i * 7) % 27)
@@ -357,12 +359,7 @@ function sync() {
 function displayRace(m: Race) {
   const p = m.pilots.find((p) => p.id === owner)
   if (!p) return
-  if (me) {
-    if (p.hp < me.hp) sound('boom')
-    else if (p.cool > me.cool) sound('shot')
-    else if (p.load > me.load || p.hp > me.hp || p.solar > me.solar)
-      sound('ore')
-  }
+  sound.update(m, p, match, me)
   if (m.phase === 'live' && (!me || match?.phase !== 'live')) {
     $('hint').hidden = false
     heading = aim = p.angle
@@ -378,8 +375,8 @@ function displayRace(m: Race) {
   $('race').classList.toggle('briefing-open', counting)
   $('intro').hidden = !counting
   const n = Math.ceil((m.countdown ?? 0) / c.hz)
-  $('countdown').hidden = !counting || n > 3
-  if (counting && n <= 3 && $('countdown').textContent !== String(n)) {
+  $('countdown').hidden = !counting || n > 5
+  if (counting && n <= 5 && $('countdown').textContent !== String(n)) {
     $('countdown').textContent = String(n)
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
       $('countdown').animate(
@@ -449,6 +446,15 @@ function displayRace(m: Race) {
     $('wait').hidden = !$('start').hidden
     return
   }
+  const remaining = p.dash ?? 0
+  input('dash').disabled = !!p.wait || remaining > 0
+  $('dashTime').textContent = remaining
+    ? Math.ceil(remaining / c.hz) + 's'
+    : 'Dash'
+  $('dash').style.setProperty(
+    '--ready',
+    (1 - remaining / (c.hz * c.dashSeconds)) * 100 + '%',
+  )
   input('ultimate').disabled = !!p.wait || !!p.cool || p.ammo < c.magazine
   $('cost').textContent = p.ammo + '/' + c.magazine
   $('ultimate').style.setProperty(
@@ -641,6 +647,8 @@ let firing = false,
   y = 0
 onkeydown = (e) => {
   if (!match?.countdown) keys.add(e.code)
+  if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat)
+    dashJump()
   if (e.code === 'KeyE' && !e.repeat) ultimate()
 }
 onkeyup = (e) => keys.delete(e.code)
@@ -652,6 +660,24 @@ onblur = () => {
 }
 const active = () =>
   !paused && match?.phase === 'live' && !match.countdown && !me?.wait
+function dashJump() {
+  if (!active() || input('dash').disabled) return
+  const { dx, dy } = movement()
+  const angle =
+    dx || dy ? Math.atan2(dx, dy) : !touchMode && mouse ? aim : heading
+  if (local) {
+    local.dash(angle)
+    displayRace(local.view())
+  } else if (conn.isActive) conn.reducers.rushDash({ code, angle }).catch(error)
+}
+$('dash').onpointerdown = (e) => {
+  if (e.button !== 0) return
+  e.preventDefault()
+  dashJump()
+}
+$('dash').onclick = (e) => {
+  if (e.detail === 0) dashJump()
+}
 function ultimate() {
   if (!active() || input('ultimate').disabled) return
   const angle = !touchMode && mouse ? aim : heading
@@ -698,6 +724,7 @@ function pause() {
   if (!local || match?.phase !== 'live') return
   if (match.countdown || (!match.siege && me?.wait)) return
   paused = !paused
+  sound.pause(paused)
   $('paused').hidden = !paused
   $('pause').textContent = paused ? '▶' : 'Ⅱ'
   resetPads.forEach((reset) => reset())
@@ -731,7 +758,7 @@ onpointermove = (e) => {
   if (
     active() &&
     e.pointerType === 'mouse' &&
-    e.target !== $('ultimate') &&
+    !$('dash').contains(e.target as Node) &&
     !$('ultimate').contains(e.target as Node) &&
     !$('fire').classList.contains('pressed')
   ) {

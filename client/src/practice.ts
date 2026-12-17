@@ -2,6 +2,7 @@ import {
   advance,
   begin,
   shoot,
+  dash,
   hiddenFrom,
   safeRadius,
   armed,
@@ -176,6 +177,7 @@ export function practice(
   return {
     step,
     view,
+    dash: (angle: number) => dash(game, game.pilots[0], angle),
     ultimate: (angle: number) => shoot(game, game.pilots[0], angle, true),
   }
 }

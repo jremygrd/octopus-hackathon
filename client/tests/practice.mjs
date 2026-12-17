@@ -23,12 +23,16 @@ try {
     document.querySelector('#clock').textContent.includes('en vie'),
   )
   assert.equal(await page.textContent('#score'), '6 / 6')
-  await page.waitForSelector('#countdown')
+  await page.waitForFunction(
+    () => document.querySelector('#countdown').textContent === '5',
+  )
   assert.equal(await page.isVisible('#pause'), false)
   await page.waitForSelector('#hint')
   assert.equal(await page.isVisible('#intro'), false)
   assert.match(await page.textContent('#goal'), /dernier en vie/i)
   await page.keyboard.down('s')
+  await page.keyboard.press('ShiftLeft')
+  await page.waitForSelector('#dash:disabled')
   await page.click('#ultimate')
   await page.waitForFunction(
     () => document.querySelector('#cost').textContent === '0/3',
