@@ -1,4 +1,4 @@
-# 0004. Game rules as pure functions, balance in content JSON
+# 0005. Game rules as pure functions, balance in content JSON
 
 - Status: proposed
 - Date: 2026-12-17

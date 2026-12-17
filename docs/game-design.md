@@ -64,7 +64,7 @@ Faction colours: Total orange, EDF Cherenkov blue, Octopus magenta (`client` pal
 - **Server-authoritative.** All rules run in the SpacetimeDB module (`server/`); the client renders tables and
   calls reducers. Never put a rule in the client.
 - **Rules are pure functions** in `server/src/rules/` (no SpacetimeDB imports), unit-tested with Vitest.
-  Reducers and the `tick` are thin: read rows → call rules → write rows. See [ADR 0004](decisions/0004-pure-rules-and-content-driven-balance.md).
+  Reducers and the `tick` are thin: read rows → call rules → write rows. See [ADR 0005](decisions/0005-pure-rules-and-content-driven-balance.md).
 - **All numbers in content** (`content/*.json`): faction traits, costs, HP, timings, event rewards.
 - **Time** is the simulation tick (10 Hz). Durations in content are in seconds, converted once.
 - **Randomness** only via `ctx.random` (deterministic per transaction), passed into rules as a function.
