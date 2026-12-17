@@ -9,6 +9,7 @@ import {
   order,
   obstacles,
   stats,
+  costTime,
   ticks,
   maxHp,
   type Match,
@@ -250,4 +251,156 @@ test('Le brouillard suit chaque joueur et masque les contacts perdus', () => {
   assert.equal(scout.mode, 'move')
   assert.deepEqual(scout.dest, { x: 45, y: 0 })
   assert.ok(!perspective(m, 0).entities.some((u) => u.id === enemy.id))
+})
+
+test('Le groupe construit une seule fois à vitesse ×3 et peut reprendre ensemble', () => {
+  const m = game()
+  m.board.rocks = []
+  const workers = m.entities.filter((e) => e.team === 0 && e.kind === 'worker')
+  const ids = workers.map((e) => e.id)
+  const [a, b, c] = workers
+  Object.assign(a, { x: -10, y: 0 })
+  Object.assign(b, { x: 10, y: 0 })
+  Object.assign(c, { x: 0, y: 10 })
+  assert.equal(issue(m, a, 'build', { value: 'factory', ids }), '')
+  const site = pick(m, 'factory')
+  assert.equal(m.players[0].metal, 180)
+  assert.ok(workers.every((w) => w.target === site.id))
+  step(m)
+  assert.equal(site.work, 3)
+  assert.equal(issue(m, a, 'stop', { ids }), '')
+  run(m, 5)
+  assert.equal(site.work, 3)
+  assert.equal(issue(m, a, 'resume', { ids, target: site.id }), '')
+  const stepsToBuild = Math.ceil(costTime('factory') / workers.length)
+  run(m, stepsToBuild - 2)
+  assert.equal(site.work, (stepsToBuild - 1) * workers.length)
+  step(m)
+  assert.equal(site.mode, 'idle')
+  assert.equal(site.hp, stats.factory.hp)
+  assert.ok(workers.every((w) => w.mode === 'idle'))
+})
+
+test('Un ouvrier enchaîne cinq chantiers dans l’ordre sans reprendre les mineurs', () => {
+  const m = game()
+  m.board.rocks = []
+  m.players[0].metal = 400
+  const w = pick(m, 'worker')
+  const miners = m.entities.filter((e) => e.team === 0 && e.mode === 'mine')
+  for (const x of [0, 20, 40, 60, 80]) {
+    assert.equal(issue(m, w, 'build', { value: 'plant', x }), '')
+    assert.equal(w.target, pick(m, 'plant').id)
+  }
+  assert.equal(m.players[0].metal, 0)
+  assert.ok(issue(m, w, 'build', { value: 'plant', x: 100 }))
+  const sites = m.entities.filter((e) => e.kind === 'plant')
+  assert.equal(sites.length, 5)
+  for (const site of sites) {
+    assert.equal(w.target, site.id)
+    for (let n = 0; n < ticks * 30 && site.mode === 'site'; n++) step(m)
+    assert.equal(site.mode, 'idle')
+    assert.ok(miners.every((e) => e.mode === 'mine'))
+  }
+  assert.equal(w.mode, 'idle')
+})
+
+test('Les ouvriers libres se répartissent, renforcent et remplacent un constructeur perdu', () => {
+  const m = game()
+  m.board.rocks = []
+  const [a, b, c] = m.entities.filter(
+    (e) => e.team === 0 && e.kind === 'worker',
+  )
+  const enemy = pick(m, 'worker', 1)
+  assert.equal(issue(m, a, 'build', { value: 'plant' }), '')
+  assert.equal(issue(m, a, 'build', { value: 'plant', x: 20 }), '')
+  const [first, second] = m.entities.filter((e) => e.mode === 'site')
+  Object.assign(b, { mode: 'idle', cargo: 0 })
+  Object.assign(c, { mode: 'idle', cargo: 0 })
+  step(m)
+  assert.equal(b.target, second.id)
+  assert.equal(c.target, first.id)
+  assert.equal(enemy.mode, 'idle')
+  b.hp = 0
+  first.hp = 0
+  step(m)
+  assert.equal(a.target, second.id)
+  assert.equal(c.target, second.id)
+  run(m, 30 * ticks)
+  assert.equal(second.mode, 'idle')
+  assert.ok(!m.entities.includes(first))
+  assert.ok(!m.entities.includes(b))
+})
+
+test('Un chantier hors de vue reste masqué pendant les projections de construction', () => {
+  const m = game()
+  m.board.rocks = []
+  const w = pick(m, 'worker')
+  const scout = pick(m, 'scout', 1)
+  Object.assign(w, { x: 8, y: 0 })
+  assert.equal(issue(m, w, 'build', { value: 'plant' }), '')
+  step(m)
+  const site = pick(m, 'plant')
+  const contact = () => perspective(m, 1).entities.find((e) => e.id === w.id)!
+  Object.assign(scout, { x: 66, y: 0 })
+  assert.equal(contact().target, 0)
+  assert.equal(contact().work, 0)
+  scout.x = 55
+  assert.equal(contact().target, site.id)
+  assert.equal(contact().work, 1)
+})
+
+test('Patrouille autour du QG, interruption au contact et reprise après le combat', () => {
+  const m = game()
+  const scout = pick(m, 'scout'),
+    enemy = pick(m, 'worker', 1),
+    hq = pick(m, 'hq')
+  assert.equal(issue(m, scout, 'patrol'), '')
+  const sectors = new Set<number>()
+  for (let i = 0; i < 35 * ticks; i++) {
+    step(m)
+    sectors.add(scout.target)
+    assert.equal(scout.mode, 'patrol')
+    assert.ok(dist(hq, scout) < 55)
+  }
+  assert.equal(sectors.size, 12)
+  const dest = { ...scout.dest },
+    pos = { x: scout.x, y: scout.y }
+  Object.assign(enemy, { x: scout.x + 8, y: scout.y, hp: 1 })
+  step(m)
+  assert.equal(scout.shot, enemy.id)
+  assert.ok(!m.entities.includes(enemy))
+  assert.equal(dist(pos, scout), 0)
+  assert.deepEqual(scout.dest, dest)
+  run(m, 5)
+  assert.equal(scout.mode, 'patrol')
+  assert.ok(dist(pos, scout) > 2)
+  assert.equal(issue(m, scout, 'stop'), '')
+  const stopped = { x: scout.x, y: scout.y }
+  run(m, 10)
+  assert.equal(scout.mode, 'idle')
+  assert.equal(dist(stopped, scout), 0)
+})
+
+test('Patrouille en groupe, des secteurs différents et des mineurs laissés au travail', () => {
+  const m = game()
+  const miner = m.entities.find((e) => e.team === 0 && e.mode === 'mine')!
+  const scout = pick(m, 'scout')
+  const tank = { ...scout, id: m.nextId++, kind: 'tank', x: scout.x + 6 }
+  m.entities.push(tank)
+  assert.ok(issue(m, miner, 'patrol'))
+  assert.ok(
+    issue(m, scout, 'patrol', { ids: [scout.id, pick(m, 'scout', 1).id] }),
+  )
+  assert.equal(
+    issue(m, scout, 'patrol', { ids: [miner.id, scout.id, tank.id] }),
+    '',
+  )
+  assert.equal(miner.mode, 'mine')
+  assert.ok(dist(scout.dest, tank.dest) > 40)
+  run(m, ticks * 4)
+  assert.equal(tank.mode, 'patrol')
+  assert.equal(issue(m, scout, 'move', { x: 0, y: 0 }), '')
+  step(m)
+  assert.equal(scout.mode, 'move')
+  assert.equal(tank.mode, 'patrol')
 })

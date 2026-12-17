@@ -20,13 +20,14 @@ import {
   priceOk,
   maxHp,
   mobile,
+  combatUnit,
   costTime,
   type Order,
   type Board,
   type Match,
 } from '../../server/src/game'
 import { gear, showKit, titles } from './loadout'
-import { productionPanel, incomeMeter } from './production'
+import { construction, productionPanel, incomeMeter } from './production'
 import { perspective } from '../../server/src/vision'
 import { trainingMatch, tutorial } from './tutorial'
 import { world } from './world'
@@ -360,7 +361,7 @@ function send(o: Order) {
   if (!online || !ready || match?.phase !== 'playing') return
   conn.reducers.command({ code, ...o }).catch(report)
 }
-const orders = Array.from({ length: 5 }, (_, i) => {
+const orders = Array.from({ length: 6 }, (_, i) => {
   const b = child('orders', 'button', 'order') as HTMLButtonElement
   b.innerHTML =
     '<kbd>' +
@@ -390,6 +391,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (k === 'a' && view.current().some(mobile)) view.setMode('advance')
   if (k === 's' && view.current().some(mobile)) view.command('stop')
+  if (k === 'p' && view.current().some(combatUnit)) view.command('patrol')
   if (k === 'f2') {
     e.preventDefault()
     army()
@@ -399,7 +401,7 @@ function army() {
   if (match)
     view.select(
       match.entities
-        .filter((e) => e.team === local && mobile(e) && e.kind !== 'worker')
+        .filter((e) => e.team === local && combatUnit(e))
         .map((e) => e.id),
     )
 }
@@ -516,11 +518,13 @@ function controls() {
   const full = units.length + reserved >= cap
   const states: Record<string, string> = {
     idle: 'Disponible',
+    hold: 'À l’arrêt',
     move: 'En route',
     attack: 'Attaque ciblée',
     advance: 'Assaut',
+    patrol: 'En patrouille',
     mine: u?.cargo ? 'Retour au QG' : 'Extraction',
-    build: 'Construction',
+    build: u?.work ? 'Construction' : 'Vers le chantier',
     site: 'Chantier',
   }
   $('company').textContent =
@@ -545,9 +549,7 @@ function controls() {
     : u.mode === 'site'
       ? Math.floor((100 * u.work) / costTime(u.kind)) +
         ' % · ' +
-        (own.some((e) => e.mode === 'build' && e.target === u.id)
-          ? 'En construction'
-          : 'Ouvrier requis')
+        construction(u, own).label
       : hp +
         ' / ' +
         max +
@@ -580,7 +582,7 @@ function controls() {
     const img = b.querySelector('img')!
     b.dataset.icon = icon
     img.hidden = icon === 'assault' || icon === 'stop'
-    if (!img.hidden) paint(img, icon)
+    if (!img.hidden) paint(img, icon === 'patrol' ? 'hq' : icon)
     b.querySelector('b')!.textContent = label
     b.querySelector('small')!.textContent = sub
   }
@@ -597,7 +599,8 @@ function controls() {
       price,
       kind,
       () => (train ? view.command('train', kind) : view.setMode(kind)),
-      !afford || (train && (full || u.queue.length >= queueLimit)),
+      (!afford && mode !== kind) ||
+        (train && (full || u.queue.length >= queueLimit)),
       train && full
         ? 'Limite de population atteinte'
         : train && u.queue.length >= queueLimit
@@ -613,6 +616,9 @@ function controls() {
     button.querySelector('.duration')!.textContent = s.time + ' s'
   }
   const workers = group.some((u) => u.kind === 'worker')
+  const soldiers = group.filter(combatUnit)
+  const patrolling =
+    soldiers.length > 0 && soldiers.every((e) => e.mode === 'patrol')
   if (!own.length)
     hint('Partie en cours', 'Les autres compagnies continuent le combat.')
   else if (!u)
@@ -622,8 +628,8 @@ function controls() {
     )
   else if (u.mode === 'site')
     hint(
-      'Termine le chantier',
-      'Sélectionne un ouvrier et fais un clic droit sur le chantier.',
+      'Renforce le chantier',
+      'Sélectionne des ouvriers et fais un clic droit sur le chantier. À deux, ils construisent deux fois plus vite.',
     )
   else if (u.kind === 'hq' || u.kind === 'factory') {
     if (u.kind === 'hq') product('worker', items[0].info)
@@ -640,15 +646,20 @@ function controls() {
       product('factory', 'Produit des éclaireurs et des blindés')
       product('plant', '+' + plantOutput + ' ' + products[local] + '/s')
       product('tower', items[1].info)
-      if (!own.some((e) => e.kind === 'factory'))
+      if (u.mode === 'build')
+        hint(
+          'Construction en cours',
+          'Les ouvriers libres rejoignent les chantiers. Clic droit sur un chantier pour le traiter en priorité.',
+        )
+      else if (u.mode === 'hold')
+        hint(
+          'Ouvrier à l’arrêt',
+          'Donne un nouvel ordre pour reprendre le travail.',
+        )
+      else if (!own.some((e) => e.kind === 'factory'))
         hint(
           'Construis une usine',
           'Deux ouvriers récoltent déjà. Choisis Usine puis clique sur le sable.',
-        )
-      else if (u.mode === 'build')
-        hint(
-          'Construction en cours',
-          'Sélectionne un autre ouvrier pour récolter ou construire.',
         )
       else
         hint(
@@ -657,7 +668,12 @@ function controls() {
             plants[local] +
             ' fournit la ressource des blindés.',
         )
-    } else
+    } else if (patrolling)
+      hint(
+        'Patrouille autour du QG',
+        'Tes unités attaquent à portée puis reprennent leur ronde. Stop ou un nouvel ordre pour les rappeler.',
+      )
+    else
       hint(
         'Clic droit pour donner un ordre',
         'Sur le sable pour se déplacer, sur une unité ou un bâtiment ennemi pour attaquer.',
@@ -672,6 +688,16 @@ function controls() {
       mode === 'advance',
     )
     add('Stop', 'S', 'stop', () => view.command('stop'))
+    if (soldiers.length)
+      add(
+        'Patrouille',
+        'P · QG',
+        'patrol',
+        () => view.command('patrol'),
+        false,
+        'Défendre le périmètre du QG en continu (P)',
+        patrolling,
+      )
   } else if (u.kind === 'plant')
     hint(
       '+' + plantOutput + ' ' + products[local] + ' / s',
@@ -680,10 +706,14 @@ function controls() {
   else hint('Défense automatique', items[1].info)
   if (mode)
     hint(
-      mode === 'advance' ? 'Choisis une cible' : 'Place le bâtiment',
+      mode === 'advance'
+        ? 'Choisis une cible'
+        : title[mode] + ' · Pose en série',
       mode === 'advance'
         ? 'Clique sur le terrain pour avancer en combattant. Échap pour annuler.'
-        : 'Clique dans une zone verte. Clic droit ou Échap pour annuler.',
+        : (priceOk(p, mode)
+            ? 'Un clic par bâtiment quand le cercle est vert.'
+            : 'Ressources insuffisantes.') + ' Clic droit ou Échap pour finir.',
     )
   for (const b of orders.slice(count)) {
     b.hidden = b.disabled = true

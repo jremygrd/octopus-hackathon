@@ -3,7 +3,7 @@ import { mapScale, extent } from '../../server/src/navigation'
 import { visible } from '../../server/src/vision'
 import { titles, roles } from './loadout'
 import { motion } from './motion'
-import { schedule } from './production'
+import { construction, schedule } from './production'
 import { sounds } from './sound'
 import { effects } from './effects'
 import { radar } from './radar'
@@ -15,6 +15,8 @@ import {
   mobile,
   stats,
   placement,
+  patrolRadius,
+  priceOk,
   costTime,
   type Point,
   type Entity,
@@ -213,6 +215,29 @@ export function world(
     parent.add(obj)
     return obj
   }
+  const perimeter = new T.Line(
+    new T.BufferGeometry().setFromPoints(
+      Array.from({ length: 97 }, (_, i) => {
+        const angle = (i * Math.PI) / 48
+        return new T.Vector3(
+          Math.cos(angle) * patrolRadius,
+          0.35,
+          Math.sin(angle) * patrolRadius,
+        )
+      }),
+    ),
+    new T.LineDashedMaterial({
+      color: 0x48ffe7,
+      dashSize: 2,
+      gapSize: 1.5,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    }),
+  )
+  perimeter.computeLineDistances()
+  perimeter.visible = false
+  scene.add(perimeter)
   const ghost = ring(scene, 1, 0x52ffa4, true)
   ghost.visible = false
   function make(e: Entity) {
@@ -272,6 +297,7 @@ export function world(
       core,
       flash: 0,
       fired: -1,
+      nextSpray: 0,
     }
   }
   const actors = new Map<number, ReturnType<typeof make>>()
@@ -391,9 +417,25 @@ export function world(
           if (e.cargo) fx.pulse(mine, 0xffe98a, 7)
         }
       }
+      if (
+        playing &&
+        e.team === local &&
+        last.mode === 'site' &&
+        e.mode !== 'site'
+      ) {
+        fx.pulse(e, 0x68ffd2, stats[e.kind].r + 6, 560)
+        fx.burst(e, 5, colors[local], 12, 18)
+        fx.caption(e, 14, 'Chantier terminé', 'ready')
+        playSound('ore')
+      }
       const production = schedule(e)
-      a.training.hidden = !production
-      if (production) {
+      const site = e.mode === 'site' && e.team === local
+      a.training.hidden = !production && !site
+      if (site) {
+        const job = construction(e, m.entities)
+        a.training.textContent = job.label
+        a.training.style.setProperty('--done', 100 * job.progress + '%')
+      } else if (production) {
         a.training.textContent = production.blocked
           ? 'Bloqué'
           : production.jobs[0].seconds + ' s'
@@ -468,7 +510,7 @@ export function world(
     list = ids,
   ) {
     if (list.length) send({ kind, value, x: p.x, y: p.y, target, ids: list })
-    mode = ''
+    if (kind !== 'build') mode = ''
     changed()
   }
   function setMode(s: string) {
@@ -624,10 +666,18 @@ export function world(
     const group = current(),
       first = group[0]
     if (mode && mode !== 'advance') {
+      if (!priceOk(m.players[local], mode))
+        return notify('Ressources insuffisantes')
       if (!placement(m, mode, world))
         return notify('Choisis un espace libre sur le sable')
-      const builder = group.find((u) => u.kind === 'worker')
-      if (builder) command('build', mode, world, 0, [builder.id])
+      const builders = group.filter((u) => u.kind === 'worker')
+      command(
+        'build',
+        mode,
+        world,
+        0,
+        builders.map((u) => u.id),
+      )
       return
     }
     if (
@@ -729,14 +779,22 @@ export function world(
       const p = groundAt(cursor!)
       ghost.position.set(p.x, 0.25, p.y)
       ghost.scale.setScalar(stats[mode].r)
-      ghost.material.color.setHex(placement(m, mode, p) ? 0x22ed9b : 0xf32a29)
+      ghost.material.color.setHex(
+        priceOk(m.players[local], mode) && placement(m, mode, p)
+          ? 0x22ed9b
+          : 0xf32a29,
+      )
     }
     overlay.classList.toggle('distant', scale() < 3)
     flag.hidden = true
+    perimeter.visible = false
     for (const a of actors.values()) {
       const { e, root, body, bar, label } = a,
         selected = ids.includes(e.id)
       const v = root.position
+      if (e.team === local && e.kind === 'hq')
+        perimeter.position.set(e.x, 0, e.y)
+      if (playing && selected && e.mode === 'patrol') perimeter.visible = true
       if (mobile(e)) {
         const p = a.motion.sample(e, e.path[0], now)
         const dx = p.x - v.x,
@@ -752,6 +810,23 @@ export function world(
       a.halo.material.color.setHex(
         e.team !== local ? 0xff492b : selected ? 0x00e69c : 0xffffff,
       )
+      const site =
+        playing && e.mode === 'build' && e.work > 0
+          ? actors.get(e.target)?.e
+          : undefined
+      if (site?.mode === 'site') {
+        body.rotation.y = Math.atan2(site.x - v.x, site.y - v.z)
+        if (now >= a.nextSpray) {
+          fx.spray(
+            { x: v.x, y: v.z },
+            body.position.y,
+            site,
+            stats[site.kind].r,
+            site.work / costTime(site.kind),
+          )
+          a.nextSpray = now + 85 + Math.random() * 45
+        }
+      }
       const mining = playing && e.mode === 'mine' && e.work > 0
       a.ore.visible = playing && !!e.cargo
       if (a.ore.visible) {
@@ -796,7 +871,11 @@ export function world(
       bar.style.bottom = Math.round((h + 1) * scale() + 4) + 'px'
       if (!a.training.hidden)
         a.training.style.bottom = Math.round((h + 1) * scale() + 16) + 'px'
-      bar.hidden = mobile(e) && !selected && hovering !== e && e.hp === maxHp(e)
+      bar.hidden =
+        mobile(e) &&
+        (!selected || !!site) &&
+        hovering !== e &&
+        e.hp === maxHp(e)
       if (
         selected &&
         !mobile(e) &&

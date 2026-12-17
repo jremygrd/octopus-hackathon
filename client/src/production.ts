@@ -5,6 +5,28 @@ import {
   type Entity,
 } from '../../server/src/game.ts'
 
+// Seuls les ouvriers qui ont réellement contribué au dernier pas accélèrent le chantier.
+export function construction(site: Entity, entities: Entity[]) {
+  const builders = entities.filter(
+    (e) => e.mode === 'build' && e.target === site.id,
+  )
+  const active = builders.filter((e) => e.work > 0).length
+  const total = costTime(site.kind)
+  return {
+    active,
+    progress: site.work / total,
+    label: active
+      ? '×' +
+        active +
+        ' · ' +
+        Math.ceil((total - site.work) / (ticks * active)) +
+        ' s'
+      : builders.length
+        ? 'En route'
+        : 'En attente',
+  }
+}
+
 // Le serveur garde l'unité en tête de file tant qu'il ne trouve pas de sortie.
 export function schedule({ queue, work }: Pick<Entity, 'queue' | 'work'>) {
   if (!queue.length) return

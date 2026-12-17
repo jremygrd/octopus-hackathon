@@ -479,6 +479,15 @@
   color: var(--cyan);
   filter: drop-shadow(0 0 6px #4bded399);
 }
+.order[data-icon='patrol'] img {
+  background: radial-gradient(
+      ellipse at center,
+      transparent 53%,
+      #75eeeacc 55%,
+      transparent 59%
+    )
+    center 66% / 95% 66% no-repeat;
+}
 .order[data-icon='stop'] i {
   border: 2px solid currentColor;
   border-radius: 4px;
