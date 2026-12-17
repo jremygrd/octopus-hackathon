@@ -13,9 +13,15 @@ prefix_list="$(aws ec2 describe-managed-prefix-lists \
   --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing \
   --query 'PrefixLists[0].PrefixListId' --output text)"
 
-# Reuse the account's GitHub OIDC provider if it already exists (only one is allowed per account).
-oidc="$(aws iam list-open-id-connect-providers --output text --query 'OpenIDConnectProviderList[].Arn' |
-  tr '\t' '\n' | grep 'token.actions.githubusercontent.com$' || true)"
+# Reuse the account's GitHub OIDC provider if one exists outside this stack (only one is allowed per account).
+# If this stack already manages it, keep passing an empty value, or CloudFormation would delete it.
+managed="$(aws cloudformation describe-stack-resources --stack-name "$STACK" --logical-resource-id GitHubOidc \
+  --query 'StackResources[0].PhysicalResourceId' --output text 2>/dev/null || true)"
+oidc=""
+if [[ -z "$managed" || "$managed" == "None" ]]; then
+  oidc="$(aws iam list-open-id-connect-providers --output text --query 'OpenIDConnectProviderList[].Arn' |
+    tr '\t' '\n' | grep 'token.actions.githubusercontent.com$' || true)"
+fi
 
 cert_arn="" zone_id=""
 if [[ -n "$DOMAIN" ]]; then

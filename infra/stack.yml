@@ -9,6 +9,12 @@ Parameters:
     Type: String
     Default: jremygrd/octopus-hackathon
     Description: owner/name allowed to deploy (main branch only)
+  GitHubRepoImmutable:
+    Type: String
+    Default: jremygrd@73878811/octopus-hackathon@1500443336
+    Description: >-
+      Same repo in GitHub's immutable OIDC subject format (owner@ownerId/name@repoId), used when the repo has
+      "use_immutable_subject" (gh api repos/OWNER/REPO/actions/oidc/customization/sub)
   InstanceType:
     Type: String
     Default: t3.small
@@ -229,7 +235,9 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub 'repo:${GitHubRepo}:ref:refs/heads/main'
+                token.actions.githubusercontent.com:sub:
+                  - !Sub 'repo:${GitHubRepo}:ref:refs/heads/main'
+                  - !Sub 'repo:${GitHubRepoImmutable}:ref:refs/heads/main'
       Policies:
         - PolicyName: deploy
           PolicyDocument:

@@ -38,6 +38,8 @@ If the stack is recreated in another account, update `AWS_ROLE_ARN` in `.github/
 ## Gotchas
 
 - The `deploy` job must not use a GitHub `environment:`: it changes the OIDC subject the AWS role trusts.
+- This repo uses GitHub's immutable OIDC subject (`repo:owner@id/name@id:…`). The role trusts both formats;
+  if the repo is moved or renamed, update `GitHubRepo` / `GitHubRepoImmutable` in `infra/stack.yml`.
 - Images are built for `linux/amd64` (the host is x86). On an Apple Silicon laptop the build is emulated and slower.
 - Only `/v1/identity/websocket-token` and `/v1/database/*/subscribe` are public; to use the SpacetimeDB CLI
   against the live DB, open an SSM session and use `http://localhost:3000` on the host.
