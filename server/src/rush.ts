@@ -5,6 +5,10 @@ export type Drive = { dx: number; dy: number; angle: number; fire: boolean }
 export type Pilot = Point & {
   id: string
   name: string
+  side: number
+  buff: number
+  duration: number
+  armor: number
   team: number
   home: Point
   angle: number
@@ -18,9 +22,19 @@ export type Pilot = Point & {
   shield: number
   cool: number
 }
-type Shot = Point & { owner: string; angle: number; life: number }
+type Shot = Point & {
+  side?: number
+  owner: string
+  angle: number
+  life: number
+}
 type Pack = Point & { amount: number; life: number }
 export type Race = {
+  idle: number
+  siege: boolean
+  cores: (Point & { hp: number })[]
+  relays: (Point & { side: number; kind: number; energy: number })[]
+  bonuses: (Point & { kind: number; life: number })[]
   scale: number
   seed: number
   bushes: Point[]
@@ -44,6 +58,8 @@ function spot(m: Race, random: () => number) {
     }
     if (
       onMap(m, p, 19) &&
+      m.relays.every((n) => dist(n, p) > 32) &&
+      m.bonuses.every((n) => dist(n, p) > 18) &&
       m.pilots.every((q) => dist(q.home, p) > 35) &&
       m.nodes.every((n) => dist(n, p) > 34) &&
       m.bushes.every((n) => dist(n, p) > 30) &&
@@ -63,6 +79,40 @@ export function layout(m: Race) {
   m.bushes = []
   m.rocks = []
   m.nodes = []
+  m.bonuses = []
+  if (m.siege) {
+    const span = 122 + count * 3
+    m.scale = (span + 40) / 218
+    m.cores = []
+    m.relays = []
+    for (const side of [0, 1]) {
+      const sign = side ? 1 : -1
+      m.cores.push({ x: sign * span, y: 0, hp: c.coreHp })
+      for (const kind of [0, 1, 2]) {
+        m.relays.push({
+          side,
+          kind,
+          x: sign * (kind === 1 ? span * 0.57 : span * 0.49),
+          y: (kind - 1) * span * 0.46,
+          energy: 0,
+        })
+        m.bushes.push({ x: sign * span * 0.25, y: (kind - 1) * span * 0.46 })
+      }
+      for (const signY of [-1, 1])
+        m.rocks.push({ x: sign * span * 0.72, y: signY * span * 0.24, r: 10 })
+    }
+    const pairs = Math.floor(count / 10)
+    for (let i = -pairs; i <= pairs; i++) m.nodes.push({ x: 0, y: i * 40 })
+    m.pilots.forEach((p, i) => {
+      p.side = i % 2
+      const core = m.cores[p.side]
+      p.home = { x: core.x, y: core.y }
+      Object.assign(p, spawn(m, p), {
+        angle: p.side ? -Math.PI / 2 : Math.PI / 2,
+      })
+    })
+    return
+  }
   const polar = (angle: number, r: number) => ({
     x: Math.cos(angle) * r,
     y: Math.sin(angle) * r,
@@ -89,6 +139,36 @@ export function layout(m: Race) {
     if (p) m.rocks.push({ ...p, r: 8 + random() * 5 })
   }
 }
+export const perks = ['Turbo', 'Blindage', 'Rafale']
+export const sides = ['Bleus', 'Orange']
+export function powered(m: Race, side: number, kind: number) {
+  return m.relays.some(
+    (r) => r.side === side && r.kind === kind && r.energy >= c.relayCost,
+  )
+}
+export function armed(m: Race, side: number) {
+  return (
+    m.relays.filter((r) => r.side === side && r.energy >= c.relayCost).length >=
+    c.requiredRelays
+  )
+}
+function spawn(m: Race, p: Pilot) {
+  if (!m.siege) return p.home
+  const index = m.pilots.filter((q) => q.side === p.side).indexOf(p)
+  return {
+    x: p.home.x + (p.side ? -1 : 1) * (16 + Math.floor(index / 5) * 11),
+    y: ((index % 5) - 2) * 11,
+  }
+}
+function bonus(m: Race, random: () => number) {
+  const point = spot(m, random)
+  if (point)
+    m.bonuses.push({
+      ...point,
+      life: c.bonusLife * c.hz,
+      kind: Math.floor(random() * perks.length),
+    })
+}
 export function concealed(m: Race, p: Pilot) {
   return (
     !p.wait && !p.revealed && m.bushes.some((b) => dist(p, b) <= c.bushRadius)
@@ -102,6 +182,7 @@ export function perspectiveRace(m: Race, id: string) {
     ...m,
     pilots: m.pilots.map((p) =>
       p !== viewer &&
+      (!m.siege || p.side !== viewer.side) &&
       concealed(m, p) &&
       (viewer.wait || dist(p, viewer) > c.detectRange)
         ? { ...p, x: p.home.x, y: p.home.y, angle: 0, hidden: true }
@@ -109,8 +190,13 @@ export function perspectiveRace(m: Race, id: string) {
     ),
   }
 }
-export function race(random: () => number): Race {
+export function race(random: () => number, siege = false): Race {
   const m: Race = {
+    idle: 0,
+    siege,
+    cores: [],
+    relays: [],
+    bonuses: [],
     seed: Math.floor(random() * 4294967296),
     scale: 1,
     bushes: [],
@@ -137,6 +223,10 @@ export function enter(m: Race, id: string, name: string, team: number) {
     throw Error('Salon complet, terminé ou indicatif invalide')
   m.pilots.push({
     ...home,
+    side: m.pilots.length % 2,
+    buff: -1,
+    duration: 0,
+    armor: 0,
     home,
     id,
     name: name.trim(),
@@ -164,12 +254,17 @@ function free(m: Race, p: Point, r: number) {
 // Shared with short client-side extrapolation so movement respects the same obstacles.
 export function move(
   m: Race,
-  p: Point,
+  p: Pilot,
   dx: number,
   dy: number,
   seconds: number,
 ) {
-  const step = (c.speed * seconds) / Math.max(1, Math.hypot(dx, dy))
+  const step =
+    (c.speed *
+      seconds *
+      (p.buff === 0 ? c.boostSpeed : 1) *
+      (powered(m, p.side, 0) ? c.teamSpeed : 1)) /
+    Math.max(1, Math.hypot(dx, dy))
   const next = { x: p.x, y: p.y }
   const x = p.x + dx * step,
     y = p.y + dy * step
@@ -184,15 +279,33 @@ export function advance(
 ) {
   if (m.phase !== 'live') return
   m.tick++
-  if (m.tick % (c.hz * c.relocate) === 0) {
+  m.idle = inputs.size ? 0 : m.idle + 1
+  m.bonuses = m.bonuses.filter((b) => --b.life > 0)
+  if (m.tick === 1 || m.tick % (c.hz * c.bonusInterval) === 0) {
+    for (let i = 0; i < Math.ceil(m.pilots.length / 8); i++) bonus(m, random)
+  }
+  if (!m.siege && m.tick % (c.hz * c.relocate) === 0) {
     const previous = m.nodes.shift()!
     m.nodes.push(spot(m, random) ?? previous)
   }
   for (const p of m.pilots) {
     if (p.wait) {
       if (!--p.wait)
-        Object.assign(p, p.home, { hp: c.hp, shield: c.hz * c.shield })
+        Object.assign(p, spawn(m, p), {
+          hp: c.hp + Number(powered(m, p.side, 1)),
+          shield: c.hz * c.shield,
+        })
       continue
+    }
+    if (p.duration && !--p.duration) {
+      p.buff = -1
+      p.armor = 0
+    }
+    const item = m.bonuses.findIndex((b) => dist(p, b) < 9)
+    if (item >= 0) {
+      p.buff = m.bonuses.splice(item, 1)[0].kind
+      p.duration = c.bonusSeconds * c.hz
+      p.armor = p.buff === 1 ? c.bonusArmor : 0
     }
     if (p.revealed) p.revealed--
     if (p.shield) p.shield--
@@ -204,9 +317,18 @@ export function advance(
       if (d.fire && !p.cool) {
         p.revealed = c.hz * c.revealSeconds
         p.shield = 0
-        p.cool = c.reload * c.hz
+        p.cool = Math.max(
+          1,
+          Math.round(
+            c.reload *
+              c.hz *
+              (powered(m, p.side, 2) ? c.teamReload : 1) *
+              (p.buff === 2 ? c.boostReload : 1),
+          ),
+        )
         m.shots.push({
           owner: p.id,
+          side: p.side,
           x: p.x,
           y: p.y,
           angle: p.angle,
@@ -220,7 +342,21 @@ export function advance(
         b.amount -= n
         p.load += n
       }
-    if (dist(p, p.home) <= c.range) {
+    if (m.siege) {
+      if (m.nodes.some((n) => dist(n, p) <= c.range))
+        p.load = Math.min(c.capacity, p.load + c.charge / c.hz)
+      const relay = m.relays.find(
+        (r) => r.side === p.side && dist(r, p) <= c.range,
+      )
+      if (relay) {
+        const n = Math.min(p.load, c.deposit / c.hz, c.relayCost - relay.energy)
+        relay.energy += n
+        p.load -= n
+        if (n && relay.energy === c.relayCost && relay.kind === 1)
+          for (const ally of m.pilots)
+            if (ally.side === p.side && !ally.wait) ally.hp++
+      }
+    } else if (dist(p, p.home) <= c.range) {
       const n = Math.min(p.load, c.deposit / c.hz, c.target - p.bank)
       p.load -= n
       p.bank += n
@@ -241,10 +377,32 @@ export function advance(
     s.y += (Math.cos(s.angle) * c.bulletSpeed) / c.hz
     if (!free(m, s, 1)) return false
     const hit = m.pilots.find(
-      (p) => p.id !== s.owner && !p.wait && !p.shield && dist(p, s) < 6,
+      (p) =>
+        p.id !== s.owner &&
+        (!m.siege || p.side !== s.side) &&
+        !p.wait &&
+        !p.shield &&
+        dist(p, s) < 6,
     )
-    if (!hit) return --s.life > 0
+    if (!hit) {
+      if (m.siege && s.side !== undefined) {
+        const core = m.cores[1 - s.side]
+        if (dist(core, s) <= 12) {
+          if (armed(m, s.side)) core.hp = Math.max(0, core.hp - 1)
+          return false
+        }
+      }
+      return --s.life > 0
+    }
     hit.revealed = c.hz * c.revealSeconds
+    if (hit.armor) {
+      hit.armor--
+      if (!hit.armor) {
+        hit.buff = -1
+        hit.duration = 0
+      }
+      return false
+    }
     if (!--hit.hp) {
       if (hit.load)
         m.packs.push({
@@ -253,6 +411,8 @@ export function advance(
           amount: hit.load,
           life: c.dropLife * c.hz,
         })
+      hit.buff = -1
+      hit.duration = 0
       hit.load = 0
       hit.wait = c.respawn * c.hz
       const shooter = m.pilots.find((p) => p.id === s.owner)
@@ -260,6 +420,10 @@ export function advance(
     }
     return false
   })
-  if (m.tick >= c.seconds * c.hz || m.pilots.some((p) => p.bank >= c.target))
+  if (
+    m.siege
+      ? m.cores.some((core) => !core.hp)
+      : m.tick >= c.seconds * c.hz || m.pilots.some((p) => p.bank >= c.target)
+  )
     m.phase = 'done'
 }

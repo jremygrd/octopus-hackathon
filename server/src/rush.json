@@ -22,5 +22,16 @@
   "radiusPerPilot": 4.5,
   "bushRadius": 15,
   "detectRange": 20,
-  "revealSeconds": 1.2
+  "revealSeconds": 1.2,
+  "coreHp": 30,
+  "relayCost": 100,
+  "requiredRelays": 2,
+  "bonusInterval": 12,
+  "bonusSeconds": 10,
+  "bonusLife": 35,
+  "boostSpeed": 1.5,
+  "teamSpeed": 1.2,
+  "teamReload": 0.75,
+  "boostReload": 0.5,
+  "bonusArmor": 2
 }

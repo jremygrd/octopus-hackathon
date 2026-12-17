@@ -246,3 +246,21 @@
   border-radius: 50%;
   transform: translate(var(--x, 0), var(--y, 0));
 }
+#modes {
+  margin-bottom: 20px;
+}
+#modes button[aria-pressed='true'] {
+  background: var(--gold);
+  color: var(--ink);
+}
+#top {
+  white-space: pre-line;
+}
+#buff {
+  position: absolute;
+  top: 145px;
+  left: 12px;
+  padding: 7px 12px;
+  color: var(--gold);
+  background: var(--ink);
+}

@@ -10,6 +10,10 @@ import {
   race,
   enter,
   ranking,
+  armed,
+  perks,
+  sides,
+  layout,
   type Race,
   type Pilot,
 } from '../../server/src/rush'
@@ -30,16 +34,17 @@ app.innerHTML = `
 <aside id="lobby">
 <div id="connection"><i></i><span id="status">Connexion…</span></div>
 <div id="setup">
-<h2>La course au courant</h2>
-<p>Recharge ton blindé aux cristaux turquoise ou siphonne un QG adverse. Rapporte ${c.target} ϟ au tien pour gagner. Récupère les batteries des pilotes KO. Cache-toi dans les buissons, mais un tir te révèle !</p>
+<div class="trio" id="modes"><button id="solo">Chacun pour soi</button><button id="siege">Siège · 2 équipes</button></div>
+<h2 id="title">La course au courant</h2>
+<p id="rules">Recharge ton blindé aux cristaux turquoise ou siphonne un QG adverse. Rapporte ${c.target} ϟ au tien pour gagner. Récupère les batteries des pilotes KO. Cache-toi dans les buissons, mais un tir te révèle !</p>
 <div id="choices" class="trio"><button class="c0">EDF</button><button class="c1">Total</button><button class="c2">Octopus</button></div>
 <label for="nick">Indicatif</label><input id="nick" placeholder="Ton pseudo" maxlength="18">
 <button class="primary" id="create" disabled>Créer un salon　→</button>
 <div class="join"><input id="code" maxlength="5" placeholder="CODE" aria-label="Code"><button id="join" disabled>Rejoindre</button></div>
-<a class="rush-link" href="./">←　Guerre des concessions</a>
+<a class="rush-link" href="./">←　Modes de jeu</a>
 </div>
 <div id="room" hidden>
-<label>Scanne pour rejoindre</label><h2 id="pin"></h2>
+<h2 id="format"></h2><label>Scanne pour rejoindre</label><h2 id="pin"></h2>
 <canvas id="qr"></canvas><button class="link" id="copy">Copier le lien</button>
 <strong id="count"></strong><p id="names"></p>
 <button id="start" class="primary">Lancer la course　→</button>
@@ -50,7 +55,7 @@ app.innerHTML = `
 <section id="race" hidden>
 <div id="bar"><strong id="clock"></strong><div>QG <b id="score"></b><meter id="bank"></meter></div><div>Batterie <b id="charge"></b><meter id="battery"></meter></div>
 <button id="sound" aria-pressed="false" title="Activer les sons">♫</button><button id="exit" aria-label="Quitter">×</button></div>
-<div id="top"></div><div id="hint"></div>
+<div id="top"></div><div id="buff" hidden></div><div id="hint"></div>
 <div id="keys">ZQSD / WASD ou flèches　·　Souris pour viser　·　Clic pour tirer</div>
 <div id="move" class="stick">Rouler</div><div id="fire" class="stick">Tirer</div>
 <div id="end" hidden><label>Fin de la course</label><h2 id="winner"></h2><ol id="results"></ol><button id="again" class="primary">Retour aux salons</button></div>
@@ -63,11 +68,6 @@ const sound = sounds()
 const demo = race(Math.random)
 for (let i = 0; i < 9; i++) {
   enter(demo, String(i), 'Pilote', i % 3)
-}
-for (const [i, p] of demo.pilots.entries()) {
-  p.x *= 0.8
-  p.y *= 0.8
-  p.angle = i
 }
 let team = 2,
   owner = '',
@@ -83,10 +83,36 @@ function choose(n: number) {
   })
 }
 choose(team)
+const soloRules = $('rules').textContent
+function mode(siege: boolean) {
+  demo.siege = siege
+  layout(demo)
+  if (!siege)
+    for (const [i, p] of demo.pilots.entries()) {
+      p.x *= 0.8
+      p.y *= 0.8
+      p.angle = i
+    }
+  $('solo').setAttribute('aria-pressed', String(!siege))
+  $('siege').setAttribute('aria-pressed', String(siege))
+  $('title').textContent = siege ? 'Siège du réseau' : 'La course au courant'
+  $('rules').textContent = siege
+    ? 'Charge au centre. Dépose 100 ϟ par relais allié pour gagner en vitesse, en blindage ou en cadence. Deux relais actifs ? Tire sur le QG adverse !'
+    : soloRules
+  $('legend').textContent = siege
+    ? 'ϟ Siège　 /　 2 – 30 pilotes'
+    : 'ϟ Chacun pour soi　 /　 1 – 30 pilotes　 /　5 min'
+}
+$('solo').onclick = () => mode(false)
+$('siege').onclick = () => mode(true)
+mode(new URLSearchParams(location.search).has('siege'))
 const invite = new URLSearchParams(location.search).get('rush') || ''
 input('code').value = invite
 input('nick').value = localStorage.rushNick || ''
-if (invite) $('setup').classList.add('invited')
+if (invite) {
+  $('setup').classList.add('invited')
+  $('modes').hidden = true
+}
 let timer = 0
 function error(e: unknown) {
   $('message').textContent = String(e)
@@ -122,12 +148,16 @@ const conn = DbConnection.builder()
     error('Connexion interrompue')
   })
   .build()
+function watchUrl(siege: boolean) {
+  history.replaceState(null, '', '?rush=' + code + (siege ? '&siege' : ''))
+  QR.toCanvas($('qr'), location.href, { width: 186, margin: 4 }).catch(error)
+}
 function watch(room: string) {
   code = room
   sessionStorage.setItem(key + '/room', code)
-  history.replaceState(null, '', '?rush=' + code)
+  watchUrl(demo.siege)
   $('pin').textContent = code
-  QR.toCanvas($('qr'), location.href, { width: 186, margin: 4 }).catch(error)
+
   conn
     .subscriptionBuilder()
     .onApplied(sync)
@@ -145,7 +175,13 @@ async function join(create: boolean) {
     : input('code').value.trim().toUpperCase()
   input('create').disabled = input('join').disabled = true
   try {
-    await conn.reducers.rushJoin({ code: room, name, team, create })
+    await conn.reducers.rushJoin({
+      code: room,
+      name,
+      team,
+      create,
+      siege: demo.siege,
+    })
     localStorage.rushNick = name
     watch(room)
   } catch (e) {
@@ -203,7 +239,30 @@ function sync() {
   app.classList.toggle('racing', !ready)
   if (ready) {
     $('count').textContent = m.pilots.length + ' / ' + c.slots + ' pilotes'
-    $('names').textContent = m.pilots.map((q) => q.name).join(' · ')
+    $('format').textContent = m.siege
+      ? 'Siège · ' + sides[p.side]
+      : 'Chacun pour soi'
+    $('names').textContent = m.siege
+      ? sides
+          .map(
+            (name, i) =>
+              name +
+              ' · ' +
+              m.pilots
+                .filter((q) => q.side === i)
+                .map((q) => q.name)
+                .join(', '),
+          )
+          .join(' / ')
+      : m.pilots.map((q) => q.name).join(' · ')
+    input('start').disabled = m.siege && m.pilots.length < 2
+    $('start').textContent = input('start').disabled
+      ? 'En attente d’un adversaire'
+      : 'Lancer la partie　→'
+    if (demo.siege !== m.siege) {
+      demo.siege = m.siege
+      watchUrl(m.siege)
+    }
     $('start').hidden = p !== m.pilots[0]
     $('wait').hidden = !$('start').hidden
     return
@@ -253,14 +312,76 @@ function sync() {
             ' · ' +
             Math.round(dist(p, goal)) +
             ' m'
+  $('buff').hidden = !p.duration
+  $('buff').textContent =
+    perks[p.buff] +
+    ' · ' +
+    Math.ceil(p.duration / c.hz) +
+    ' s' +
+    (p.armor ? ' · ' + p.armor + ' coups' : '')
+  if (m.siege) {
+    const ally = m.cores[p.side],
+      enemy = m.cores[1 - p.side]
+    const open = armed(m, p.side)
+    const relays = m.relays.filter((r) => r.side === p.side)
+    const next = relays
+      .filter((r) => r.energy < c.relayCost)
+      .sort((a, b) => dist(p, a) - dist(p, b))[0]
+    const dest = open ? enemy : p.load && next ? next : nearest
+    const direction = '→↘↓↙←↖↑↗'[
+      (Math.round((Math.atan2(dest.y - p.y, dest.x - p.x) * 4) / Math.PI) + 8) %
+        8
+    ]
+    $('clock').textContent = sides[p.side]
+    $('score').textContent = ally.hp + ' / ' + c.coreHp
+    ;($('bank') as HTMLMeterElement).value = ally.hp / c.coreHp
+    $('top').textContent =
+      'QG adverse · ' +
+      enemy.hp +
+      ' PV ' +
+      (open ? '' : '🔒') +
+      '　' +
+      code +
+      '\n' +
+      relays
+        .map(
+          (r) =>
+            perks[r.kind] +
+            ' ' +
+            (r.energy >= c.relayCost ? '✓' : Math.floor(r.energy)),
+        )
+        .join(' · ')
+    if (!p.wait)
+      $('hint').textContent =
+        direction +
+        ' ' +
+        (open
+          ? 'Attaque le QG'
+          : dest === nearest
+            ? 'Charge au centre'
+            : 'Relais · ' + perks[next.kind]) +
+        ' · ' +
+        Math.round(dist(p, dest)) +
+        ' m'
+  }
   if (m.phase === 'done') {
+    $('hint').hidden = true
     $('end').hidden = false
-    $('winner').textContent = order[0].name + ' gagne !'
+    $('winner').textContent = m.siege
+      ? m.cores.every((b) => !b.hp)
+        ? 'Égalité'
+        : sides[m.cores[0].hp ? 0 : 1] + ' · Victoire !'
+      : order[0].name + ' gagne !'
     $('results').replaceChildren(
       ...order.map((q) => {
         const li = document.createElement('li')
         li.textContent =
-          q.name + ' · ' + Math.floor(q.bank) + ' ϟ · ' + q.kills + ' KO'
+          q.name +
+          ' · ' +
+          (m.siege ? sides[q.side] : Math.floor(q.bank) + ' ϟ') +
+          ' · ' +
+          q.kills +
+          ' KO'
         return li
       }),
     )

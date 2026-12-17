@@ -74,3 +74,13 @@ The arena grows with the lobby. Bases sit at equal angular intervals on a single
 The rules and settings live in `server/src/rush.ts` and `server/src/rush.json`. See [ADR 0006](decisions/0006-power-rush.md). For phone invitations use a host reachable from both devices. A localhost QR only works on the host itself.
 
 With a local server running, run `cd client && node tests/rush.mjs` with Playwright Chromium installed or set `CHROME_CHANNEL=chrome`. Set `SURGE_URL` to override the Vite URL.
+
+## Launch and Siege
+
+The root screen links to strategy (`?strategy`) and Power Rush (`?rush`). Strategy invites use `?salon=CODE`. Power Rush invitations carry the room code and, for Siege, the `siege` flag. The server owns the room rules.
+
+Siege alternates players between Blue and Orange during lobby setup. Both teams draw from the central lane. Each side has three permanent 100-unit relays. Turbo gives 20% more speed, Blindage adds one hit point, and Rafale reduces reload time by 25%. Completing any two lets the team shoot the opposing 30-HP core. There is no friendly fire or round timer. Leaving the last seat on a team forfeits the round. The server reclaims a Siege with no client inputs for two minutes.
+
+Both Power Rush modes spawn random pickups on open ground at kickoff and every 12 seconds. A new pickup replaces the previous personal buff. Turbo gives 50% more speed, Blindage absorbs two hits, and Rafale halves reload time. Effects last up to ten seconds or until knockout. Team upgrades stack with these effects.
+
+Run the room browser test with `SIEGE=1 node tests/rush.mjs` from the client directory for the two-team variant.

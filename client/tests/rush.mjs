@@ -25,12 +25,14 @@ const page = async (target = url) => {
     if (e.type() === 'error') console.error(e.text().slice(0, 320))
   })
   await p.goto(target)
+  if (target === url) await p.click('.rush-link')
   await p.waitForSelector('#connection.ok')
   return p
 }
 try {
   const a = await page()
-  await a.click('.rush-link')
+  const siege = !!process.env.SIEGE
+  if (siege) await a.click('#siege')
   await a.waitForSelector('#qr', { state: 'attached' })
   await a.fill('#nick', 'Jeremy')
   await a.click('#create')
@@ -56,10 +58,12 @@ try {
   await b.reload()
   await b.waitForSelector('#bar')
   await b.click('#exit')
-  await a.waitForFunction(() =>
-    document.querySelector('#top').textContent.includes('/ 1'),
-  )
-  await a.click('#exit')
+  if (siege) await a.waitForSelector('#winner')
+  else
+    await a.waitForFunction(() =>
+      document.querySelector('#top').textContent.includes('/ 1'),
+    )
+  await a.click(siege ? '#again' : '#exit')
   assert.deepEqual(issues, [])
 } finally {
   await browser.close()

@@ -159,3 +159,88 @@ test('bushes hide coordinates except up close, firing or taking damage', () => {
   assert.equal(a.hp, c.hp - 1)
   assert.ok(!seen().hidden)
 })
+function siege(n = 2) {
+  const m = race(() => 0.53, true)
+  for (let i = 0; i < n; i++) enter(m, String(i), 'Player ' + i, 2)
+  m.phase = 'live'
+  return m
+}
+test('Siege balances teams and protects the core until two relays are powered', () => {
+  const m = siege(30),
+    a = m.pilots[0],
+    core = m.cores[1]
+  assert.equal(m.pilots.filter((p) => p.side === 0).length, 15)
+  assert.equal(new Set(m.pilots.map((p) => p.x + ',' + p.y)).size, 30)
+  const shoot = () => {
+    m.shots.push({ x: core.x, y: -5, angle: 0, owner: a.id, side: 0, life: 2 })
+    run(m, 1)
+  }
+  shoot()
+  assert.equal(core.hp, c.coreHp)
+  for (const i of [1, 2]) {
+    Object.assign(a, m.nodes[0])
+    run(m, 80)
+    assert.equal(a.load, 100)
+    a.x = m.relays[i].x
+    a.y = m.relays[i].y
+    run(m, 40)
+    assert.equal(m.relays[i].energy, 100)
+    assert.equal(a.load, 0)
+  }
+  assert.equal(m.pilots[2].hp, c.hp + 1)
+  assert.equal(m.pilots[1].hp, c.hp)
+  core.hp = 1
+  shoot()
+  assert.equal(m.phase, 'done')
+  assert.equal(core.hp, 0)
+})
+test('Siege prevents friendly fire and enemy charging', () => {
+  const m = siege(4),
+    a = m.pilots[0],
+    ally = m.pilots[2]
+  ally.shield = 0
+  a.x = m.relays[4].x
+  a.y = m.relays[4].y
+  a.load = 90
+  m.shots.push({
+    x: ally.x,
+    y: ally.y - 5,
+    angle: 0,
+    owner: a.id,
+    side: 0,
+    life: 2,
+  })
+  run(m, 1)
+  assert.equal(ally.hp, c.hp)
+  assert.equal(a.load, 90)
+})
+test('both modes spawn personal boosts that expire and armor absorbs two shots', () => {
+  for (const m of [setup(), siege()]) {
+    const [a, b] = m.pilots
+    run(m, 1)
+    assert.ok(m.bonuses.length)
+    for (const kind of [0, 2, 1]) {
+      m.bonuses = [{ x: a.x, y: a.y, kind, life: 5 }]
+      run(m, 1)
+      assert.equal(a.buff, kind)
+      assert.equal(b.buff, -1)
+      if (kind === 1) {
+        a.shield = 0
+        for (let i = 0; i < 2; i++)
+          m.shots.push({
+            x: a.x,
+            y: a.y - 5,
+            angle: 0,
+            side: b.side,
+            owner: b.id,
+            life: 2,
+          })
+        run(m, 1)
+        assert.equal(a.hp, c.hp)
+        assert.equal(a.armor, 0)
+      }
+      run(m, c.bonusSeconds * c.hz)
+      assert.equal(a.buff, -1)
+    }
+  }
+})

@@ -1,0 +1,129 @@
+#launch {
+  min-height: 100dvh;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: 32px 5%;
+  background: radial-gradient(ellipse at 50% 35%, #fff9e9, #e5ceaa);
+}
+#launch > p {
+  font: 700 19px var(--title);
+  color: #745d40;
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  margin: 12px 0 30px;
+}
+#launch nav {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 420px));
+  gap: 22px;
+}
+#launch nav a {
+  --accent: #80d2ff;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(145deg, #29495c, #112735);
+  color: var(--milk);
+  border: 0;
+  border-bottom: 6px solid var(--accent);
+  padding: 26px;
+  margin: 0;
+  text-decoration: none;
+  text-transform: none;
+  font:
+    500 16px Barlow,
+    sans-serif;
+  clip-path: polygon(0 0, 94% 0, 100% 6%, 100% 100%, 0 100%);
+  transition: transform 0.2s;
+}
+#launch nav a:hover {
+  transform: translateY(-5px);
+}
+#launch nav a:focus-visible {
+  box-shadow: inset 0 0 0 4px var(--gold);
+}
+#launch nav a.rush-link {
+  --accent: #ffcb6e;
+}
+#launch small,
+#launch strong {
+  font: 700 17px var(--title);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+#launch h2 {
+  margin: 8px 0;
+  font-size: clamp(26px, 3vw, 37px);
+}
+#launch nav p {
+  flex: 1;
+  font-size: 17px;
+  margin-bottom: 20px;
+}
+#launch strong {
+  background: var(--accent);
+  color: var(--ink);
+  padding: 12px;
+  text-align: center;
+}
+.art {
+  height: clamp(130px, 24vh, 240px);
+  position: relative;
+  background:
+    repeating-linear-gradient(45deg, transparent 0 23px, #ffffff0a 23px 24px),
+    radial-gradient(ellipse, #ffffff24, transparent 73%);
+  margin-bottom: 20px;
+}
+.art img {
+  position: absolute;
+  object-fit: contain;
+  filter: drop-shadow(0 10px 4px #071a2977);
+  width: 74%;
+  left: 5%;
+}
+.art img + img {
+  width: 37%;
+  left: 57%;
+  height: 54%;
+  bottom: 0;
+}
+.rush-link .art img + img {
+  transform: scaleX(-1);
+  height: 70%;
+  width: 48%;
+  left: 52%;
+}
+@media (max-width: 670px) {
+  #launch nav {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  #launch nav a {
+    padding: 18px;
+    position: relative;
+  }
+  #launch .art {
+    position: absolute;
+    right: 5px;
+    width: 30%;
+    height: 72px;
+    margin: 0;
+  }
+  #launch small {
+    font-size: 14px;
+  }
+  #launch h2 {
+    max-width: 70%;
+  }
+  #launch nav p {
+    margin: 14px 0;
+  }
+  #launch > p {
+    font-size: 15px;
+    margin-bottom: 18px;
+  }
+}
+.art img {
+  height: 100%;
+}

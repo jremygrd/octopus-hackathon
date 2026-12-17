@@ -265,8 +265,14 @@ function clearTimers(ctx: Ctx, code: string) {
     if (task.code === code) ctx.db.pulse.scheduledId.delete(task.scheduledId)
 }
 export const rushJoin = db.reducer(
-  { code: t.string(), name: t.string(), team: t.u8(), create: t.bool() },
-  (ctx, { code, name, team, create }) => {
+  {
+    code: t.string(),
+    name: t.string(),
+    team: t.u8(),
+    create: t.bool(),
+    siege: t.bool(),
+  },
+  (ctx, { code, name, team, create, siege }) => {
     if (!/^[A-Z0-9]{5}$/.test(code))
       throw new SenderError('Code à cinq caractères requis')
     if (create) {
@@ -274,7 +280,7 @@ export const rushJoin = db.reducer(
         throw new SenderError('Code déjà utilisé')
       ctx.db.rushState.insert({
         code,
-        state: JSON.stringify(race(() => ctx.random())),
+        state: JSON.stringify(race(() => ctx.random(), siege)),
       })
       expiry(ctx, code, 1800)
     }
@@ -291,6 +297,8 @@ export const rushStart = db.reducer({ code: t.string() }, (ctx, { code }) => {
   const m = readRace(ctx, code)
   if (m.phase !== 'ready' || m.pilots[0]?.id !== ctx.sender.toHexString())
     throw new SenderError('Départ réservé à l’hôte')
+  if (m.siege && m.pilots.length < 2)
+    throw new SenderError('Il faut deux pilotes')
   clearTimers(ctx, code)
   m.phase = 'live'
   writeRace(ctx, code, m)
@@ -305,6 +313,9 @@ export const rushLeave = db.reducer({ code: t.string() }, (ctx, { code }) => {
   const m = readRace(ctx, code),
     id = ctx.sender.toHexString()
   m.pilots = m.pilots.filter((p) => p.id !== id)
+  if (m.siege && m.phase === 'live')
+    for (const [i, core] of m.cores.entries())
+      if (!m.pilots.some((p) => p.side === i)) core.hp = 0
   layout(m)
   ctx.db.drive.key.delete(code + id)
   if (m.pilots.length) writeRace(ctx, code, m)
@@ -351,7 +362,8 @@ export const rushTick = db.reducer(
       throw new SenderError('Horloge réservée')
     const { code } = event,
       m = readRace(ctx, code)
-    if (event.expire) {
+    if (event.expire || (m.siege && m.idle >= 120 * c.hz)) {
+      if (!event.expire) ctx.db.pulse.scheduledId.delete(event.scheduledId)
       for (const p of m.pilots) ctx.db.drive.key.delete(code + p.id)
       ctx.db.rushState.code.delete(code)
       return

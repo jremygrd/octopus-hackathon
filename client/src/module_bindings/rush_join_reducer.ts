@@ -15,4 +15,5 @@ export default {
   name: __t.string(),
   team: __t.u8(),
   create: __t.bool(),
+  siege: __t.bool(),
 };

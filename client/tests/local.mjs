@@ -18,6 +18,7 @@ const page = async (target = url) => {
     if (e.type() === 'error') console.error(e.text().slice(0, 320))
   })
   await p.goto(target)
+  if(target===url)await p.click('a[href="?strategy"]')
   await p.waitForSelector('#connection.ok')
   return p
 }

@@ -3,6 +3,8 @@ import { group, planet, base, truck } from './models'
 import {
   c,
   move,
+  perks,
+  armed,
   concealed,
   type Race,
   type Pilot,
@@ -123,6 +125,36 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     cell.position.y = y
     pack.add(cell)
   }
+  const tint = ['#71caff', '#ff9468']
+  const perksColor = ['#96ff72', '#8abaff', '#ff92ef']
+  const pickups = perksColor.map((color) => {
+    const g = new T.Group()
+    ring(g, 7, Number('0x' + color.slice(1)))
+    const jewel = mesh(
+      new T.OctahedronGeometry(4),
+      Number('0x' + color.slice(1)),
+    )
+    jewel.position.y = 5
+    g.add(jewel)
+    return g
+  })
+  const pads = [0x239fff, 0xff6822].map((color) => {
+    const g = new T.Group()
+    ring(g, c.range, color)
+    const plate = mesh(new T.CylinderGeometry(8, 9, 1, 6), 0x1d3948)
+    plate.position.y = 0.6
+    g.add(plate)
+    for (let k = 0; k < 3; k++) {
+      const rod = mesh(new T.CylinderGeometry(1.6, 2, 6, 6), color)
+      rod.position.set(4 * (k - 1), 3, -3)
+      g.add(rod)
+      const cap = mesh(new T.CylinderGeometry(1.7, 1.7, 0.85, 6), 0x92ffda)
+      cap.position.set(4 * (k - 1), 6.4, -3)
+      g.add(cap)
+    }
+    ring(g, c.range - 2, 0x92ffda)
+    return g
+  })
   const shot = mesh(new T.SphereGeometry(1.65, 8, 6), 0xff5c19)
   const tail = mesh(new T.BoxGeometry(1.3, 1.3, 6), 0xffffb1)
   tail.position.z = -3
@@ -135,6 +167,12 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       if (!pool[i]) scene.add((pool[i] = template.clone()))
       const o = pool[i]
       o.position.set(p.x, height, p.y)
+      if ('energy' in p) {
+        for (let k = 0; k < 3; k++)
+          o.children[3 + 2 * k].visible =
+            Number(p.energy) >= (c.relayCost * (k + 1)) / 3
+        o.children.at(-1)!.visible = Number(p.energy) >= c.relayCost
+      }
       if ('angle' in p) o.rotation.y = Number(p.angle)
       if (template === beacon)
         o.children.at(-1)!.position.y =
@@ -197,11 +235,23 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     )
     m.rocks.forEach((n) => dot(n, '#927d68', (n.r * r) / (260 * m.scale)))
     m.nodes.forEach((n) => dot(n, '#40ffdc', 2.6))
+    m.bonuses.forEach((n) => dot(n, perksColor[n.kind], 3))
+    m.relays.forEach((n) =>
+      dot(n, n.energy >= c.relayCost ? 'white' : tint[n.side], 4),
+    )
     m.packs.forEach((n) => dot(n, '#ffb545', 3))
     for (const p of m.pilots) {
-      dot(p.home, p === me ? '#ffcd53' : '#f67b5e', p === me ? 5 : 3)
+      dot(
+        p.home,
+        m.siege ? tint[p.side] : p === me ? '#ffcd53' : '#f67b5e',
+        p === me ? 5 : 3,
+      )
       if (!p.wait && !p.hidden)
-        dot(p, p === me ? 'white' : '#dfadad', p === me ? 3.5 : 1.6)
+        dot(
+          p,
+          p === me ? 'white' : m.siege ? tint[p.side] : '#dfadad',
+          p === me ? 3.5 : 1.6,
+        )
     }
     ink.restore()
   }
@@ -232,8 +282,10 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       ink.setTransform(d, 0, 0, d, 0, 0)
     }
     ink.clearRect(0, 0, w, h)
-    const key = JSON.stringify([m.scale, m.rocks])
+    const key = JSON.stringify([m.scale, m.siege, m.rocks])
     if (layout !== key) {
+      for (const v of pilots.values()) scene.remove(v.hq, v.tank)
+      pilots.clear()
       if (land) {
         scene.remove(land)
         land.traverse((o) => {
@@ -271,14 +323,26 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         const hq = group(scene, p.home.x, 0, p.home.y),
           tank = group(scene, p.x, 0, p.y)
         const body = group(hq, 0, 0, -10)
-        const fans = base(body, p.team, 2, true)
+        const fans = base(body, m.siege ? p.side : p.team, 2, true)
         body.scale.setScalar(0.53)
-        ring(hq, c.range, p === me ? 0xffef79 : 0xce4528)
+        ring(
+          hq,
+          c.range,
+          m.siege
+            ? p.side
+              ? 0xff6822
+              : 0x239fff
+            : p === me
+              ? 0xffef79
+              : 0xce4528,
+        )
         truck(group(tank), p.team, true)
+        if (m.siege) ring(tank, 9, p.side ? 0xff6822 : 0x239fff)
         if (p === me) ring(tank, 8, 0xffffff)
         pilots.set(p.id, (v = { hq, tank, fans }))
       }
       v.fans.forEach((f) => (f.rotation.z = performance.now() / 450))
+      v.hq.visible = !m.siege || m.pilots.find((q) => q.side === p.side) === p
       v.hq.position.set(p.home.x, 0, p.home.y)
       const snap = !v.tank.visible || !live
       v.tank.visible = !p.wait && !p.hidden
@@ -294,6 +358,20 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       v.hq.children[0].visible =
         !live || dist(live, { x: p.home.x, y: p.home.y - 10 }) > 7
     }
+    pickups.forEach((g, i) =>
+      drawPool(
+        g,
+        m.bonuses.filter((b) => b.kind === i),
+        1 + Math.sin(now / 300),
+      ),
+    )
+    pads.forEach((g, i) =>
+      drawPool(
+        g,
+        m.relays.filter((r) => r.side === i),
+        0,
+      ),
+    )
     drawPool(beacon, m.nodes, 0)
     drawPool(shot, m.shots, 6)
     drawPool(pack, m.packs, 1)
@@ -330,17 +408,41 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     gl.render(scene, camera)
     if (!live) return
     const center = pilots.get(live.id)!.tank.position.clone().project(camera)
+    m.bonuses.forEach((b) => tag(b, 13, perks[b.kind], perksColor[b.kind]))
+    m.relays.forEach((r) =>
+      tag(
+        r,
+        12,
+        perks[r.kind] +
+          ' ' +
+          (r.energy >= c.relayCost ? '✓' : Math.floor(r.energy) + ' ϟ'),
+        tint[r.side],
+      ),
+    )
+    m.cores.forEach((b, i) =>
+      tag(
+        b,
+        32,
+        (i === live.side ? 'NOTRE QG' : 'QG ENNEMI') +
+          ' · ' +
+          b.hp +
+          ' PV ' +
+          (armed(m, 1 - i) ? '' : '🔒'),
+        tint[i],
+      ),
+    )
     m.nodes.forEach((n) => tag(n, 19, 'ϟ SOURCE', '#55ffdc'))
     m.packs.forEach((b) =>
       tag(b, 12, '+' + Math.ceil(b.amount) + ' ϟ', '#ffc76a'),
     )
     for (const p of m.pilots) {
-      tag(
-        p.home,
-        w < 600 ? 38 : 33,
-        (p === me ? 'MON QG' : p.name) + ' · ' + Math.floor(p.bank),
-        p === me ? '#ffda79' : '#ff9676',
-      )
+      if (!m.siege)
+        tag(
+          p.home,
+          w < 600 ? 38 : 33,
+          (p === me ? 'MON QG' : p.name) + ' · ' + Math.floor(p.bank),
+          p === me ? '#ffda79' : '#ff9676',
+        )
       if (!p.wait && !p.hidden)
         tag(
           p,
@@ -348,7 +450,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
           (p === me ? (concealed(m, p) ? 'CAMOUFLÉ' : 'MOI') : p.name) +
             '  ' +
             '▮'.repeat(p.hp),
-          p.shield ? '#76dfff' : 'white',
+          p.shield ? '#76dfff' : m.siege ? tint[p.side] : 'white',
         )
     }
     for (let i = bursts.length - 1; i >= 0; i--) {
