@@ -13,8 +13,24 @@ The module is the authoritative simulation; the client only renders and calls re
 Game-specific rules:
 - **Keep simulation and rendering separate.** Game logic (units, resources, pathfinding, combat, tick/update) must not depend on the renderer, so it stays testable and agents can work on it in parallel with art/UI.
 - **Data-driven content.** Units, buildings, techs and balance values live in data files (JSON/YAML/etc.), not hard-coded, so many people can tune content without touching engine code.
-- **Binary assets** (sprites, tilesets, audio, scenes/prefabs/maps) don't merge. One owner per asset/scene at a time; say so in the issue. Don't commit huge or generated binaries without asking (see `docs/architecture.md#assets`).
+- **Binary assets** (sprites, tilesets, audio, scenes/prefabs/maps) don't merge. One owner per asset/scene at a time; say so in the issue. Get approval before committing large or generated binaries unless the user already requested their inclusion.
 - **Only use assets we have the rights to** (own, generated, or properly licensed). Record the source/license in `docs/assets.md`. Do not copy Age of Empires or other commercial game assets.
+
+## Large files and PR artifacts
+
+When adding or replacing a large file, including videos and music, **store the original in Git LFS and publish a reviewable copy in the PR’s Artifacts tab**.
+
+1. **Track the original.** From the repo root, check `git check-attr filter -- "$file"`.
+   If the filter is not `lfs`, run `git lfs track --filename "$file"`. Stage the file and any `.gitattributes` changes together.
+   Confirm the staged pointer with `git show ":$file" | git lfs pointer --check --stdin`.
+2. **Upload before pushing the branch.** After committing and rebasing, run `git lfs fsck --pointers origin/main..HEAD` and `git lfs push origin HEAD`.
+   The [custom pre-push hook](.githooks/pre-push) does not upload LFS objects.
+3. **Prepare the preview.** Attach the video directly when possible. For music, make an MP4 with a still image and the audio.
+   If needed, compress only the preview. Keep generated previews outside Git.
+4. **Publish on the PR.** Use the [GitHub CLI extension](https://github.com/github/gh-pr-artifact) and a distinct, stable name per file.
+   Run `gh pr-artifact publish "$pr" --name "$name" --body "$description" --attach "$preview"` after opening the PR and after each media update.
+   Verify the attachment and commit with `gh pr-artifact view "$pr" "$number"`. Link the artifact in the PR description.
+   If publication fails, report it and keep the original in LFS.
 
 ## Read first
 
