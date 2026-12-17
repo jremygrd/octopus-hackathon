@@ -1451,3 +1451,32 @@
     width: 100%;
   }
 }
+/* Repère vers un QG adverse hors de l’écran */
+#markers .beacon {
+  z-index: 5;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 6px;
+  font: 700 14px var(--title);
+  color: var(--team);
+  background: #102333e8;
+  border: 1px solid var(--team);
+  clip-path: var(--cut);
+  cursor: pointer;
+  white-space: nowrap;
+}
+#markers .beacon[hidden] {
+  display: none;
+}
+#markers .beacon i {
+  display: inline-block;
+  font-style: normal;
+  transform: rotate(var(--angle, 0rad));
+}
+#markers .beacon:hover,
+#markers .beacon:focus-visible {
+  background: #1b3a52;
+  outline: none;
+}

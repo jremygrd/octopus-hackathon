@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { mapScale, extent } from '../../server/src/navigation'
+import { mapScale, extent, inside, dist } from '../../server/src/navigation'
 import { visible } from '../../server/src/vision'
 import { titles, roles } from './loadout'
 import { motion } from './motion'
@@ -95,6 +95,7 @@ export function world(
     if (w !== viewportWidth || h !== viewportHeight) {
       viewportWidth = w
       viewportHeight = h
+      if (playing) measureHud()
       gl.setDrawingBufferSize(
         w,
         h,
@@ -162,6 +163,57 @@ export function world(
     flag = tag('flag')
   marquee.hidden = ping.hidden = flag.hidden = true
   const deposits: HTMLElement[] = []
+  // Repères au bord de l’écran vers les secteurs de départ adverses, publics comme sur la mini-carte.
+  const beacons = names.map((name, i) => {
+    const b = document.createElement('button')
+    b.className = 'beacon c' + i
+    b.hidden = true
+    b.innerHTML = '<i aria-hidden="true">➤</i><b></b>'
+    b.title = 'Centrer la caméra sur le secteur ' + name
+    b.onclick = () => focus(m.board.nodes[i])
+    overlay.append(b)
+    return b
+  })
+  // Zone utile entre la barre du haut et le panneau du bas, mesurée hors de la boucle d’animation.
+  const safe = { top: 0, bottom: 0 }
+  function measureHud() {
+    const top = document.getElementById('top')?.getBoundingClientRect()
+    const low = document.getElementById('controls')?.getBoundingClientRect()
+    const box = canvas.getBoundingClientRect()
+    safe.top = top?.height ? top.bottom - box.top : 0
+    safe.bottom = low?.height ? box.bottom - low.top : 0
+  }
+  function placeBeacons() {
+    const left = 80,
+      right = viewportWidth - 80,
+      top = safe.top + 26,
+      bottom = viewportHeight - safe.bottom - 26
+    const c = { x: (left + right) / 2, y: (top + bottom) / 2 }
+    beacons.forEach((b, i) => {
+      const base = m.board.nodes[i]
+      const s = screen(base, 6)
+      const show =
+        playing &&
+        i !== local &&
+        m.players[i].alive &&
+        right > left &&
+        bottom > top &&
+        (s.x < left || s.x > right || s.y < top || s.y > bottom)
+      b.hidden = !show
+      if (!show) return
+      const dx = s.x - c.x,
+        dy = s.y - c.y
+      const t = Math.min(
+        dx ? (dx > 0 ? right - c.x : left - c.x) / dx : Infinity,
+        dy ? (dy > 0 ? bottom - c.y : top - c.y) / dy : Infinity,
+      )
+      position(b, { x: c.x + dx * t, y: c.y + dy * t })
+      b.style.setProperty('--angle', Math.atan2(dy, dx) + 'rad')
+      const label = names[i] + ' · ' + Math.round(dist(pan, base)) + ' m'
+      const text = b.querySelector('b')!
+      if (text.textContent !== label) text.textContent = label
+    })
+  }
   const tooltip = tag('contact')
   tooltip.setAttribute('role', 'tooltip')
   tooltip.hidden = true
@@ -274,11 +326,18 @@ export function world(
     depthTest: false,
   })
   let previewKind = ''
-  function canPlace(p: Point) {
-    return (
-      (!training || (p.x < -5 && p.x > -65 && Math.abs(p.y) < 40)) &&
-      placement(m, mode, p)
-    )
+  // Dire pourquoi la silhouette est rouge : un clic refusé sans explication passe pour un bug.
+  function placeIssue(p: Point) {
+    const r = stats[mode].r
+    if (!priceOk(m.players[local], mode)) return 'Ressources insuffisantes'
+    if (training && !(p.x < -5 && p.x > -78 && Math.abs(p.y) < 55))
+      return 'Trop loin · construis près de ton QG'
+    if (!inside(p, r + 1)) return 'Hors de la carte'
+    if (m.entities.some((e) => mobile(e) && dist(p, e) <= r + 1.6))
+      return 'Une unité gêne · décale la silhouette'
+    if (!placement(m, mode, p))
+      return 'Trop près d’un bâtiment, d’un filon ou d’un rocher'
+    return ''
   }
   function previewBuilding(p: Point) {
     const kind = local + mode
@@ -296,8 +355,8 @@ export function world(
       previewKind = kind
     }
     const radius = stats[mode].r
-    const afford = priceOk(m.players[local], mode)
-    const valid = afford && canPlace(p)
+    const issue = placeIssue(p)
+    const valid = !issue
     ghost.position.set(p.x, 0.3, p.y)
     ghost.scale.setScalar(radius)
     blueprint.position.set(p.x, 0.4, p.y)
@@ -308,11 +367,8 @@ export function world(
     footprint.style.height = width * tilt + 'px'
     position(footprint, screen(p))
     footprint.classList.toggle('blocked', !valid)
-    footprint.dataset.label = valid
-      ? 'Placer · ' + units[local].titles[mode]
-      : afford
-        ? 'Emplacement bloqué'
-        : 'Ressources insuffisantes'
+    footprint.dataset.label =
+      issue || 'Clic gauche · Placer ' + units[local].titles[mode]
   }
   function make(e: Entity) {
     const root = group(scene, e.x, 0, e.y),
@@ -410,6 +466,7 @@ export function world(
       })
       zoom = 1
       pan.x = pan.y = 0
+      measureHud()
       mode = ''
       ids = []
       ghost.visible = false
@@ -758,12 +815,8 @@ export function world(
     const group = current(),
       first = group[0]
     if (mode && mode !== 'advance') {
-      if (!priceOk(m.players[local], mode))
-        return notify('Ressources insuffisantes')
-      if (!canPlace(world))
-        return training
-          ? undefined
-          : notify('Choisis un espace libre sur le sable')
+      const issue = placeIssue(world)
+      if (issue) return notify(issue)
       const builders = group.filter((u) => u.kind === 'worker')
       command(
         'build',
@@ -1004,6 +1057,7 @@ export function world(
     }
     if (playing)
       deposits.forEach((d, i) => position(d, screen(m.board.nodes[i + 3], 12)))
+    placeBeacons()
     fx.animate(now, screen)
     // Les ombres des véhicules n’ont pas besoin d’une passe complète à chaque image.
     if (now - shadowTime >= 1000 / 15) {
