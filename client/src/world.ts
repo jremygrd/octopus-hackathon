@@ -736,7 +736,25 @@ export function world(
     keys.add(e.key)
   })
   window.addEventListener('keyup', (e) => keys.delete(e.key))
-  window.addEventListener('blur', () => keys.clear())
+  // Défilement aux bords de l'écran : plus la souris s'en approche, plus la caméra va vite.
+  const edge = 28
+  let mouse: Point | undefined
+  window.addEventListener('pointermove', (e) => {
+    mouse =
+      e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : undefined
+  })
+  window.addEventListener('mouseout', (e) => {
+    if (!e.relatedTarget) mouse = undefined
+  })
+  window.addEventListener('blur', () => {
+    keys.clear()
+    mouse = undefined
+  })
+  function edgePush(p: number, size: number) {
+    if (p < edge) return -(1 - p / edge)
+    if (p > size - 1 - edge) return 1 - (size - 1 - p) / edge
+    return 0
+  }
   let prev = 0
   canvas.onwheel = (e) => {
     if (!playing) return
@@ -755,11 +773,15 @@ export function world(
     if (!m) return
     const delta = Math.min(60, now - prev) * 0.16
     prev = now
-    if (playing && keys.size) {
+    const ex = playing && mouse && !down ? edgePush(mouse.x, innerWidth) : 0,
+      ey = playing && mouse && !down ? edgePush(mouse.y, innerHeight) : 0
+    if (playing && (keys.size || ex || ey)) {
       pan.x +=
-        delta * (Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft')))
+        delta *
+        (Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft')) + ex)
       pan.y +=
-        delta * (Number(keys.has('ArrowDown')) - Number(keys.has('ArrowUp')))
+        delta *
+        (Number(keys.has('ArrowDown')) - Number(keys.has('ArrowUp')) + ey)
       clampPan()
     }
     if (playing) chart.draw(pan, camera.right * 2, (2 * camera.top) / tilt)
