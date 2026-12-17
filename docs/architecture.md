@@ -45,7 +45,7 @@ sim ↔ renderer interface.
 ## Assets
 
 - Binary files (images, audio, maps/scenes) can't be merged: one owner per file at a time.
-- Open decision: Git LFS vs plain git for large assets (needs `git lfs` installed and LFS quota on the repo owner). Decide via ADR **before** the first large asset is committed — history can't be cleaned cheaply afterwards.
+- Rendered MP4 trailers use [Git LFS](decisions/0010-trailer-lfs.md). Other assets keep their existing storage.
 - Source/license of every asset: `docs/assets.md`.
 
 ## Data & interfaces
