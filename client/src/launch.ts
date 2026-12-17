@@ -15,14 +15,14 @@ app.innerHTML = `
 <div class="art"><img alt=""><img alt=""></div>
 <small>Stratégie　 /　 1 – 3 joueurs</small>
 <h2>Guerre des concessions</h2>
-<p>Bâtis ta base, dirige ton armée et prends le contrôle du désert.</p>
+<p>Protège ton QG et détruis les deux QG adverses.</p>
 <strong>Commander　→</strong>
 </a>
 <a class="rush-link" href="?rush">
 <div class="art"><img alt=""><img alt=""></div>
 <small>Action　 /　 1 – 30 joueurs</small>
 <h2>Power Rush</h2>
-<p>Pilote un blindé. Vole du courant en chacun pour soi ou détruis le QG adverse en équipe.</p>
+<p>Rapporte 10 batteries à ta base en solo ou détruis le QG adverse en équipe.</p>
 <strong>Piloter　→</strong>
 </a>
 </nav>`

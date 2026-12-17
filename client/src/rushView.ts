@@ -6,6 +6,9 @@ import {
   perks,
   armed,
   concealed,
+  inBush,
+  readyCells,
+  powered,
   type Race,
   type Pilot,
 } from '../../server/src/rush'
@@ -48,7 +51,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   const leaves = new T.InstancedMesh(
     new T.IcosahedronGeometry(1, 0),
     new T.MeshStandardMaterial({ flatShading: true }),
-    c.slots * 31,
+    c.slots * 2 * 31,
   )
   leaves.castShadow = leaves.receiveShadow = true
   leaves.frustumCulled = false
@@ -66,7 +69,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
           height * 0.67,
           b.y + Math.sin(a) * r,
         )
-        leaf.scale.set(4.2, height, 4.2)
+        leaf.scale.set(5.8, height * 1.35, 5.8)
         leaf.rotation.y = a
         leaf.updateMatrix()
         leaves.setMatrixAt(i, leaf.matrix)
@@ -80,7 +83,19 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true
   }
   const bursts: { x: number; y: number; at: number; ko: boolean }[] = []
-  const health = new Map<string, number>()
+  const feedback = new Map<
+    string,
+    {
+      hp: number
+      armor: number
+      load: number
+      hit: number
+      trail: number
+      pickup: number
+    }
+  >()
+  let fog = 0
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
   const pilots = new Map<
     string,
     { hq: T.Group; tank: T.Group; fans: T.Group[] }
@@ -95,39 +110,33 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     parent.add(o)
   }
   const beacon = new T.Group()
-  ring(beacon, c.range, 0x098e91)
-  ring(beacon, c.range - 2, 0xeaffee)
-  for (const [r, y, col] of [
-    [6, 1, 0x15344a],
-    [5, 2, 0x28ffdf],
-    [4, 3, 0x165474],
-  ]) {
-    const disk = mesh(new T.CylinderGeometry(r, r, 1.5, 8), col)
-    disk.position.y = y
-    beacon.add(disk)
-  }
-  const crystal = mesh(new T.OctahedronGeometry(3.6), 0x38ffde)
-  crystal.scale.y = 1.65
-  crystal.position.y = 10
-  beacon.add(crystal)
+  ring(beacon, c.pickupRadius, 0x218b84)
+  const plate = mesh(new T.CylinderGeometry(5, 6, 0.9, 8), 0x253d4a)
+  plate.position.y = 0.48
+  beacon.add(plate)
   const pack = new T.Group()
-  ring(pack, 7, 0xf46225)
-  for (const [y, r, col] of [
-    [3, 3, 0x163549],
-    [3, 2.3, 0xffce56],
-    [6.5, 1.3, 0xfff9d2],
+  const battery = new T.Group()
+  for (const [y, r, hue, height] of [
+    [0.5, 3.3, 0x173349, 1],
+    [4, 2.9, 0x36f7bd, 6],
+    [7, 3.3, 0x173349, 1],
+    [8, 1.5, 0xffcb58, 1.2],
   ]) {
-    const cell = mesh(
-      new T.BoxGeometry(
-        r * 2,
-        r === 3 ? 6 : r === 2.3 ? 4 : 1.5,
-        r === 3 ? 4 : 4.4,
-      ),
-      col,
-    )
-    cell.position.y = y
-    pack.add(cell)
+    const part = mesh(new T.CylinderGeometry(r, r, height, 8), hue)
+    part.position.y = y
+    battery.add(part)
   }
+  for (const [w, h] of [
+    [3, 0.75],
+    [0.75, 3],
+  ]) {
+    const cross = mesh(new T.BoxGeometry(w, h, 0.45), 0x133846)
+    cross.position.set(0, 4, 2.9)
+    battery.add(cross)
+  }
+  pack.add(battery)
+  const dropped = pack.clone()
+  ring(dropped, 7, 0xffab29)
   const tint = ['#71caff', '#ff9468']
   const perksColor = ['#96ff72', '#8abaff', '#ff92ef']
   const pickups = perksColor.map((color) => {
@@ -206,9 +215,10 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         o.children.at(-1)!.visible = Number(p.energy) >= c.relayCost
       }
       if ('angle' in p) o.rotation.y = Number(p.angle)
-      if (template === beacon)
-        o.children.at(-1)!.position.y =
-          10 + Math.sin(performance.now() / 380 + i)
+      if (template === pack || template === dropped) {
+        o.children[0].position.y = 1.6 + Math.sin(performance.now() / 310 + i)
+        o.children[0].rotation.y = 0.38 * Math.sin(performance.now() / 530 + i)
+      }
     })
     pool.forEach((o, i) => (o.visible = i < points.length))
   }
@@ -266,7 +276,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       dot(n, '#538d55', (c.bushRadius * r) / (260 * m.scale)),
     )
     m.rocks.forEach((n) => dot(n, '#927d68', (n.r * r) / (260 * m.scale)))
-    m.nodes.forEach((n) => dot(n, '#40ffdc', 2.6))
+    readyCells(m).forEach((n) => dot(n, '#40ffdc', 3))
     m.bonuses.forEach((n) => dot(n, perksColor[n.kind], 3))
     m.relays.forEach((n) => {
       const x = (n.x * r) / (260 * m.scale),
@@ -310,6 +320,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       sample = now
     }
     const live = m.phase !== 'ready' && me
+    fog += ((live && inBush(m, live) ? 1 : 0) - fog) * (1 - Math.exp(-dt * 12))
     if (w !== canvas.clientWidth || h !== canvas.clientHeight) {
       w = canvas.clientWidth
       h = canvas.clientHeight
@@ -321,10 +332,11 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       ink.setTransform(d, 0, 0, d, 0, 0)
     }
     ink.clearRect(0, 0, w, h)
-    const key = JSON.stringify([m.scale, m.siege, m.rocks])
+    const key = JSON.stringify([m.scale, m.siege, m.rocks, m.seed])
     if (layout !== key) {
       for (const v of pilots.values()) scene.remove(v.hq, v.tank)
       pilots.clear()
+      feedback.clear()
       if (land) {
         scene.remove(land)
         land.traverse((o) => {
@@ -356,9 +368,28 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         pilots.delete(id)
       }
     for (const p of m.pilots) {
-      if ((health.get(p.id) ?? 0) > p.hp)
-        bursts.push({ x: p.x, y: p.y, at: performance.now(), ko: p.hp === 0 })
-      health.set(p.id, p.hp)
+      const state = feedback.get(p.id) ?? {
+        hp: p.hp,
+        armor: p.armor,
+        load: p.load,
+        hit: -1000,
+        trail: p.hp,
+        pickup: -1000,
+      }
+      if (
+        !p.hidden &&
+        (state.hp > p.hp ||
+          (state.armor > p.armor && p.armor === state.armor - 1))
+      ) {
+        state.hit = now
+        bursts.push({ x: p.x, y: p.y, at: now, ko: p.hp === 0 })
+      }
+      if (p.load > state.load) state.pickup = now
+      state.hp = p.hp
+      state.armor = p.armor
+      state.load = p.load
+      state.trail = Math.max(p.hp, state.trail - dt * 3)
+      feedback.set(p.id, state)
       let v = pilots.get(p.id)
       if (!v) {
         const hq = group(scene, p.home.x, 0, p.home.y),
@@ -377,7 +408,14 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
               ? 0xffef79
               : 0xce4528,
         )
-        truck(group(tank), p.team, true)
+        const vehicle = group(tank)
+        truck(vehicle, p.team, true)
+        vehicle.traverse((o) => {
+          if (o instanceof T.Mesh) {
+            o.material = o.material.clone()
+            o.material.transparent = true
+          }
+        })
         if (m.siege) ring(tank, 9, p.side ? 0xff6822 : 0x239fff)
         if (p === me) ring(tank, 8, 0xffffff)
         pilots.set(p.id, (v = { hq, tank, fans }))
@@ -395,6 +433,18 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         new T.Vector3(pos.x, 0, pos.y),
         snap ? 1 : 1 - Math.exp(-dt * (p === me ? 60 : 19)),
       )
+      const flash = Math.max(0, 1 - (now - state.hit) / 240)
+      const model = v.tank.children[0]
+      model.rotation.z = reduce
+        ? 0
+        : flash * Math.sin((now - state.hit) * 0.05) * 0.19
+      model.position.y = reduce ? 0 : flash * 1.3
+      model.traverse((o) => {
+        if (o instanceof T.Mesh) {
+          o.material.emissive.setRGB(flash, flash * 0.23, flash * 0.08)
+          o.material.opacity = p === live && concealed(m, p) ? 0.55 : 1
+        }
+      })
       v.tank.rotation.y = p === me && live ? aim : p.angle
       v.hq.children[0].visible =
         !live || dist(live, { x: p.home.x, y: p.home.y - 10 }) > 7
@@ -415,7 +465,8 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     )
     drawPool(beacon, m.nodes, 0)
     drawPool(shot, m.shots, 6)
-    drawPool(pack, m.packs, 1)
+    drawPool(pack, readyCells(m), 1)
+    drawPool(dropped, m.packs, 1)
     // Ease toward the direction of travel, independently of the turret.
     if (live) {
       const target = pilots.get(live.id)!.tank.position.clone()
@@ -437,8 +488,21 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     const span = live
       ? Math.max(m.siege ? 156 : 124, ((w < 600 ? 145 : 190) * h) / w)
       : m.scale * Math.max(420, (540 * h) / w)
-    camera.position.set(focus.x, 480, focus.z + 360)
-    camera.lookAt(focus)
+    const impact = live
+      ? Math.max(0, 1 - (now - feedback.get(live.id)!.hit) / 320)
+      : 0
+    const shake = reduce ? 0 : impact * impact
+    const look = focus
+      .clone()
+      .add(
+        new T.Vector3(
+          Math.sin(now * 0.09) * shake,
+          0,
+          Math.cos(now * 0.068) * shake,
+        ),
+      )
+    camera.position.set(look.x, 480, look.z + 360)
+    camera.lookAt(look)
     Object.assign(camera, {
       top: span / 2,
       bottom: -span / 2,
@@ -469,7 +533,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
           ' ' +
           perks[r.kind].toUpperCase() +
           ' ' +
-          (done ? '✓' : Math.floor(r.energy) + ' ϟ'),
+          (done ? '✓' : r.energy + '/' + c.relayCost),
         0,
         -11,
       )
@@ -494,27 +558,141 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         tint[i],
       ),
     )
-    m.nodes.forEach((n) => tag(n, 19, 'ϟ SOURCE', '#55ffdc'))
-    m.packs.forEach((b) =>
-      tag(b, 12, '+' + Math.ceil(b.amount) + ' ϟ', '#ffc76a'),
-    )
-    for (const p of m.pilots) {
+    m.nodes.forEach((n, i) => {
+      const left = (m.readyAt?.[i] ?? 0) - m.tick
+      if (left > 0) tag(n, 5, Math.ceil(left / c.hz) + ' s', '#b1c9ce')
+    })
+    m.packs.forEach((b) => tag(b, 15, '+' + b.amount + ' BAT.', '#ffcd57'))
+    const cx = ((1 + center.x) * w) / 2,
+      cy = ((1 - center.y) * h) / 2
+    if (fog > 0.01) {
+      const radius = (c.bushSight * h) / span
+      ink.save()
+      ink.translate(cx, cy)
+      ink.scale(1, 0.8)
+      const mask = ink.createRadialGradient(
+        0,
+        0,
+        radius * 0.48,
+        0,
+        0,
+        radius * 1.15,
+      )
+      mask.addColorStop(0, '#062b2400')
+      mask.addColorStop(1, '#062b24ef')
+      ink.globalAlpha = fog
+      ink.fillStyle = mask
+      ink.fillRect(-w, -2 * h, 2 * w, 4 * h)
+      ink.restore()
+    }
+    if (impact) {
+      const glow = ink.createRadialGradient(
+        cx,
+        cy,
+        0,
+        cx,
+        cy,
+        Math.max(w, h) * 0.61,
+      )
+      glow.addColorStop(0, '#ff432000')
+      glow.addColorStop(1, '#ff3826aa')
+      ink.save()
+      ink.globalAlpha = impact
+      ink.fillStyle = glow
+      ink.fillRect(0, 0, w, h)
+      ink.restore()
+    }
+    for (const p of [...m.pilots.filter((q) => q !== live), live]) {
       if (!m.siege)
         tag(
           p.home,
-          w < 600 ? 38 : 33,
+          dist(p.home, live) < 25
+            ? -Math.max(26, (span * 72) / h)
+            : w < 600
+              ? 38
+              : 33,
           (p === me ? 'MON QG' : p.name) + ' · ' + Math.floor(p.bank),
           p === me ? '#ffda79' : '#ff9676',
         )
-      if (!p.wait && !p.hidden)
-        tag(
-          p,
-          13,
-          (p === me ? (concealed(m, p) ? 'CAMOUFLÉ' : 'MOI') : p.name) +
-            '  ' +
-            '▮'.repeat(p.hp),
-          p.shield ? '#76dfff' : m.siege ? tint[p.side] : 'white',
+      if (p.wait || p.hidden) continue
+      // Use the interpolated world transform and this frame's camera for every HUD element.
+      const pos = pilots.get(p.id)!.tank.position.clone().project(camera)
+      const x = ((1 + pos.x) * w) / 2,
+        y = ((1 - pos.y) * h) / 2
+      const mine = p === me,
+        ally = mine || (m.siege && p.side === live.side)
+      const state = feedback.get(p.id)!
+      const max = c.hp + Number(powered(m, p.side, 1))
+      const width = mine ? 92 : 72
+      const bar = width - 8
+      const left = -bar / 2
+      ink.save()
+      const labelY = y - Math.max(25, (11 * h) / span) - 19
+      // Ease nearby nameplates out of the way of the local vehicle.
+      const proximity = mine
+        ? 0
+        : Math.max(0, 1 - Math.hypot((x - cx) / 102, (labelY - cy) / 104))
+      ink.translate(x + proximity * 108, labelY)
+      if (!mine) ink.scale(0.82, 0.82)
+      ink.fillStyle = '#102838ee'
+      ink.fillRect(-width / 2, -22, width, 41)
+      ink.textAlign = 'center'
+      ink.font = '700 14px "Barlow Condensed",sans-serif'
+      ink.fillStyle = p.shield ? '#8aebff' : ally ? '#afffa8' : '#ffb49a'
+      const name = mine
+        ? concealed(m, p)
+          ? 'CAMOUFLÉ'
+          : inBush(m, p)
+            ? 'REPÉRÉ'
+            : 'MOI'
+        : p.name
+      ink.fillText(name, 0, -8, width - 6)
+      ink.fillStyle = '#8c5246'
+      ink.fillRect(left, -4, bar, 8)
+      ink.fillStyle = '#fff0c8'
+      ink.fillRect(left, -4, (bar * state.trail) / max, 8)
+      ink.fillStyle = ally ? '#59e18f' : '#ff614f'
+      ink.fillRect(left, -4, (bar * p.hp) / max, 8)
+      for (let j = 1; j < max; j++) {
+        ink.fillStyle = '#142333'
+        ink.fillRect(left + (bar * j) / max, -4, 1.5, 8)
+      }
+      for (let j = 0; j < c.magazine; j++) {
+        const step = bar / c.magazine
+        ink.fillStyle = '#49576a'
+        ink.fillRect(left + step * j, 7, step - 2, 7)
+        ink.fillStyle = '#ffcb59'
+        ink.fillRect(
+          left + step * j,
+          7,
+          (step - 2) * (j < p.ammo ? 1 : j === p.ammo ? p.refill : 0),
+          7,
         )
+      }
+      if (p.load || mine) {
+        const bx = width / 2 + 2
+        ink.fillStyle = '#102838'
+        ink.fillRect(bx, -22, 27, 41)
+        ink.fillStyle = p.load ? '#54ffca' : '#839497'
+        ink.fillRect(bx + 7, -15, 13, 9)
+        ink.fillRect(bx + 20, -13, 2, 5)
+        ink.font = '700 20px "Barlow Condensed",sans-serif'
+        ink.fillText(String(p.load), bx + 13, 13)
+      }
+      if (p.armor) {
+        ink.fillStyle = '#7ed6ff'
+        ink.fillText('◆'.repeat(p.armor), 0, -26)
+      }
+      const age = (now - state.pickup) / 600
+      if (age < 1) {
+        ink.globalAlpha = 1 - age
+        ink.lineWidth = 3
+        ink.strokeStyle = '#102838'
+        ink.strokeText('+1 BAT.', 0, -28 - age * 18)
+        ink.fillStyle = '#65ffda'
+        ink.fillText('+1 BAT.', 0, -28 - age * 18)
+      }
+      ink.restore()
     }
     for (let i = bursts.length - 1; i >= 0; i--) {
       const b = bursts[i],

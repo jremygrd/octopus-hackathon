@@ -46,3 +46,7 @@ test('Siege bots power relays and destroy a shielded base without human help', (
   assert.ok(armed(m, 1 - loser))
   assert.ok(m.relays.some((r) => r.side === 0 && r.energy > 0))
 })
+test('practice is limited to five per side even on direct entry', () => {
+  assert.equal(Math.max(...config.sizes), 10)
+  assert.throws(() => start(true, 12), RangeError)
+})

@@ -67,9 +67,9 @@ See [deployment](deploy.md) and [ADR 0004](decisions/0004-per-person-environment
 
 ## Power Rush
 
-Open `?rush` to play. Each pilot owns one base and one tank. Drive into a turquoise source to charge, a rival base to steal, or your gold base to deposit. Aim with the mouse and hold click to fire. On touchscreens use the left pad to drive and the right pad to aim and shoot. Knocked-out pilots drop carried charge and respawn at home. First to 500 wins, otherwise rank after five minutes by bank, knockouts, then carried charge.
+Open `?rush` to play. Each pilot owns one base and one tank. Collect up to three batteries. Each pad releases one battery and takes five seconds to refill. Stay inside a rival base for 1.5 seconds to steal a battery. Return home to bank your cargo. Aim with the mouse and hold click to fire. On touchscreens use the left pad to drive and the right pad to aim and shoot. Knocked-out pilots drop carried charge and respawn at home. First to ten banked batteries wins, otherwise rank after five minutes by bank, knockouts, then carried charge.
 
-The arena grows with the lobby. Bases sit at equal angular intervals on a single ring. Starting locks the map and roster, with reconnects allowed. Bushes hide a pilot from opponents beyond 20 m. Shooting or taking a hit reveals the pilot for 1.2 seconds.
+Tanks have a three-shot magazine and regenerate one round every 1.15 seconds before upgrades. The arena grows with the lobby. Bases sit at equal angular intervals on a single ring. Starting locks the map and roster, with reconnects allowed. Bushes hide a pilot from opponents beyond 20 m. Shooting or taking a hit reveals the pilot for 1.2 seconds. While in cover the pilot cannot see enemies beyond 37 m, even when revealed.
 
 The rules and settings live in `server/src/rush.ts` and `server/src/rush.json`. See [ADR 0006](decisions/0006-power-rush.md). For phone invitations use a host reachable from both devices. A localhost QR only works on the host itself.
 
@@ -79,7 +79,7 @@ With a local server running, run `cd client && node tests/rush.mjs` with Playwri
 
 The root screen links to strategy (`?strategy`) and Power Rush (`?rush`). Strategy invites use `?salon=CODE`. Power Rush invitations carry the room code and, for Siege, the `siege` flag. The server owns the room rules.
 
-Siege alternates players between Blue and Orange during lobby setup. Both teams draw from the central lane. Each side has three permanent 100-unit relays. Turbo gives 20% more speed, Blindage adds one hit point, and Rafale reduces reload time by 25%. Completing any two lets the team shoot the opposing 30-HP core. There is no friendly fire or round timer. Leaving the last seat on a team forfeits the round. The server reclaims a Siege with no client inputs for two minutes.
+Siege alternates players between Blue and Orange during lobby setup. Both teams draw from the central lane. Each side has three permanent two-battery relays. Turbo gives 20% more speed, Blindage adds one hit point, and Rafale reduces reload time by 25%. Completing any two lets the team shoot the opposing 30-HP core. There is no friendly fire or round timer. Leaving the last seat on a team forfeits the round. The server reclaims a Siege with no client inputs for two minutes.
 
 Both Power Rush modes spawn random pickups on open ground at kickoff and every 12 seconds. A new pickup replaces the previous personal buff. Turbo gives 50% more speed, Blindage absorbs two hits, and Rafale halves reload time. Effects last up to ten seconds or until knockout. Team upgrades stack with these effects.
 
@@ -87,7 +87,7 @@ Run the room browser test with `SIEGE=1 node tests/rush.mjs` from the client dir
 
 ## Power Rush practice
 
-Use **Jouer avec IA** or open `?rush&bots=6` for free-for-all and `?rush&bots=6&siege` for 3v3. The number includes the human. Solo games run in the browser with the shared simulation and per-pilot visibility rules. They never join or populate a multiplayer room. Escape pauses the match. Switching tabs also pauses it. Reloading starts a fresh round.
+Use **Jouer avec IA** or open `?rush&bots=6` for free-for-all and `?rush&bots=6&siege` for 3v3. The number includes the human. Practice supports up to ten pilots (5v5). Solo games run in the browser with the shared simulation and per-pilot visibility rules. They never join or populate a multiplayer room. Escape pauses the match. Switching tabs also pauses it. Reloading starts a fresh round.
 
 Tune practice sizes and bot reaction settings in `client/src/practice.json`. Run `node tests/practice.mjs` from the client directory against the running Vite instance.
 

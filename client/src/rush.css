@@ -358,3 +358,23 @@
     top: 174px;
   }
 }
+#goal {
+  color: var(--milk);
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  margin-bottom: 3px;
+}
+#hint {
+  white-space: normal;
+  text-align: center;
+  width: max-content;
+  max-width: 95%;
+}
+#mission {
+  margin: 0 auto 12px;
+}
+@media (max-width: 740px) {
+  #goal {
+    font-size: 12px;
+  }
+}

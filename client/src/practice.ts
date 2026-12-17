@@ -4,6 +4,7 @@ import {
   c,
   enter,
   perspectiveRace,
+  readyCells,
   race,
   type Drive,
   type Pilot,
@@ -22,9 +23,11 @@ function nearest(p: Point, points: Point[]) {
 
 function objective(m: Race, p: Pilot, index: number): Point {
   if (m.siege && armed(m, p.side)) return m.cores[1 - p.side]
+  const available = readyCells(m)
+  const nodes = available.length ? available : m.nodes
   const source = m.siege
-    ? m.nodes[Math.floor(index / 2) % m.nodes.length]
-    : nearest(p, m.nodes)!
+    ? nodes[Math.floor(index / 2) % nodes.length]
+    : nearest(p, nodes)!
   if (p.load >= config.delivery || (p.load > 0 && dist(p, source) > c.range)) {
     if (!m.siege) return p.home
     const relays = m.relays.filter(
@@ -105,6 +108,8 @@ export function practice(
   team: number,
   random = Math.random,
 ) {
+  if (!config.sizes.includes(size))
+    throw new RangeError('Invalid practice size')
   const game = race(random, siege)
   enter(game, 'local', name.trim() || 'Moi', team)
   for (let i = 1; i < size; i++) enter(game, 'bot' + i, 'IA ' + i, i % 3)

@@ -1,9 +1,9 @@
 {
-  "sizes": [2, 6, 10, 30],
+  "sizes": [2, 4, 6, 8, 10],
   "defaultSize": 6,
   "fireRange": 64,
   "siegeRange": 85,
   "reactionTicks": 5,
   "accuracy": 0.13,
-  "delivery": 70
+  "delivery": 1
 }

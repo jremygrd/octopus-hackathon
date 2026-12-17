@@ -3,8 +3,13 @@ import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource/barlow/latin-500.css'
 import './style.css'
 import './hud.css'
+import { objective } from './objective'
 import { display } from './portraits'
-import { DbConnection, tables, type SubscriptionHandle } from './module_bindings'
+import {
+  DbConnection,
+  tables,
+  type SubscriptionHandle,
+} from './module_bindings'
 import {
   initial,
   order,
@@ -77,6 +82,9 @@ const view = world(
 const production = productionPanel(view.locate)
 const record = incomeMeter()
 const guide = tutorial()
+const briefing = objective($('hud'))
+const strategyGoal = child('hud', 'div', 'mission')
+strategyGoal.id = 'strategy-goal'
 let practice: Match | undefined,
   practiceTimer = 0
 
@@ -415,6 +423,18 @@ function render(m: Match) {
   const p = m.players[local],
     play = m.phase === 'playing'
   if (!play) guide.reset()
+  if (play && $('hud').hidden)
+    briefing.show(
+      'Guerre des concessions',
+      'Garde le dernier QG debout',
+      'Récolte du métal, forme une armée et détruis les deux QG adverses. Protège le tien.',
+    )
+  if (!play) briefing.hide()
+  strategyGoal.textContent = p?.alive
+    ? 'Détruis les QG adverses · ' +
+      m.players.filter((q, i) => i !== local && !q.alive).length +
+      '/2'
+    : 'QG détruit'
   $('app').classList.toggle('playing', play)
   $('app').classList.toggle('practice', !!practice)
   $('lobby').hidden = play

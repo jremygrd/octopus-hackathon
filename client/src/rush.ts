@@ -3,6 +3,7 @@ import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource/barlow/latin-500.css'
 import './style.css'
 import './rush.css'
+import { objective } from './objective'
 import QR from 'qrcode'
 import { DbConnection, tables } from './module_bindings'
 import {
@@ -10,6 +11,7 @@ import {
   race,
   enter,
   ranking,
+  readyCells,
   armed,
   perks,
   sides,
@@ -37,7 +39,7 @@ app.innerHTML = `
 <div id="setup">
 <div class="trio" id="modes"><button id="solo">Chacun pour soi</button><button id="siege">Siège · 2 équipes</button></div>
 <h2 id="title">La course au courant</h2>
-<p id="rules">Recharge ton blindé aux cristaux turquoise ou siphonne un QG adverse. Rapporte ${c.target} ϟ au tien pour gagner. Récupère les batteries des pilotes KO. Cache-toi dans les buissons, mais un tir te révèle !</p>
+<p id="rules">Rapporte ${c.target} batteries à ton QG. Vole-les aux bases adverses ou récupère celles des pilotes KO. Les buissons te cachent mais réduisent ta vision.</p>
 <div id="choices" class="trio"><button class="c0">EDF</button><button class="c1">Total</button><button class="c2">Octopus</button></div>
 <label for="nick">Indicatif</label><input id="nick" placeholder="Ton pseudo" maxlength="18">
 <div id="training"><select id="size" aria-label="Taille de la partie"></select><button id="bots">Jouer avec IA　→</button></div>
@@ -46,7 +48,7 @@ app.innerHTML = `
 <a class="rush-link" href="./">←　Modes de jeu</a>
 </div>
 <div id="room" hidden>
-<h2 id="format"></h2><label>Scanne pour rejoindre</label><h2 id="pin"></h2>
+<h2 id="format"></h2><p id="mission"></p><label>Scanne pour rejoindre</label><h2 id="pin"></h2>
 <canvas id="qr"></canvas><button class="link" id="copy">Copier le lien</button>
 <strong id="count"></strong><p id="names"></p>
 <button id="start" class="primary">Lancer la course　→</button>
@@ -57,12 +59,19 @@ app.innerHTML = `
 <section id="race" hidden>
 <div id="bar"><strong id="clock"></strong><div>QG <b id="score"></b><meter id="bank"></meter></div><div>Batterie <b id="charge"></b><meter id="battery"></meter></div>
 <button id="pause" hidden aria-label="Pause">Ⅱ</button><button id="sound" aria-pressed="false" title="Activer les sons">♫</button><button id="exit" aria-label="Quitter">×</button></div>
-<div id="top"></div><div id="upgrades" hidden><div>Relais indestructibles · derrière le QG</div>${perks.map((name, i) => `<span style="color:${relayColors[i]}">${relayIcons[i]} ${name} <b id="progress${i}"></b><small>${relayEffects[i]}</small></span>`).join('')}</div><div id="buff" hidden></div><div id="hint"></div>
+<div id="top"></div><div id="upgrades" hidden><div>Relais indestructibles · derrière le QG</div>${perks.map((name, i) => `<span style="color:${relayColors[i]}">${relayIcons[i]} ${name} <b id="progress${i}"></b><small>${relayEffects[i]}</small></span>`).join('')}</div><div id="buff" hidden></div><div id="hint"><div id="goal"></div><span id="action"></span></div>
 <div id="keys">ZQSD / WASD ou flèches　·　Souris pour viser　·　Clic pour tirer</div>
 <div id="move" class="stick">Rouler</div><div id="fire" class="stick">Tirer</div>
 <div id="paused" hidden>Pause · <button id="resume">Reprendre</button> <button id="restart">Rejouer</button></div>
 <div id="end" hidden><label>Fin de la course</label><h2 id="winner"></h2><ol id="results"></ol><button id="replay" hidden>Rejouer avec IA</button><button id="again" class="primary">Retour aux salons</button></div>
 </section><output id="message" hidden></output>`
+const briefing = objective($('race'))
+const goalText = (siege: boolean) =>
+  siege ? 'Détruis le QG adverse' : `Rapporte ${c.target} batteries à ton QG`
+const instructions = (siege: boolean) =>
+  siege
+    ? 'Ramasse les batteries au centre. Active deux relais derrière ton QG avec deux batteries chacun, puis tire sur le QG ennemi.'
+    : 'Ramasse les batteries vertes ou vole-les aux adversaires. Dépose-les dans le cercle doré. À la fin des 5 minutes, le meilleur score gagne.'
 const render = field(
   $('ground') as HTMLCanvasElement,
   $('tags') as HTMLCanvasElement,
@@ -117,7 +126,7 @@ function mode(siege: boolean) {
   $('siege').setAttribute('aria-pressed', String(siege))
   $('title').textContent = siege ? 'Siège du réseau' : 'La course au courant'
   $('rules').textContent = siege
-    ? 'Charge au centre puis dépose 100 ϟ par relais derrière ton QG. Ces relais sont indestructibles. Active deux améliorations pour attaquer le QG adverse.'
+    ? 'Ramasse les batteries au centre. Dépose deux batteries par relais derrière ton QG. Ces relais sont indestructibles. Active deux améliorations pour attaquer le QG adverse.'
     : soloRules
   $('legend').textContent = siege
     ? 'ϟ Siège　 /　 2 – 30 pilotes'
@@ -249,12 +258,16 @@ function displayRace(m: Race) {
   if (me) {
     if (p.hp < me.hp) sound('boom')
     else if (p.cool > me.cool) sound('shot')
-    else if (
-      Math.floor(p.load / 20) > Math.floor(me.load / 20) ||
-      Math.floor(p.bank / 20) > Math.floor(me.bank / 20)
-    )
-      sound('ore')
+    else if (p.load > me.load || p.bank > me.bank) sound('ore')
   }
+  if (m.phase === 'live' && (!me || match?.phase !== 'live')) {
+    briefing.show(
+      m.siege ? 'Siège · ' + sides[p.side] : 'Chacun pour soi',
+      goalText(m.siege),
+      instructions(m.siege),
+    )
+  }
+  if (m.phase === 'done') briefing.hide()
   match = m
   me = p
   const ready = m.phase === 'ready'
@@ -264,6 +277,10 @@ function displayRace(m: Race) {
   $('race').hidden = ready
   app.classList.toggle('racing', !ready)
   if (ready) {
+    $('mission').textContent =
+      goalText(m.siege) +
+      ' · ' +
+      (m.siege ? 'Active deux relais pour lever le bouclier.' : '5 minutes')
     $('count').textContent = m.pilots.length + ' / ' + c.slots + ' pilotes'
     $('format').textContent = m.siege
       ? 'Siège · ' + sides[p.side]
@@ -298,7 +315,7 @@ function displayRace(m: Race) {
   $('clock').textContent =
     Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0')
   $('score').textContent = Math.floor(p.bank) + ' / ' + c.target
-  $('charge').textContent = Math.floor(p.load) + ' ϟ'
+  $('charge').textContent = p.load + ' / ' + c.capacity
   for (const [id, value] of [
     ['bank', p.bank / c.target],
     ['battery', p.load / c.capacity],
@@ -313,31 +330,30 @@ function displayRace(m: Race) {
     order[0].name +
     '　' +
     Math.floor(order[0].bank) +
-    ' ϟ　·　' +
+    ' bat.　·　' +
     code
-  const home = dist(p, p.home) <= c.range
-  const nearest = m.nodes.reduce((a, b) => (dist(p, a) < dist(p, b) ? a : b))
-  const goal =
-    p.load >= c.capacity || (p.load > 0 && dist(p, nearest) > c.range)
-      ? p.home
-      : nearest
+  const available = [...readyCells(m), ...m.packs]
+  const nearest = (available.length ? available : m.nodes).reduce((a, b) =>
+    dist(p, a) < dist(p, b) ? a : b,
+  )
+  const goal = p.load ? p.home : nearest
   const arrow = '→↘↓↙←↖↑↗'[
     (Math.round((Math.atan2(goal.y - p.y, goal.x - p.x) * 4) / Math.PI) + 8) % 8
   ]
-  $('hint').textContent = p.wait
+  $('goal').textContent = goalText(false) + ' · ' + p.bank + '/' + c.target
+  $('action').textContent = p.wait
     ? 'Débranché ! Retour dans ' + Math.ceil(p.wait / c.hz) + ' s'
-    : home && p.load
-      ? 'Transfert au QG…'
-      : m.pilots.some((q) => q !== p && dist(p, q.home) <= c.range && q.bank) &&
-          p.load < c.capacity
-        ? 'Siphonnage…'
-        : dist(p, nearest) <= c.range && p.load < c.capacity
-          ? 'Recharge…'
-          : arrow +
-            (goal === p.home ? ' Mon QG' : ' Source') +
-            ' · ' +
-            Math.round(dist(p, goal)) +
-            ' m'
+    : p.theft
+      ? 'Vol · ' + Math.floor((100 * p.theft) / (c.stealSeconds * c.hz)) + ' %'
+      : arrow +
+        (goal === p.home
+          ? ' Mon QG'
+          : available.length
+            ? ' Batterie'
+            : ' Prochaine batterie') +
+        ' · ' +
+        Math.round(dist(p, goal)) +
+        ' m'
   $('buff').hidden = !p.duration
   $('buff').textContent =
     perks[p.buff] +
@@ -350,6 +366,10 @@ function displayRace(m: Race) {
       enemy = m.cores[1 - p.side]
     const open = armed(m, p.side)
     const relays = m.relays.filter((r) => r.side === p.side)
+    const completed = relays.filter((r) => r.energy >= c.relayCost).length
+    $('goal').textContent = open
+      ? 'Détruis le QG adverse · ' + enemy.hp + ' PV'
+      : 'Active 2 relais · ' + completed + '/2 pour attaquer le QG'
     const next = relays
       .filter((r) => r.energy < c.relayCost)
       .sort((a, b) => dist(p, a) - dist(p, b))[0]
@@ -366,15 +386,17 @@ function displayRace(m: Race) {
     $('upgrades').hidden = false
     for (const r of relays)
       $('progress' + r.kind).textContent =
-        r.energy >= c.relayCost ? '✓' : Math.floor(r.energy) + '%'
+        r.energy >= c.relayCost ? '✓' : r.energy + '/' + c.relayCost
     if (!p.wait)
-      $('hint').textContent =
+      $('action').textContent =
         direction +
         ' ' +
         (open
-          ? 'Attaque le QG'
+          ? 'Tire sur le QG'
           : dest === nearest
-            ? 'Charge au centre'
+            ? available.length
+              ? 'Batterie'
+              : 'Prochaine batterie'
             : relayIcons[next.kind] +
               ' ' +
               perks[next.kind] +
@@ -397,7 +419,7 @@ function displayRace(m: Race) {
         li.textContent =
           q.name +
           ' · ' +
-          (m.siege ? sides[q.side] : Math.floor(q.bank) + ' ϟ') +
+          (m.siege ? sides[q.side] : q.bank + ' bat.') +
           ' · ' +
           q.kills +
           ' KO'
@@ -444,6 +466,7 @@ function playSolo() {
 }
 function pause() {
   if (!local || match?.phase !== 'live') return
+  briefing.hide()
   paused = !paused
   $('paused').hidden = !paused
   $('pause').textContent = paused ? '▶' : 'Ⅱ'

@@ -11,6 +11,11 @@ try {
   const url = process.env.SURGE_URL || 'http://127.0.0.1:5173/'
   await page.goto(url + '?rush')
   await page.click('#bots')
+  await page.waitForSelector('.briefing')
+  assert.match(
+    await page.locator('.briefing strong').innerText(),
+    /10 BATTERIES/i,
+  )
   await page.waitForFunction(() =>
     document.querySelector('#top').textContent.includes('/ 6'),
   )
@@ -27,6 +32,10 @@ try {
   await page.click('#bots')
   await page.waitForSelector('#bar')
   assert.ok(page.url().includes('bots=6&siege'))
+  assert.match(
+    await page.locator('.briefing strong').innerText(),
+    /QG ADVERSE/i,
+  )
   await page.reload()
   await page.waitForFunction(
     () => document.querySelector('#clock').textContent === 'Bleus',

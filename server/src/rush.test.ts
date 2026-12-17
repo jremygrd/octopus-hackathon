@@ -8,6 +8,7 @@ import {
   ranking,
   layout,
   perspectiveRace,
+  readyCells,
 } from './rush.ts'
 import { clear, dist, inside } from './navigation.ts'
 function setup() {
@@ -39,34 +40,39 @@ test('30 distinct safe bases, idempotent reconnect and capacity', () => {
     )
   }
 })
-test('charge, deposit, steal and bank the stolen charge', () => {
+test('one battery per spawn, banking and timed theft', () => {
   const m = setup(),
     [a, b] = m.pilots
   Object.assign(a, m.nodes[0])
-  run(m, 100)
-  assert.equal(a.load, 100)
+  run(m, 1)
+  assert.equal(a.load, 1)
+  assert.equal(readyCells(m).length, m.nodes.length - 1)
+  run(m, c.hz * c.batterySeconds - 1)
+  assert.equal(a.load, 1)
+  run(m, 1)
+  assert.equal(a.load, 2)
   Object.assign(a, a.home)
-  run(m, 40)
-  assert.equal(a.bank, 100)
+  run(m, 1)
+  assert.equal(a.bank, 2)
   Object.assign(b, a.home)
-  run(m, 20)
-  assert.equal(b.load, 15)
-  assert.equal(a.bank, 85)
+  run(m, c.stealSeconds * c.hz)
+  assert.equal(b.load, 1)
+  assert.equal(a.bank, 1)
   Object.assign(b, b.home)
-  run(m, 10)
-  assert.equal(b.bank, 15)
+  run(m, 1)
+  assert.equal(b.bank, 1)
 })
 test('KO drops carried charge, pickup respects capacity and victim respawns', () => {
   const m = setup(),
     [a, b] = m.pilots
   a.shield = b.shield = 0
   b.hp = 1
-  b.load = 55
-  b.bank = 32
-  a.load = 80
+  b.load = 2
+  b.bank = 3
+  a.load = 2
   m.rocks = []
   m.nodes = []
-  a.x = a.home.x - 11
+  a.x = a.home.x - 20
   Object.assign(b, { x: a.x - 10, y: a.y })
   advance(
     m,
@@ -74,12 +80,12 @@ test('KO drops carried charge, pickup respects capacity and victim respawns', ()
     Math.random,
   )
   assert.equal(b.hp, 0)
-  assert.equal(b.bank, 32)
-  assert.equal(m.packs[0].amount, 55)
+  assert.equal(b.bank, 3)
+  assert.equal(m.packs[0].amount, 2)
   Object.assign(a, { x: b.x - 7, y: b.y })
   run(m, 1)
-  assert.equal(a.load, 100)
-  assert.equal(m.packs[0].amount, 32.5)
+  assert.equal(a.load, 3)
+  assert.equal(m.packs[0].amount, 1)
   run(m, c.respawn * c.hz)
   assert.equal(b.hp, c.hp)
   assert.equal(dist(b.home, b), 0)
@@ -88,11 +94,11 @@ test('KO drops carried charge, pickup respects capacity and victim respawns', ()
 test('target and time limit both freeze scores', () => {
   const m = setup(),
     [a] = m.pilots
-  a.bank = 499
-  a.load = 10
+  a.bank = c.target - 1
+  a.load = 2
   run(m, 5)
   assert.equal(m.phase, 'done')
-  assert.equal(a.bank, 500)
+  assert.equal(a.bank, c.target)
   const n = setup()
   n.tick = c.seconds * c.hz - 1
   n.pilots[1].bank = 1
@@ -179,12 +185,12 @@ test('Siege balances teams and protects the core until two relays are powered', 
   assert.equal(core.hp, c.coreHp)
   for (const i of [1, 2]) {
     Object.assign(a, m.nodes[0])
-    run(m, 80)
-    assert.equal(a.load, 100)
+    run(m, c.hz * c.batterySeconds * 2)
+    assert.equal(a.load, 2)
     a.x = m.relays[i].x
     a.y = m.relays[i].y
     run(m, 40)
-    assert.equal(m.relays[i].energy, 100)
+    assert.equal(m.relays[i].energy, c.relayCost)
     assert.equal(a.load, 0)
   }
   assert.equal(m.pilots[2].hp, c.hp + 1)
@@ -201,7 +207,7 @@ test('Siege prevents friendly fire and enemy charging', () => {
   ally.shield = 0
   a.x = m.relays[4].x
   a.y = m.relays[4].y
-  a.load = 90
+  a.load = 1
   m.shots.push({
     x: ally.x,
     y: ally.y - 5,
@@ -212,7 +218,7 @@ test('Siege prevents friendly fire and enemy charging', () => {
   })
   run(m, 1)
   assert.equal(ally.hp, c.hp)
-  assert.equal(a.load, 90)
+  assert.equal(a.load, 1)
 })
 test('both modes spawn personal boosts that expire and armor absorbs two shots', () => {
   for (const m of [setup(), siege()]) {
@@ -304,4 +310,32 @@ test('enemy projectiles cannot damage or discharge a relay', () => {
   run(m, 2)
   assert.equal(r.energy, c.relayCost)
   assert.equal(m.relays.length, 6)
+})
+test('a burst empties three rounds, then a single round reloads', () => {
+  const m = setup(),
+    p = m.pilots[0]
+  const input = new Map([[p.id, { dx: 0, dy: 0, angle: 0, fire: true }]])
+  for (let i = 0; i < 2 * c.reload * c.hz + 1; i++)
+    advance(m, input, Math.random)
+  assert.equal(p.ammo, 0)
+  run(m, Math.round(c.refill * c.hz) - 2 * c.reload * c.hz - 1)
+  assert.equal(p.ammo, 0)
+  run(m, 1)
+  assert.equal(p.ammo, 1)
+  run(m, 100)
+  assert.equal(p.ammo, c.magazine)
+})
+test('shooting from cover reveals the shooter without restoring their sight', () => {
+  const m = setup(),
+    [a, b] = m.pilots
+  Object.assign(a, m.bushes[0])
+  advance(
+    m,
+    new Map([[a.id, { dx: 0, dy: 0, angle: 0, fire: true }]]),
+    Math.random,
+  )
+  assert.equal(perspectiveRace(m, a.id)!.pilots[1].hidden, true)
+  assert.ok(!perspectiveRace(m, b.id)!.pilots[0].hidden)
+  Object.assign(a, a.home)
+  assert.ok(!perspectiveRace(m, a.id)!.pilots[1].hidden)
 })
