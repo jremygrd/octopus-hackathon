@@ -152,6 +152,19 @@ export type Rush = __Infer<typeof Rush>;
 export const RushFrame = __t.object("RushFrame", {});
 export type RushFrame = __Infer<typeof RushFrame>;
 
+export const RushSeat = __t.object("RushSeat", {
+  key: __t.string(),
+  owner: __t.string(),
+  code: __t.string(),
+});
+export type RushSeat = __Infer<typeof RushSeat>;
+
+export const RushSnapshot = __t.object("RushSnapshot", {
+  code: __t.string(),
+  state: __t.string(),
+});
+export type RushSnapshot = __Infer<typeof RushSnapshot>;
+
 export const RushState = __t.object("RushState", {
   code: __t.string(),
   state: __t.string(),

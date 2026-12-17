@@ -2,3 +2,6 @@
 *.lock linguist-generated=true -diff
 package-lock.json linguist-generated=true -diff
 pnpm-lock.yaml linguist-generated=true -diff
+trailer/*.mp4 filter=lfs diff=lfs merge=lfs -text
+media/neon-runaway.m4a filter=lfs diff=lfs merge=lfs -text
+client/public/audio/neon-runaway.mp3 filter=lfs diff=lfs merge=lfs -text

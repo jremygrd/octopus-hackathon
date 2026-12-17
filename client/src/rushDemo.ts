@@ -112,9 +112,9 @@ export function showcase(siege: boolean) {
       } else if (scene === 3) {
         if (!i) {
           Object.assign(p, { x: -49, y: -32 })
-          m.bonuses = [0, 1, 2].map((kind) => ({
+          m.bonuses = [0, 1, 2, 3].map((kind) => ({
             kind,
-            x: -20 + kind * 32,
+            x: -26 + kind * 24,
             y: -32,
             life: cut + 1,
           }))

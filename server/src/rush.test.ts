@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   advance,
   begin,
+  dash,
   shoot,
   armed,
   move,
@@ -13,6 +14,7 @@ import {
   safeRadius,
   layout,
   perspectiveRace,
+  publishes,
 } from './rush.ts'
 import { dist, inside } from './navigation.ts'
 function setup() {
@@ -602,4 +604,67 @@ test('each burst round can hit a different target', () => {
   shoot(m, a, 0, true)
   run(m, 27)
   for (const p of [b, d, f]) assert.equal(p.hp, c.hp - 1)
+})
+
+test('the room publishes every publishEvery ticks, briefing included', () => {
+  const m = setup()
+  m.phase = 'ready'
+  assert.ok(publishes(m))
+  begin(m)
+  let published = 0
+  const total = (c.briefingSeconds + 3) * c.hz
+  for (let i = 0; i < total; i++) {
+    advance(m, new Map(), Math.random)
+    if (publishes(m)) published++
+  }
+  assert.equal(published, total / c.publishEvery)
+  m.phase = 'done'
+  assert.ok(publishes(m))
+})
+
+test('dash vaults a rock and recharges exactly five seconds after takeoff', () => {
+  for (const m of [setup(), siege()]) {
+    const p = m.pilots[0]
+    Object.assign(p, { x: 0, y: 0 })
+    m.rocks = [{ x: 0, y: 18, r: 9 }]
+    m.countdown = 1
+    assert.equal(dash(m, p, 0), false)
+    run(m, 1)
+    assert.equal(dash(m, p, Number.NaN), false)
+    assert.ok(dash(m, p, 0))
+    assert.equal(dash(m, p, 0), false)
+    run(m, c.dashTicks)
+    assert.equal(p.y, c.dashDistance)
+    assert.equal(p.jump, undefined)
+    run(m, 5 * c.hz - c.dashTicks - 1)
+    assert.equal(dash(m, p, 0), false)
+    run(m, 1)
+    assert.ok(dash(m, p, 0))
+  }
+})
+test('dash shortens its path to land clear of rocks', () => {
+  const m = setup(),
+    p = m.pilots[0]
+  Object.assign(p, { x: 0, y: 0 })
+  m.rocks = [{ x: 0, y: c.dashDistance, r: 10 }]
+  assert.ok(dash(m, p, 0))
+  run(m, c.dashTicks)
+  assert.ok(p.y > 0 && dist(p, m.rocks[0]) > 15)
+})
+test('Sniper extends flight by half without increasing ammo cost or lifetime', () => {
+  const m = siege(),
+    p = m.pilots[0]
+  Object.assign(p, { x: -120, y: 0, shield: 0 })
+  m.rocks = []
+  m.bonuses = [{ x: p.x, y: p.y, kind: 3, life: 5 }]
+  run(m, 1)
+  assert.equal(p.buff, 3)
+  assert.ok(shoot(m, p, Math.PI / 2))
+  assert.equal(p.ammo, c.magazine - 1)
+  run(m, c.hz * c.bulletLife - 1)
+  assert.ok(m.shots[0].x - p.x > c.bulletSpeed * c.bulletLife)
+  run(m, 1)
+  assert.equal(m.shots.length, 0)
+  run(m, c.bonusSeconds * c.hz)
+  assert.equal(p.buff, -1)
 })

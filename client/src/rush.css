@@ -870,3 +870,92 @@
     animation: mode-icon 0.4s ease-out;
   }
 }
+
+#feedbackOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 10px;
+}
+#feedbackOptions label:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  margin: 0;
+  cursor: pointer;
+}
+#feedbackOptions input {
+  accent-color: var(--gold);
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+#dash {
+  position: absolute;
+  right: calc(max(5%, env(safe-area-inset-right)) + 98px);
+  bottom: 31px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 3px;
+  width: 66px;
+  aspect-ratio: 1;
+  border: 3px solid #d5fff9;
+  border-radius: 50%;
+  color: #10344b;
+  background: radial-gradient(circle at 50% 20%, #b5fffc, #3ee4d0 68%);
+  box-shadow:
+    inset 0 -5px #1c9da6,
+    0 0 15px #48f2fd66;
+  touch-action: none;
+  font: 700 16px/1 var(--title);
+}
+#dash:disabled {
+  color: white;
+  opacity: 1;
+  background:
+    radial-gradient(circle, #213047 60%, transparent 62%),
+    conic-gradient(#4fffdc var(--ready), #62717a 0);
+  border-color: #243040;
+  box-shadow: none;
+}
+#dash:enabled:active {
+  transform: scale(0.92);
+}
+#race:is(.spectating, .briefing-open) #dash,
+#race:has(#paused:not([hidden]), #end:not([hidden])) #dash {
+  display: none;
+}
+@media (pointer: fine) and (hover: hover) {
+  #dash::before {
+    content: 'SHIFT';
+    position: absolute;
+    top: -11px;
+    left: -12px;
+    background: var(--violet);
+    color: white;
+    border: 2px solid #4fffdc;
+    border-radius: 6px;
+    padding: 3px;
+    font-size: 12px;
+  }
+}
+@media (pointer: coarse), (hover: none) {
+  #dash {
+    --pad: clamp(102px, min(29vw, 28dvh), 138px);
+    right: calc(max(5%, env(safe-area-inset-right)) + var(--pad) * 0.5 + 84px);
+    bottom: calc(max(66px, env(safe-area-inset-bottom)) + var(--pad) + 10px);
+    translate: 50% 0;
+  }
+}
+@media (pointer: coarse) and (max-height: 520px) {
+  #dash {
+    right: calc(max(5%, env(safe-area-inset-right)) + var(--pad) + 12px);
+    bottom: calc(max(18px, env(safe-area-inset-bottom)) + 10px);
+    translate: none;
+  }
+}
