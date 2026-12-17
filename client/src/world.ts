@@ -1,10 +1,12 @@
 import * as T from 'three'
 import { mapScale, extent } from '../../server/src/navigation'
 import { visible } from '../../server/src/vision'
+import { schedule } from './production'
 import { sounds } from './sound'
 import { effects } from './effects'
 import { radar } from './radar'
-import { base, colors, group, planet, truck, drone, structure } from './models'
+import { colors, group, planet, model } from './models'
+import { portraits } from './portraits'
 import {
   maxHp,
   mobile,
@@ -87,6 +89,16 @@ export function world(
     pan.y = p.y
     clampPan()
   }
+  function locate(id: number) {
+    const building = m.entities.find((e) => e.team === local && e.id === id)
+    if (!building) return
+    if (zoom < 2) {
+      zoom = 3.25
+      fit()
+    }
+    focus(building)
+    select([id])
+  }
   function home() {
     const base = m.entities.find((e) => e.kind === 'hq' && e.team === local)
     if (!base) return
@@ -135,18 +147,7 @@ export function world(
     const root = group(scene, e.x, 0, e.y),
       body = group(root),
       i = e.team
-    let fans: T.Group[] = []
-    if (e.kind === 'hq') {
-      fans = base(body, i, playing ? 0 : 1, false)
-      body.scale.setScalar(playing ? 0.82 : 1)
-    } else if (e.kind === 'worker') {
-      drone(body, i)
-      body.position.y = 2.4
-      body.scale.setScalar(i === 2 ? 1 : 1.3)
-    } else if (mobile(e)) {
-      truck(body, i, e.kind === 'tank')
-      body.scale.setScalar(e.kind === 'tank' ? 0.82 : 0.68)
-    } else fans = structure(body, i, e.kind)
+    const fans = model(body, i, e.kind, !playing)
     const size = body.scale.y
     const halo = ring(root, stats[e.kind].r + 1.25, 0x26ffba)
     const label = tag('entity c' + i)
@@ -154,7 +155,9 @@ export function world(
     label.dataset.team = String(i)
     label.dataset.kind = e.kind
     const bar = document.createElement('i')
-    label.append(bar)
+    const training = document.createElement('span')
+    training.className = 'training'
+    label.append(bar, training)
     const beam = new T.Mesh(
       new T.CylinderGeometry(0.31, 0.31, 1, 5),
       new T.MeshBasicMaterial({ color: colors[i] }),
@@ -183,6 +186,7 @@ export function world(
       halo,
       label,
       bar,
+      training,
       size,
       fans,
       beam,
@@ -271,6 +275,16 @@ export function world(
     let delivered = 0
     const now = performance.now()
     for (const e of m.entities) {
+      if (
+        playing &&
+        !fresh &&
+        e.team === local &&
+        mobile(e) &&
+        !actors.has(e.id)
+      ) {
+        fx.pulse(e, 0x68ffd2, 5, 510)
+        fx.caption(e, 6, 'Unité prête', 'ready')
+      }
       const a = actors.get(e.id) ?? make(e)
       actors.set(e.id, a)
       const last = a.e
@@ -279,7 +293,12 @@ export function world(
         fx.flash(e, mobile(e) ? 2.7 : 6, 0xff8745, mobile(e) ? 12 : 22, 260)
         fx.burst(e, mobile(e) ? 2.7 : 6, 0xff5523, 12, 15)
         fx.pulse(e, 0xff8244, stats[e.kind].r + 2)
-        fx.caption(e, mobile(e) ? 5 : 14, '−' + (last.hp - e.hp), 'damage')
+        fx.caption(
+          e,
+          mobile(e) ? 5 : 14,
+          '−' + (last.hp - e.hp),
+          e.queue.length ? 'damage raised' : 'damage',
+        )
       }
       if (e.team === local && e.kind === 'worker' && playing) {
         if (last.cargo && !e.cargo) delivered += last.cargo
@@ -294,6 +313,14 @@ export function world(
           if (e.work === 1) playSound('drill')
           if (e.cargo) fx.pulse(mine, 0xffe98a, 7)
         }
+      }
+      const production = schedule(e)
+      a.training.hidden = !production
+      if (production) {
+        a.training.textContent = production.blocked
+          ? 'Bloqué'
+          : production.jobs[0].seconds + ' s'
+        a.training.style.setProperty('--done', 100 * production.progress + '%')
       }
       a.e = e
       a.label.hidden = !playing
@@ -329,10 +356,16 @@ export function world(
       const h = m.entities.find((e) => e.kind === 'hq' && e.team === local)
       if (h) {
         playSound('ore')
-        fx.caption(h, 15, '+' + delivered + ' ◆', 'delivery')
+        fx.caption(
+          h,
+          15,
+          '+' + delivered + ' ◆',
+          h.queue.length ? 'delivery raised' : 'delivery',
+        )
         fx.pulse(h, 0xffdb66, 14, 500)
       }
     }
+    return delivered
   }
   function current() {
     return m.entities.filter((u) => ids.includes(u.id))
@@ -604,6 +637,7 @@ export function world(
       ghost.scale.setScalar(stats[mode].r)
       ghost.material.color.setHex(placement(m, mode, p) ? 0x22ed9b : 0xf32a29)
     }
+    overlay.classList.toggle('distant', scale() < 3)
     flag.hidden = true
     for (const a of actors.values()) {
       const { e, root, body, bar, label } = a,
@@ -665,6 +699,8 @@ export function world(
       position(label, a.screen)
       label.classList.toggle('chosen', selected)
       bar.style.bottom = Math.round((h + 1) * scale() + 4) + 'px'
+      if (!a.training.hidden)
+        a.training.style.bottom = Math.round((h + 1) * scale() + 16) + 'px'
       bar.hidden = mobile(e) && !selected && hovering !== e && e.hp === maxHp(e)
       if (
         selected &&
@@ -683,7 +719,9 @@ export function world(
   }
   requestAnimationFrame(frame)
   return {
+    portrait: portraits(gl),
     update,
+    locate,
     home,
     current,
     select,

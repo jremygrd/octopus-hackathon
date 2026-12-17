@@ -2,15 +2,19 @@ import '@fontsource/barlow-condensed/latin-700.css'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource/barlow/latin-500.css'
 import './style.css'
+import './hud.css'
+import { display } from './portraits'
 import { DbConnection, tables, type SubscriptionHandle } from './module_bindings'
 import {
   initial,
+  plantOutput,
   stats,
   names,
   plants,
   products,
   ticks,
   cap,
+  queueLimit,
   priceOk,
   maxHp,
   mobile,
@@ -20,6 +24,7 @@ import {
   type Match,
 } from '../../server/src/game'
 import { gear, showKit } from './loadout'
+import { productionPanel, incomeMeter } from './production'
 import { world } from './world'
 
 declare const __DEMO_BOARD__: Board
@@ -64,6 +69,35 @@ const view = world(
   controls,
   notify,
 )
+const production = productionPanel(view.locate)
+const record = incomeMeter()
+function paint(image: HTMLImageElement, kind: string) {
+  display(image, view.portrait(local, kind))
+}
+function resource(
+  id: string,
+  name: string,
+  value: number,
+  rate: number,
+  history: number[],
+) {
+  const el = $(id)
+  paint(el.querySelector('img')!, id === 'metal' ? 'mine' : 'plant')
+  el.querySelector('label')!.textContent = name
+  el.querySelector('b')!.textContent = format(value)
+  el.querySelector('output')!.textContent =
+    '+' + rate.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + '/s'
+  const chart = el.querySelector('canvas')!,
+    ctx = chart.getContext('2d')!
+  ctx.clearRect(0, 0, chart.width, chart.height)
+  ctx.fillStyle = id === 'metal' ? '#ffcd70' : '#70efec'
+  const peak = Math.max(1, ...history)
+  history.forEach((v, i) => {
+    const h = 2 + Math.round((v / peak) * 25)
+    ctx.globalAlpha = v ? 0.95 : 0.33
+    ctx.fillRect(i * 11, 28 - h, 8, h)
+  })
+}
 function preview() {
   view.update(initial('', 101, demo), -1)
 }
@@ -89,7 +123,7 @@ const choices = names.map((name, i) => {
 })
 function choose(i: number) {
   selected = i
-  showKit(i)
+  showKit(i, view.portrait)
   choices.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)))
   $('spin').setAttribute('aria-pressed', String(i === 3))
   $('spin').textContent =
@@ -279,23 +313,12 @@ function send(o: Order) {
   if (!online || !ready || match?.phase !== 'playing') return
   conn.reducers.command({ code, ...o }).catch(report)
 }
-const icons = [
-  'M3 20h18M5 20V9l6 3V9l5 3V4h3v16M8 16h1m4 0h1',
-  'M8 12H3m18 0h-5M3 8v8m18-8v8M8 9h8v6H8zM10 18h4',
-  'M3 20V5h4v4h3V5h4v4h3V5h4v15zm7 0v-5h4v5',
-  'M3 13h18l-2 6H5zm4 0V8h8l2 5m-4-5 8-4M7 16h10',
-  'M13 2 4 14h7l-1 8 10-13h-8z',
-  'M12 2v5m0 10v5M2 12h5m10 0h5M4 12a8 8 0 1 1 16 0 8 8 0 1 1-16 0M11 12h2',
-]
-const orders = icons.map((_, i) => {
+const orders = Array.from({ length: 6 }, (_, i) => {
   const b = child('orders', 'button', 'order') as HTMLButtonElement
   b.innerHTML =
     '<kbd>' +
     (i + 1) +
-    '</kbd><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="' +
-    icons[i] +
-    '"/></svg><b></b><small></small>'
-
+    '</kbd><span class="duration"></span><img alt=""><i aria-hidden="true"></i><b></b><small></small>'
   return b
 })
 window.addEventListener('keydown', (e) => {
@@ -345,9 +368,20 @@ function render(m: Match) {
   $('waiting').hidden = m.phase !== 'lobby'
   $('result').hidden = m.phase !== 'done'
   $('sector').textContent = 'SECTEUR ' + m.seed
-  view.update(m, local)
+  const delivered = view.update(m, local)
+  const energy =
+    m.entities.filter(
+      (e) => e.team === local && e.kind === 'plant' && e.mode !== 'site',
+    ).length * plantOutput
+  const rates = record(
+    m.step,
+    delivered,
+    energy,
+    !play || m.code !== $('hud').dataset.room,
+  )
+  $('hud').dataset.room = m.code
   if (!play) {
-    showKit(local)
+    showKit(local, view.portrait)
     $('room').textContent = m.code
     seats.forEach(
       (s, i) =>
@@ -371,14 +405,14 @@ function render(m: Match) {
     .map((n) => String(n).padStart(2, '0'))
     .join(':')
   $('hud').className = 'c' + local
-  $('stock').innerHTML =
-    'Métal <b>' +
-    format(p.metal) +
-    '</b><span>' +
-    products[local] +
-    ' <b>' +
-    format(p.energy) +
-    '</b></span>'
+  resource('metal', 'Métal', p.metal, rates.metal, rates.metalHistory)
+  resource(
+    'energy',
+    products[local],
+    p.energy,
+    rates.energy,
+    rates.energyHistory,
+  )
   headers.forEach((el, i) => {
     const h = m.entities.find((e) => e.kind === 'hq' && e.team === i)
     el.textContent =
@@ -389,6 +423,11 @@ function render(m: Match) {
         : m.players[i].alive
           ? '?'
           : '×')
+    el.style.setProperty(
+      '--remaining',
+      h ? (100 * h.hp) / maxHp(h) + '%' : '0%',
+    )
+    el.classList.toggle('unknown', !h && m.players[i].alive)
     el.title = m.players[i].name
   })
   controls()
@@ -412,6 +451,24 @@ function controls() {
     scout: 'Éclaireur',
     tank: items[2].name,
   }
+  production(own, u, title, paint)
+  const portrait = $('portrait') as HTMLImageElement
+  portrait.hidden = !u
+  if (u)
+    paint(
+      portrait,
+      group.length === 1
+        ? u.kind
+        : group.every((e) => e.kind === 'worker')
+          ? 'worker'
+          : 'army',
+    )
+  const hp = group.reduce((n, e) => n + e.hp, 0),
+    max = group.reduce((n, e) => n + maxHp(e), 0)
+  $('integrity').hidden = !max
+  $('integrity').style.setProperty('--hp', (max ? (100 * hp) / max : 0) + '%')
+  const reserved = own.reduce((n, e) => n + e.queue.length, 0)
+  const full = units.length + reserved >= cap
   const states: Record<string, string> = {
     idle: 'Disponible',
     move: 'En route',
@@ -422,37 +479,37 @@ function controls() {
     site: 'Chantier',
   }
   $('company').textContent =
-    names[local] + ' · ' + units.length + '/' + cap + ' unités'
+    names[local] +
+    ' · ' +
+    units.length +
+    (reserved ? ' + ' + reserved : '') +
+    '/' +
+    cap +
+    ' unités'
   $('action').textContent = !own.length
     ? 'QG détruit'
     : !u
       ? 'Aucune sélection'
       : group.length > 1
         ? group.length + ' unités'
-        : title[u.kind] + ' · ' + states[u.mode]
-  const next = u?.queue[0]
+        : title[u.kind] +
+          ' · ' +
+          (u.queue.length ? 'En production' : states[u.mode])
   $('health').textContent = !u
     ? 'Clic gauche ou rectangle de sélection'
-    : next
-      ? title[next] +
-        ' · ' +
-        Math.ceil((costTime(next) - u.work) / ticks) +
-        ' s · File ' +
-        u.queue.length +
-        '/5'
-      : u.mode === 'site'
-        ? Math.floor((100 * u.work) / costTime(u.kind)) +
-          ' % · ' +
-          (own.some((e) => e.mode === 'build' && e.target === u.id)
-            ? 'En construction'
-            : 'Ouvrier requis')
-        : group.reduce((n, u) => n + u.hp, 0) +
-          ' / ' +
-          group.reduce((n, u) => n + maxHp(u), 0) +
-          ' PV' +
-          (group.length === 1 && u.kind === 'worker'
-            ? ' · Ouvrier · ' + u.cargo + ' métal'
-            : '')
+    : u.mode === 'site'
+      ? Math.floor((100 * u.work) / costTime(u.kind)) +
+        ' % · ' +
+        (own.some((e) => e.mode === 'build' && e.target === u.id)
+          ? 'En construction'
+          : 'Ouvrier requis')
+      : hp +
+        ' / ' +
+        max +
+        ' PV' +
+        (group.length === 1 && u.kind === 'worker'
+          ? ' · Ouvrier · ' + u.cargo + ' métal'
+          : '')
   const hint = (a: string, b: string) => {
     $('hint').textContent = a
     $('detail').textContent = b
@@ -461,7 +518,7 @@ function controls() {
   function add(
     label: string,
     sub: string,
-    path: string,
+    icon: string,
     fn: () => void,
     disabled = false,
     tip = '',
@@ -473,11 +530,15 @@ function controls() {
     b.onclick = fn
     b.title = tip || label
     b.classList.toggle('active', active)
-    b.querySelector('path')!.setAttribute('d', path)
+    b.querySelector('.duration')!.textContent = ''
+    const img = b.querySelector('img')!
+    b.dataset.icon = icon
+    img.hidden = icon === 'assault' || icon === 'stop'
+    if (!img.hidden) paint(img, icon)
     b.querySelector('b')!.textContent = label
     b.querySelector('small')!.textContent = sub
   }
-  function product(kind: string, path: string, tip: string) {
+  function product(kind: string, tip: string) {
     const s = stats[kind],
       train = !!s.speed,
       afford = priceOk(p, kind)
@@ -487,12 +548,17 @@ function controls() {
     add(
       title[kind],
       price,
-      path,
+      kind,
       () => (train ? view.command('train', kind) : view.setMode(kind)),
-      !afford || (train && u.queue.length >= 5),
-      tip + ' · ' + s.time + ' s · ' + price,
+      !afford || (train && (full || u.queue.length >= queueLimit)),
+      train && full
+        ? 'Limite de population atteinte'
+        : train && u.queue.length >= queueLimit
+          ? 'File pleine'
+          : tip + ' · ' + s.time + ' s · ' + price,
       mode === kind,
     )
+    orders[count - 1].querySelector('.duration')!.textContent = s.time + ' s'
   }
   const workers = group.some((u) => u.kind === 'worker')
   if (!own.length)
@@ -508,10 +574,10 @@ function controls() {
       'Sélectionne un ouvrier et fais un clic droit sur le chantier.',
     )
   else if (u.kind === 'hq' || u.kind === 'factory') {
-    if (u.kind === 'hq') product('worker', items[0].path, items[0].info)
+    if (u.kind === 'hq') product('worker', items[0].info)
     else {
-      product('scout', icons[3], 'Véhicule léger et rapide')
-      product('tank', items[2].path, items[2].info)
+      product('scout', 'Véhicule léger et rapide')
+      product('tank', items[2].info)
     }
     hint(
       u.kind === 'hq' ? 'Recrute des ouvriers' : 'Produis des véhicules',
@@ -519,9 +585,9 @@ function controls() {
     )
   } else if (mobile(u)) {
     if (workers) {
-      product('factory', icons[0], 'Produit des éclaireurs et des blindés')
-      product('plant', icons[4], '+6 ' + products[local] + '/s')
-      product('tower', items[1].path, items[1].info)
+      product('factory', 'Produit des éclaireurs et des blindés')
+      product('plant', '+' + plantOutput + ' ' + products[local] + '/s')
+      product('tower', items[1].info)
       if (!own.some((e) => e.kind === 'factory'))
         hint(
           'Construis une usine',
@@ -547,16 +613,16 @@ function controls() {
     add(
       'Assaut',
       'A + clic',
-      icons[5],
+      'assault',
       () => view.setMode('advance'),
       false,
       'Avancer en engageant les ennemis à portée',
       mode === 'advance',
     )
-    add('Stop', 'S', 'M5 5h14v14H5z', () => view.command('stop'))
+    add('Stop', 'S', 'stop', () => view.command('stop'))
   } else if (u.kind === 'plant')
     hint(
-      '+6 ' + products[local] + ' / s',
+      '+' + plantOutput + ' ' + products[local] + ' / s',
       'Cette ressource alimente tes blindés et tes défenses.',
     )
   else hint('Défense automatique', items[1].info)
@@ -564,7 +630,7 @@ function controls() {
     add(
       'Armée',
       'F2',
-      icons[2],
+      'army',
       army,
       !units.some((e) => e.kind !== 'worker'),
       'Sélectionner toutes les unités de combat',
@@ -576,7 +642,7 @@ function controls() {
       add(
         'Ouvrier',
         'Sélection',
-        items[0].path,
+        'worker',
         () => view.select([worker!.id]),
         !worker,
       )

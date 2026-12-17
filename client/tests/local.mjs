@@ -90,7 +90,21 @@ try {
     )
     assert.equal(await client.locator('.deposit:visible').count(), 1)
   }
+  const portraits = new Set()
+  for (const client of [a, b, c]) {
+    await client.waitForFunction(
+      () => document.querySelector('#portrait').naturalWidth === 192,
+    )
+    portraits.add(await client.getAttribute('#portrait', 'src'))
+  }
+  assert.equal(portraits.size, 3)
   await shot(a, 'game')
+  const hqB = await b.locator(target).boundingBox(),
+    areaB = await b.locator('#terrain').boundingBox()
+  const scaleB = (hqB.x + 1 - areaB.width / 2) / (152.42 * 0.16)
+  await b.click('.order:nth-child(2)')
+  await b.mouse.click(hqB.x + 1 - scaleB * 21, hqB.y + 1 + scaleB * 10.5)
+  await b.waitForSelector('.entity[data-kind=plant]')
   await a.click('#sound')
   await a.waitForSelector('#sound[aria-pressed=true]')
   await a.waitForSelector('.float.delivery')
@@ -98,6 +112,11 @@ try {
   await a.waitForSelector('.float.delivery', { state: 'detached' })
   await a.waitForTimeout(500)
   await shot(a, 'mining')
+  assert.match(await a.innerText('#metal output'), /^\+[1-9]/)
+  await b.waitForFunction(
+    () => document.querySelector('#energy output').textContent === '+6/s',
+  )
+  await shot(b, 'refinery')
   await a.click('#sound')
   await a.waitForSelector('#sound[aria-pressed=false]')
   const [cx, cy] = await center('#terrain')
@@ -170,11 +189,50 @@ try {
   )
   await a.mouse.click(buildX + scale * 15, buildY, { button: 'right' })
   await a.waitForSelector('.flag:visible')
-  await a.click('.order:first-child')
+  assert.equal(await a.innerText('.order:first-child .duration'), '4 s')
+  await a.click('.order:first-child', { clickCount: 3 })
   await a.waitForFunction(
-    (s) => document.querySelectorAll(s).length === 2,
-    scout,
+    () => document.querySelectorAll('#queueSlots li:not(.empty)').length === 3,
   )
+  await a.waitForSelector(factory + ' .training:visible')
+  assert.equal(await b.locator('.productionRow').count(), 0)
+  await a.waitForFunction(() =>
+    document.querySelector('#throughput').textContent.includes('15 unités/min'),
+  )
+  await a.waitForFunction(
+    () => document.querySelector('#queueSlots img').naturalWidth === 192,
+  )
+  assert.equal(
+    await a.getAttribute('.order:first-child img', 'src'),
+    await a.getAttribute('#queueSlots img', 'src'),
+  )
+  await shot(a, 'production')
+  await a.mouse.click(...(await center(base)))
+  await a.waitForFunction(() =>
+    document.querySelector('#action').textContent.includes('QG'),
+  )
+  await a.click('.order:first-child', { clickCount: 2 })
+  await a.waitForFunction(
+    () => document.querySelectorAll('.productionRow').length === 2,
+  )
+  await a.keyboard.press('F2')
+  await a.waitForSelector('#queueDetail', { state: 'hidden' })
+  assert.equal(await a.locator('.productionRow').count(), 2)
+  const factoryId = await a.locator(factory).getAttribute('data-id')
+  await a.click('.productionRow[data-id="' + factoryId + '"]')
+  await a.waitForSelector('#queueDetail:visible')
+  await shot(a, 'parallel')
+  await a.setViewportSize({ width: 390, height: 844 })
+  await shot(a, 'queue-mobile')
+  await a.setViewportSize({ width: 1360, height: 840 })
+  await a.waitForFunction(
+    (s) => document.querySelectorAll(s).length === 4,
+    scout,
+    { timeout: 21000 },
+  )
+  await a.waitForSelector('#production', { state: 'hidden' })
+  await a.waitForSelector('#queueDetail', { state: 'hidden' })
+  console.log('Production simultanée, suivi hors sélection et sorties vérifiés')
   await a.keyboard.press('F2')
   const tx = mx + (size * 152.42) / 512,
     ty = my + (size * 88) / 512
