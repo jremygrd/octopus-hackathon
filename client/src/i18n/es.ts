@@ -2,7 +2,7 @@ import type { Messages } from './fr'
 
 export const es: Messages = {
   // Page et lobby
-  'page.title': 'Surge · Desconecta a tus rivales',
+  'page.title': 'Surge · Unplug your enemies',
   'page.brand': 'Desconecta a tus rivales',
   'page.sector': 'SECTOR {n}',
   'page.terrain': 'Meseta desértica de Surge',
