@@ -1,0 +1,37 @@
+# Same file locally and on the server.
+#   Local:  docker compose up --build          → http://localhost:8080
+#   Server: REGISTRY=… TAG=… WEB_PORT=80 docker compose pull && docker compose up -d
+name: octopus
+
+services:
+  spacetimedb:
+    build: { context: ., dockerfile: docker/spacetimedb/Dockerfile }
+    image: ${REGISTRY:-octopus}/spacetimedb:${TAG:-dev}
+    restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"] # host-only: handy for the CLI, never public
+    volumes:
+      - stdb-data:/data
+      - stdb-keys:/home/spacetime/.config/spacetime # identity signing keys: keep, or every client token breaks
+
+  publisher: # one-shot: publishes the module, then exits
+    build: { context: ., dockerfile: server/Dockerfile }
+    image: ${REGISTRY:-octopus}/publisher:${TAG:-dev}
+    restart: "no"
+    depends_on: [spacetimedb]
+    environment:
+      SPACETIME_SERVER: http://spacetimedb:3000
+      SPACETIME_DB: ${SPACETIME_DB:-octopus}
+    volumes:
+      - publisher-identity:/home/node/.config/spacetime # the identity that owns the database
+
+  web:
+    build: { context: ., dockerfile: client/Dockerfile }
+    image: ${REGISTRY:-octopus}/web:${TAG:-dev}
+    restart: unless-stopped
+    depends_on: [spacetimedb]
+    ports: ["${WEB_PORT:-8080}:80"]
+
+volumes:
+  stdb-data:
+  stdb-keys:
+  publisher-identity:

@@ -6,8 +6,9 @@ Claude Code reads this through `CLAUDE.md`. Keep this file short; put detail in 
 ## Project
 
 An **isometric, Age-of-Empires-style real-time strategy game** built for the Octopus hackathon.
-<!-- TODO(owner): demo date, target platform (web/desktop), engine/stack once chosen. -->
-Stack and commands: see [Commands](#commands) (fill in as soon as the stack is chosen).
+Browser game: Three.js client (`client/`) + SpacetimeDB TypeScript module (`server/`), all in Docker
+([ADR 0002](docs/decisions/0002-threejs-client-spacetimedb-server.md)). Content/balance in `content/*.json`.
+The module is the authoritative simulation; the client only renders and calls reducers.
 
 Game-specific rules:
 - **Keep simulation and rendering separate.** Game logic (units, resources, pathfinding, combat, tick/update) must not depend on the renderer, so it stays testable and agents can work on it in parallel with art/UI.
@@ -44,13 +45,16 @@ Game-specific rules:
 
 ## Commands
 
-<!-- TODO(owner): fill in once the stack is decided. Agents rely on these exact commands. -->
+Needs Docker and Node 22+.
+
 | Task | Command |
 | --- | --- |
 | Setup (hooks + deps) | `scripts/setup.sh` |
-| Run | _TBD_ |
-| Test | _TBD_ |
-| Lint / format | _TBD_ |
+| Run (all in Docker) | `docker compose up --build` → http://localhost:8080 |
+| Run (client hot reload) | `docker compose up -d --build spacetimedb publisher && npm --prefix client run dev` → http://localhost:5173 |
+| Test | `npm --prefix server test` |
+| Lint / typecheck | `npm --prefix server run typecheck && npm --prefix client run typecheck` |
+| Regenerate client bindings (after any table/reducer change) | `scripts/gen-bindings.sh`, then commit `client/src/module_bindings/` |
 
 Run test + lint before opening a PR. CI must be green (`ci` check) before review.
 
