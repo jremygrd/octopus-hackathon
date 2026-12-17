@@ -1121,15 +1121,21 @@
     sans-serif;
 }
 
+#lobbySettings,
 #learn {
+  white-space: nowrap;
   margin-left: auto;
   color: var(--gold);
   border: 1px solid #bf9858;
   font-size: 15px;
-  padding: 6px 12px;
+  padding: 6px 8px;
   min-height: 34px;
   background: linear-gradient(#405568, #1a2e3c);
 }
+#lobbySettings + #learn {
+  margin-left: 0;
+}
+#lobbySettings:hover,
 #learn:hover {
   background: #47677a;
 }
@@ -1534,7 +1540,7 @@
   flex-wrap: wrap;
   row-gap: 8px;
 }
-#film,
+#lobbySettings,
 #learn,
 #language {
   white-space: nowrap;

@@ -20,7 +20,7 @@ browser ──HTTP/WS──▶ web (nginx) ──/v1 subscribe + websocket-token
 | Component | Responsibility | Owner / area | Path |
 | --- | --- | --- | --- |
 | Client | Render, camera, selection/move input, reducer calls | Rendering, Input & UI | `client/src/` |
-| Intro | Opening cinematic: overlay with its own renderer and synthesised audio. Once per tab; the lobby **Intro** button, the in-game film button and `?intro` replay it, Esc skips; off under automation and reduced motion | Rendering | `client/src/intro*.{ts,css}` |
+| Intro | Opening cinematic: overlay with its own renderer and synthesised audio. Plays once per tab. Replay via **Réglages** in the lobby or match toolbar, or with `?intro`. Esc skips it. Disabled under automation and reduced motion | Rendering | `client/src/intro*.{ts,css}` |
 | Module | Tables, reducers, 10 Hz `tick` simulation (`ticks` in `server/src/game.ts`) | Simulation core | `server/src/` |
 | Content | Map generation, equipment and balance | Content / data | `design/terrain.js`, `server/src/{game,equipment}.ts` |
 | Bindings | Generated TS client API for the module (don't edit) | — | `client/src/module_bindings/` |
@@ -53,6 +53,8 @@ sim ↔ renderer interface.
 - The server stores private simulation and timer rows per room. The board contains terrain and deposits.
 - The arena view filters units by player visibility. Clients subscribe by room code.
 - Players call join, launch, command and leave. A scheduled clock advances the simulation.
+- The room host can call setDifficulty. The private roomConfig row holds the host and shared AI level. The arena view includes the level and whether the viewer is host.
+- The standings view exposes global results without account identities. The clock records completed games and leave records forfeits. See [ADR 0007](decisions/0007-room-settings-and-standings.md).
 - Public HTTP surface (nginx): `POST /v1/identity/websocket-token`, `GET /v1/database/<db>/subscribe` (websocket). Everything else under `/v1/` is 403.
 
 ## Conventions

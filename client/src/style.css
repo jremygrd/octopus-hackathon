@@ -253,6 +253,7 @@ p {
     0 12px 26px #0005;
 }
 #wheel {
+  overflow: clip;
   background: conic-gradient(
     from -60deg,
     #226db3 0deg 118deg,

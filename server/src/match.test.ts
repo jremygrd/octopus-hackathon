@@ -431,3 +431,26 @@ test('Un assaut groupé vers un secteur adverse détruit son QG', () => {
   assert.ok(!m.entities.includes(target))
   assert.equal(m.players[1].alive, false)
 })
+
+test('L’IA attaque à 90, 60 ou 40 secondes selon le niveau, facile par défaut', () => {
+  for (const [level, first, wave] of [
+    [undefined, 90, 3],
+    [1, 60, 5],
+    [2, 40, 8],
+  ] as const) {
+    const m = game(101)
+    m.players[0].owner = 'bot'
+    const attackers = () =>
+      m.entities.filter((e) => e.team === 0 && e.mode === 'advance')
+    for (let i = 0; i < first * ticks - 1; i++) {
+      step(m, level)
+      assert.equal(attackers().length, 0)
+    }
+    step(m, level)
+    assert.ok(attackers().length > 0 && attackers().length <= wave)
+    assert.equal(
+      m.entities.filter((e) => e.team === 0 && e.kind === 'worker').length,
+      level === 2 ? 5 : 3,
+    )
+  }
+})
