@@ -6,10 +6,13 @@ import {
   type Point,
 } from '../../server/src/navigation'
 import { sight, visible } from '../../server/src/vision'
-import { type Match, mobile } from '../../server/src/game'
+import { type Match, mobile, names } from '../../server/src/game'
 
 const span = 2 * extent
-export function radar(center: (p: Point) => void, move: (p: Point) => void) {
+export function radar(
+  center: (p: Point) => void,
+  move: (p: Point, tolerance: number) => void,
+) {
   const canvas = document.getElementById('minimap') as HTMLCanvasElement
   const ctx = canvas.getContext('2d')!
   const mask = document.createElement('canvas')
@@ -55,7 +58,8 @@ export function radar(center: (p: Point) => void, move: (p: Point) => void) {
     if (e.button === 0) {
       canvas.setPointerCapture(e.pointerId)
       center(p)
-    } else if (e.button === 2 && inside(p, 0)) move(p)
+    } else if (e.button === 2 && inside(p, 0))
+      move(p, Math.max(17, (7 * span) / canvas.clientWidth))
   }
   canvas.onpointermove = (e) => {
     if (canvas.hasPointerCapture(e.pointerId)) center(point(e))
@@ -124,6 +128,30 @@ export function radar(center: (p: Point) => void, move: (p: Point) => void) {
       map.fillStyle = ['#3998ff', '#ff623d', '#ff4299'][e.team]
       map.fillRect(e.x - d, e.y - d, d * 2, d * 2)
     }
+    // Seules les coordonnées initiales sont publiques, jamais les PV dans la brume.
+    m.board.nodes.slice(0, 3).forEach((base, i) => {
+      if (i === local || !m.players[i].alive) return
+      const seen = m.entities.some((e) => e.kind === 'hq' && e.team === i)
+      map.save()
+      map.translate(base.x, base.y)
+      map.lineWidth = 4
+      map.strokeStyle = ['#7dd4ff', '#ff9970', '#ff89cc'][i]
+      if (!seen) map.setLineDash([8, 5])
+      map.beginPath()
+      map.arc(0, 0, 20, 0, 2 * Math.PI)
+      map.stroke()
+      map.setLineDash([])
+      map.font = 'bold 28px sans-serif'
+      map.textAlign = 'center'
+      map.lineWidth = 7
+      map.strokeStyle = '#0a1a29'
+      map.fillStyle = '#fff0c1'
+      const label = names[i].toUpperCase()
+      const y = base.y < 0 ? 50 : -29
+      map.strokeText(label, 0, y)
+      map.fillText(label, 0, y)
+      map.restore()
+    })
     map.restore()
     last = ''
   }

@@ -6,6 +6,7 @@ import { motion } from './motion'
 import { construction, schedule } from './production'
 import { sounds } from './sound'
 import { effects } from './effects'
+import { intent, radarHit, type Hit } from './commands'
 import { radar } from './radar'
 import { colors, group, planet, model } from './models'
 import { portraits } from './portraits'
@@ -71,6 +72,7 @@ export function world(
     })
     g.clear()
   }
+  let training = false
   let m: Match,
     local = -1,
     playing = false,
@@ -116,23 +118,38 @@ export function world(
       zoom = 3.25
       fit()
     }
-    focus(building)
+    if (training) home()
+    else focus(building)
     select([id])
   }
   function home() {
     const base = m.entities.find((e) => e.kind === 'hq' && e.team === local)
     if (!base) return
-    zoom = 3.25
+    zoom = training ? Math.min(4, Math.max(2, viewportHeight / 160)) : 3.05
     fit()
+    if (training) return focus({ x: 0, y: 0 })
     focus({ x: base.x * 0.84, y: base.y * 0.84 })
   }
   document.getElementById('home')!.onclick = home
-  const chart = radar(focus, (p) => {
-    const lead = current()[0]
-    if (!lead || (mode && mode !== 'advance')) return
-    if (mobile(lead)) command(mode || 'move', '', p)
-    else if (['hq', 'factory'].includes(lead.kind)) command('rally', '', p)
+  const chart = radar(focus, (p, tolerance) => {
+    if (mode && mode !== 'advance') return setMode('')
+    const hit = radarHit(m, local, p, tolerance)
+    issueAt(hit, hit.base ?? p)
   })
+  function issueAt(hit: Hit, p: Point) {
+    const action = intent(current(), hit, mode === 'advance')
+    if (!action) return
+    command(action.kind, '', p, action.target)
+    if (training) return
+    if (action.kind === 'attack')
+      notify(
+        'Attaque · ' +
+          units[hit.unit!.team].titles[hit.unit!.kind] +
+          ' ' +
+          names[hit.unit!.team],
+      )
+    else if (action.kind === 'advance') notify('Assaut en cours')
+  }
   new ResizeObserver(fit).observe(canvas)
   function tag(cls: string) {
     const el = document.createElement('span')
@@ -150,7 +167,8 @@ export function world(
   tooltip.hidden = true
   const heading = document.createElement('b'),
     detail = document.createElement('small')
-  tooltip.append(heading, detail)
+  const instruction = document.createElement('em')
+  tooltip.append(heading, detail, instruction)
   const units = names.map((name, i) => ({
     name,
     titles: titles(i),
@@ -162,6 +180,12 @@ export function world(
       if (!tooltip.hidden) tooltip.hidden = true
       contact = ''
       return
+    }
+    const action = intent(current(), { unit, mine }, false)
+    instruction.hidden = !action
+    if (action) {
+      const label = 'Clic droit · ' + action.label
+      if (instruction.textContent !== label) instruction.textContent = label
     }
     const key = unit
       ? [unit.id, unit.hp, unit.mode].join()
@@ -190,13 +214,13 @@ export function world(
       } else {
         heading.textContent = 'Filon de métal · ' + (m.mines[mine] || 'Épuisé')
         detail.textContent = m.mines[mine]
-          ? 'Avec un ouvrier, clic droit pour miner'
+          ? 'Ressource commune aux trois factions'
           : 'Cherche un autre filon'
       }
     }
     position(tooltip, {
       x: Math.max(4, Math.min(viewportWidth - 244, p.x + 16)),
-      y: p.y > 88 ? p.y - 84 : p.y + 16,
+      y: p.y > 112 ? p.y - 105 : p.y + 16,
     })
   }
   function ring(parent: T.Object3D, r: number, color: number, fill = false) {
@@ -240,6 +264,56 @@ export function world(
   scene.add(perimeter)
   const ghost = ring(scene, 1, 0x52ffa4, true)
   ghost.visible = false
+  const footprint = tag('footprint')
+  footprint.hidden = true
+  const blueprint = group(scene)
+  const tint = new T.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0.62,
+    depthWrite: false,
+    depthTest: false,
+  })
+  let previewKind = ''
+  function canPlace(p: Point) {
+    return (
+      (!training || (p.x < -5 && p.x > -65 && Math.abs(p.y) < 40)) &&
+      placement(m, mode, p)
+    )
+  }
+  function previewBuilding(p: Point) {
+    const kind = local + mode
+    if (previewKind !== kind) {
+      clear(blueprint)
+      const shell = group(blueprint)
+      model(shell, local, mode)
+      shell.traverse((o) => {
+        if (o instanceof T.Mesh) {
+          o.material = tint
+          o.castShadow = false
+          o.renderOrder = 5
+        }
+      })
+      previewKind = kind
+    }
+    const radius = stats[mode].r
+    const afford = priceOk(m.players[local], mode)
+    const valid = afford && canPlace(p)
+    ghost.position.set(p.x, 0.3, p.y)
+    ghost.scale.setScalar(radius)
+    blueprint.position.set(p.x, 0.4, p.y)
+    tint.color.setHex(valid ? 0x36ff99 : 0xff392a)
+    ghost.material.color.copy(tint.color)
+    const width = Math.max(42, scale() * radius * 2.35)
+    footprint.style.width = width + 'px'
+    footprint.style.height = width * tilt + 'px'
+    position(footprint, screen(p))
+    footprint.classList.toggle('blocked', !valid)
+    footprint.dataset.label = valid
+      ? 'Placer · ' + units[local].titles[mode]
+      : afford
+        ? 'Emplacement bloqué'
+        : 'Ressources insuffisantes'
+  }
   function make(e: Entity) {
     const root = group(scene, e.x, 0, e.y),
       body = group(root),
@@ -314,7 +388,8 @@ export function world(
     a.beam.material.dispose()
     actors.delete(id)
   }
-  function update(next: Match, team: number) {
+  function update(next: Match, team: number, practice = false) {
+    training = practice
     const fresh = m?.board !== next.board || m.phase !== next.phase
     m = next
     local = team
@@ -345,7 +420,7 @@ export function world(
           (e) => e.team === team && e.kind === 'worker' && e.mode === 'idle',
         ) ?? m.entities.find((e) => e.team === team && e.kind === 'hq')
       if (playing && builder) {
-        ids = [builder.id]
+        ids = training ? [] : [builder.id]
         home()
       }
     }
@@ -373,7 +448,7 @@ export function world(
       mode = ''
     deposits.forEach((d, i) => {
       d.hidden = !playing || !visible(m.entities, local, m.board.nodes[i + 3])
-      d.textContent = m.mines[i] ? '◆ ' + m.mines[i] : 'Épuisé'
+      d.textContent = m.mines[i] ? '◆ Filon · ' + m.mines[i] : 'Épuisé'
     })
     let delivered = 0
     const now = performance.now()
@@ -453,6 +528,11 @@ export function world(
       a.label.hidden = !playing
       a.label.dataset.mode = e.mode
       a.label.dataset.hp = String(e.hp)
+      a.label.classList.toggle(
+        'underFire',
+        e.team !== local &&
+          m.entities.some((u) => u.team === local && u.shot === e.id),
+      )
       a.bar.className = e.mode === 'site' ? 'construction' : ''
       const fraction =
         e.mode === 'site' ? e.work / costTime(e.kind) : e.hp / maxHp(e)
@@ -510,7 +590,7 @@ export function world(
     list = ids,
   ) {
     if (list.length) send({ kind, value, x: p.x, y: p.y, target, ids: list })
-    if (kind !== 'build') mode = ''
+    if (kind !== 'build' || training) mode = ''
     changed()
   }
   function setMode(s: string) {
@@ -538,7 +618,10 @@ export function world(
       unit: Entity | undefined,
       mine = -1
     for (const { e, screen: s, height, body, size } of actors.values()) {
-      const r = Math.max(10, scale() * (stats[e.kind].r + 0.8))
+      const r =
+        e.kind === 'worker'
+          ? Math.max(17, scale() * 4.1)
+          : Math.max(10, scale() * (stats[e.kind].r + 0.8))
       // Inclure les superstructures hautes, notamment les pales des éoliennes.
       const rise =
         Math.max(
@@ -551,9 +634,10 @@ export function world(
         s.x - p.x,
         s.y - p.y - Math.max(0, Math.min(s.y - p.y, rise - r * 0.6)),
       )
-      if (d < r && d < best) {
+      const score = e.kind === 'worker' ? d * 0.65 : d
+      if (d < r && score < best) {
         unit = e
-        best = d
+        best = score
       }
     }
     for (let i = 0; i < m.mines.length; i++) {
@@ -562,9 +646,17 @@ export function world(
         dx = Math.abs(s.x - p.x),
         dy = Math.abs(s.y - p.y)
       const d = Math.hypot(dx, dy)
-      if (dx < 24 && Math.abs(screen(m.board.nodes[i + 3], 12).y - p.y) < 10)
+      if (
+        dx < 42 &&
+        Math.abs(screen(m.board.nodes[i + 3], 12).y - p.y) < 10 &&
+        (!unit || best > 8)
+      )
         return { mine: i, unit: undefined }
-      if (d < Math.max(10, scale() * 5.5) && d < best) {
+      if (
+        d < Math.max(10, scale() * 5.5) &&
+        d < best &&
+        !(unit?.kind === 'worker' && best < 8)
+      ) {
         mine = i
         best = d
         unit = undefined
@@ -659,7 +751,7 @@ export function world(
       )
       return
     }
-    if (e.button === 2 && mode) {
+    if (e.button === 2 && mode && mode !== 'advance') {
       setMode('')
       return
     }
@@ -668,8 +760,10 @@ export function world(
     if (mode && mode !== 'advance') {
       if (!priceOk(m.players[local], mode))
         return notify('Ressources insuffisantes')
-      if (!placement(m, mode, world))
-        return notify('Choisis un espace libre sur le sable')
+      if (!canPlace(world))
+        return training
+          ? undefined
+          : notify('Choisis un espace libre sur le sable')
       const builders = group.filter((u) => u.kind === 'worker')
       command(
         'build',
@@ -711,14 +805,7 @@ export function world(
       ],
       { duration: 540, fill: 'forwards' },
     )
-    if (!mobile(first)) {
-      if (['factory', 'hq'].includes(first.kind)) command('rally', '', world)
-    } else if (unit && !own) command('attack', '', world, unit.id)
-    else if (mode) command(mode, '', world)
-    else if (unit?.mode === 'site') command('resume', '', world, unit.id)
-    else if (mine >= 0 && group.some((u) => u.kind === 'worker'))
-      command('mine', '', world, mine)
-    else command('move', '', world)
+    issueAt({ unit, mine }, world)
   }
   function clampPan() {
     const limit = extent * (1 - 1 / zoom)
@@ -729,6 +816,7 @@ export function world(
   window.addEventListener('keydown', (e) => {
     if (
       !playing ||
+      document.querySelector('dialog[open]') ||
       !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)
     )
       return
@@ -773,8 +861,16 @@ export function world(
     if (!m) return
     const delta = Math.min(60, now - prev) * 0.16
     prev = now
-    const ex = playing && mouse && !down ? edgePush(mouse.x, innerWidth) : 0,
-      ey = playing && mouse && !down ? edgePush(mouse.y, innerHeight) : 0
+    const edgeMouse =
+      playing &&
+      !training &&
+      !down &&
+      mouse &&
+      !document.querySelector('dialog[open]')
+        ? mouse
+        : undefined
+    const ex = edgeMouse ? edgePush(edgeMouse.x, innerWidth) : 0,
+      ey = edgeMouse ? edgePush(edgeMouse.y, innerHeight) : 0
     if (playing && (keys.size || ex || ey)) {
       pan.x +=
         delta *
@@ -797,16 +893,9 @@ export function world(
           ? 'pointer'
           : 'default'
     ghost.visible = playing && !!cursor && !!mode && mode !== 'advance'
-    if (ghost.visible) {
-      const p = groundAt(cursor!)
-      ghost.position.set(p.x, 0.25, p.y)
-      ghost.scale.setScalar(stats[mode].r)
-      ghost.material.color.setHex(
-        priceOk(m.players[local], mode) && placement(m, mode, p)
-          ? 0x22ed9b
-          : 0xf32a29,
-      )
-    }
+    blueprint.visible = ghost.visible
+    footprint.hidden = !ghost.visible
+    if (ghost.visible) previewBuilding(groundAt(cursor!))
     overlay.classList.toggle('distant', scale() < 3)
     flag.hidden = true
     perimeter.visible = false
@@ -889,6 +978,11 @@ export function world(
       const h = mobile(e) ? 2.4 : e.kind === 'hq' ? 6 : 4
       a.screen = screen({ x: v.x, y: v.z }, h)
       position(label, a.screen)
+      if (training)
+        label.style.setProperty(
+          '--highlight',
+          Math.max(44, scale() * stats[e.kind].r * 2.6) + 'px',
+        )
       label.classList.toggle('chosen', selected)
       bar.style.bottom = Math.round((h + 1) * scale() + 4) + 'px'
       if (!a.training.hidden)

@@ -475,7 +475,16 @@ function fight(m: Match, e: Entity, walls: Disk[]) {
     e.dest = pos(enemy)
   } else if (e.kind !== 'worker' || e.mode === 'advance') {
     for (const u of m.entities) {
-      if (u.team === e.team || gap(u) > spec.range) continue
+      if (u.team === e.team || u.hp <= 0 || gap(u) > spec.range) continue
+      // Un assaut dirigé vers un QG le prend pour cible dès qu’il est à portée.
+      if (
+        e.mode === 'advance' &&
+        u.kind === 'hq' &&
+        dist(e.dest, u) <= stats.hq.r + spec.range
+      ) {
+        enemy = u
+        break
+      }
       if (!enemy || gap(u) < gap(enemy)) enemy = u
     }
   }
@@ -492,8 +501,10 @@ function fight(m: Match, e: Entity, walls: Disk[]) {
     return
   }
   if (gap(enemy) > spec.range) {
-    approach(e, enemy, spec.range + stats[enemy.kind].r, walls)
-    return
+    if (
+      !approach(e, enemy, spec.range + stats[enemy.kind].r, walls, m.entities)
+    )
+      return
   }
   if (e.cool) return
   e.shot = enemy.id

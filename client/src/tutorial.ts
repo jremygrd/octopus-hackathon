@@ -1,144 +1,213 @@
 import {
   initial,
   names,
-  obstacles,
   plants,
   products,
-  plantOutput,
+  stats,
   type Board,
-} from '../../server/src/game'
-import { free } from '../../server/src/navigation'
-import { titles } from './loadout'
+  type Entity,
+  type Match,
+} from '../../server/src/game.ts'
+import { equipment } from '../../server/src/equipment.ts'
 
-export function trainingMatch(board: Board, team: number) {
-  const match = initial('GUIDE', 101, board)
-  match.phase = 'playing'
-  match.players.forEach((p, i) => {
+// Missions locales courtes. Le plateau de démonstration et les règles multijoueur restent intacts.
+export function trainingMatch(demo: Board, team: number, lesson: number) {
+  const rival = (team + 1) % 3
+  const board = structuredClone(demo)
+  board.rocks = board.rocks.filter((p) => Math.hypot(p.x, p.y) > 110)
+  board.nodes[team] = { x: -29, y: 0 }
+  board.nodes[rival] = { x: 31, y: 0 }
+  board.nodes[3 + team] = { x: -49, y: -26 }
+  const m = initial('SOLO' + lesson, 101, board)
+  m.phase = 'playing'
+  m.players.forEach((p, i) => {
     p.name = names[i]
+    p.alive = i === team || i === rival
   })
-  // Une cible passive dans le rayon de vision du QG. Aucun pilote IA.
-  const enemy = match.entities.find(
-    (e) => e.team !== team && e.kind === 'worker' && e.mode === 'idle',
+  // Un seul choix de filon, à portée et toujours visible.
+  board.nodes = [...board.nodes.slice(0, 3), board.nodes[3 + team]]
+  m.mines = [m.mines[team]]
+  const worker = m.entities.find(
+    (e) => e.team === team && e.kind === 'worker' && e.mode === 'idle',
   )!
-  const hq = board.nodes[team]
-  const target = free({ x: hq.x * 0.7, y: hq.y * 0.7 }, obstacles(match))
-  if (target) Object.assign(enemy, target, { dest: target })
-  return match
+  m.entities = m.entities.filter(
+    (e) => e === worker || (e.kind === 'hq' && m.players[e.team].alive),
+  )
+  Object.assign(worker, { x: -46, y: 7 })
+  m.entities.find((e) => e.team === rival)!.hp = 35
+  m.players[team].metal =
+    lesson === 1 ? stats.factory.metal + stats.scout.metal - 20 : 300
+  if (lesson === 2) {
+    const base = m.entities.find((e) => e.team === team && e.kind === 'hq')!
+    const pos = { x: -10, y: 22 }
+    m.entities.push({
+      ...base,
+      ...pos,
+      dest: pos,
+      id: m.nextId++,
+      kind: 'factory',
+      hp: stats.factory.hp,
+      queue: [],
+      path: [],
+    })
+  }
+  return m
 }
 
-function lessons(team: number, training: boolean) {
-  const units = titles(team)
-  return [
-    [
-      'teams',
-      'Garde ton QG en vie',
-      'Détruis les deux QG adverses pour gagner. En haut, chaque pourcentage indique la vie d’un QG. Un « ? » signifie qu’il est hors de vue.',
-    ],
-    [
-      'stock',
-      'Lis tes réserves',
-      'En haut à gauche, suis tes stocks et tes gains par seconde. Tous exploitent le métal. Chez ' +
-        names[team] +
-        ', construis le bâtiment « ' +
-        plants[team] +
-        ' » pour obtenir ' +
-        plantOutput +
-        ' ' +
-        products[team] +
-        '/s et financer les blindés.',
-    ],
-    [
-      'mine',
-      'Récolte du métal',
-      'Clique sur un ouvrier (' +
-        units.worker +
-        '), puis fais un clic droit sur un filon ◆. Il rapportera le métal au QG en boucle. Clique sur le QG pour recruter d’autres ouvriers.',
-    ],
-    [
-      'orders',
-      'Construis une usine',
-      'Choisis un ouvrier puis Usine en bas. Clique une fois par bâtiment quand le cercle est vert. Clic droit pour finir. Les ouvriers libres aident automatiquement. À deux, ils construisent deux fois plus vite.',
-    ],
-    [
-      'production',
-      'Produis un véhicule',
-      'Clique sur l’usine terminée, puis sur Éclaireur en bas. La file en haut à gauche indique le temps restant. Clic droit sur le sable pour fixer le ralliement.',
-    ],
-    [
-      'radar',
-      'Explore la carte',
-      'Clique sur la mini-carte en bas à droite pour déplacer la caméra. Sélectionne un éclaireur et fais un clic droit dans la brume pour explorer. Espace te ramène au QG. Pour le défendre, sélectionne ton armée avec F2 puis lance la patrouille avec P.',
-    ],
-    [
-      'attack',
-      'Lance un assaut',
-      'Trace un rectangle pour sélectionner des unités ou appuie sur F2 pour toute l’armée. Clic droit sur ' +
-        (training ? 'l’ouvrier ennemi près de ton QG' : 'un ennemi') +
-        ' pour attaquer. A puis clic gauche engage les ennemis en chemin.',
-    ],
-  ]
+export type LessonStep = {
+  focus: string
+  title: string
+  detail: string
+  run?: boolean
+  order?: string
+  product?: string
 }
 
-export function tutorial() {
-  const get = (id: string) => document.getElementById(id)!
-  const panel = get('guide'),
-    help = get('help')
-  const prev = get('guidePrev') as HTMLButtonElement,
-    next = get('guideNext')
-  let pages: string[][] = [],
-    index = 0,
-    training = false
-  function show(n: number) {
-    index = n
-    const [target, title, body] = pages[n]
-    get('app').dataset.tip = target
-    get('guideCount').textContent =
-      (training ? 'Entraînement' : 'Aide en partie') +
-      '  ·  ' +
-      (n + 1) +
-      ' / ' +
-      pages.length
-    get('guideTitle').textContent = title
-    get('guideText').textContent = body
-    prev.disabled = n === 0
-    next.textContent =
-      n < pages.length - 1
-        ? 'Suivant →'
-        : training
-          ? 'Jouer librement'
-          : 'Terminer'
-    panel.hidden = false
-    help.setAttribute('aria-expanded', 'true')
+export function lessonStep(
+  m: Match,
+  team: number,
+  lesson: number,
+  selection: Entity[],
+  mode: string,
+): LessonStep {
+  const own = m.entities.filter((e) => e.team === team)
+  const selected = selection[0]?.kind
+  const worker = own.find((e) => e.kind === 'worker')!
+  const kit = equipment[team]
+  const p = m.players[team]
+  const chooseWorker = {
+    focus: 'worker',
+    title: 'Sélectionne ton ' + kit.drone,
+    detail:
+      'Clique sur l’ouvrier entouré en jaune. Ta mission est de détruire le QG adverse.',
   }
-  function hide() {
-    panel.hidden = true
-    delete get('app').dataset.tip
-    help.setAttribute('aria-expanded', 'false')
+  if (
+    lesson === 1 &&
+    p.metal < stats.factory.metal + stats.scout.metal &&
+    !own.some((e) => e.kind === 'factory')
+  ) {
+    if (worker.mode === 'mine')
+      return {
+        focus: 'metal',
+        title: 'Première livraison',
+        detail:
+          'Ton ouvrier rapporte 20 métal au QG. Regarde ton stock en haut à gauche.',
+        run: true,
+      }
+    if (selected !== 'worker') return chooseWorker
+    return {
+      focus: 'mine',
+      title: 'Récolte du métal',
+      detail: 'Fais un clic droit sur le filon jaune pour envoyer ton ouvrier.',
+      order: 'mine',
+    }
   }
-  prev.onclick = () => show(index - 1)
-  next.onclick = () => (index + 1 < pages.length ? show(index + 1) : hide())
-  get('guideClose').onclick = hide
+  const structures = lesson === 1 ? ['factory'] : ['plant', 'tower']
+  for (const kind of structures) {
+    const site = own.find((e) => e.kind === kind)
+    const name =
+      kind === 'factory'
+        ? 'Usine'
+        : kind === 'plant'
+          ? plants[team]
+          : kit.defense
+    if (site?.mode === 'site')
+      return {
+        focus: 'site',
+        title: name + ' en construction',
+        detail: 'La barre au-dessus du chantier indique sa progression.',
+        run: true,
+      }
+    if (site) continue
+    if (p.energy < stats[kind].energy)
+      return {
+        focus: 'energy',
+        title: 'Stocke la ressource de faction',
+        detail:
+          plants[team] +
+          ' fournit la ressource ' +
+          products[team] +
+          '. Ta défense en demande ' +
+          stats[kind].energy +
+          '.',
+        run: true,
+      }
+    if (selected !== 'worker') return chooseWorker
+    if (mode !== kind)
+      return {
+        focus: kind,
+        title: 'Choisis « ' + name + ' »',
+        detail:
+          kind === 'tower'
+            ? 'Clique sur la défense en bas pour protéger ton QG.'
+            : 'Clique sur son bouton dans la barre du bas.',
+        product: kind,
+      }
+    return {
+      focus: 'place',
+      title: 'Place le bâtiment',
+      detail:
+        'Clique sur du sable libre près de ta base quand la silhouette est verte.',
+      order: 'build',
+      product: kind,
+    }
+  }
+  const kind = lesson === 1 ? 'scout' : 'tank'
+  const name = lesson === 1 ? 'Éclaireur' : kit.vehicle
+  const army = own.find((e) => e.kind === kind)
+  if (!army) {
+    const factory = own.find((e) => e.kind === 'factory')!
+    if (factory.queue.length)
+      return {
+        focus: 'production',
+        title: 'Production en cours',
+        detail: 'Le temps restant s’affiche au-dessus de ton usine.',
+        run: true,
+      }
+    if (p.energy < stats[kind].energy)
+      return {
+        focus: 'energy',
+        title: 'Prépare ton blindé',
+        detail:
+          'Il consomme ' +
+          stats[kind].energy +
+          ' ' +
+          products[team] +
+          '. La réserve se remplit en haut à gauche.',
+        run: true,
+      }
+    if (selected !== 'factory')
+      return {
+        focus: 'selectFactory',
+        title: 'Sélectionne ton usine',
+        detail: 'Clique sur le bâtiment entouré en jaune.',
+      }
+    return {
+      focus: kind,
+      title: 'Produis un véhicule',
+      detail: 'Clique sur « ' + name + ' » en bas.',
+      product: kind,
+      order: 'train',
+    }
+  }
+  if (army.mode === 'attack' || army.mode === 'advance')
+    return {
+      focus: 'enemy',
+      title: 'Assaut en cours',
+      detail:
+        'Les tirs font baisser les PV du QG. Sa destruction te donne la victoire.',
+      run: true,
+    }
+  if (selected !== kind)
+    return {
+      focus: 'army',
+      title: 'Sélectionne ton véhicule',
+      detail: 'Clique sur ton ' + name + ' ou appuie sur F2.',
+    }
   return {
-    hide,
-    open(team: number, practice: boolean) {
-      training = practice
-      pages = lessons(team, practice)
-      show(0)
-    },
-    toggle() {
-      if (panel.hidden) show(index)
-      else hide()
-    },
-    get visible() {
-      return !panel.hidden
-    },
-    reset() {
-      hide()
-      pages = []
-      index = 0
-    },
-    get started() {
-      return pages.length > 0
-    },
+    focus: 'enemy',
+    title: 'Détruis le QG adverse',
+    detail: 'Fais un clic droit sur le QG affaibli à droite pour l’attaquer.',
+    order: 'attack',
   }
 }

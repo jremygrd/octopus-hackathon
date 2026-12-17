@@ -1,12 +1,18 @@
 ## Jouer à Surge
 
-- **Tutoriel** · Depuis le lobby, clique sur **Tutoriel** pour t’entraîner en solo avec la compagnie choisie. Les sept étapes mettent en évidence les zones du HUD. Essaie les commandes sur le terrain, puis attaque l’ouvrier adverse près de ton QG. **Jouer librement** masque le guide et te laisse poursuivre l’entraînement. La croix à côté du son te ramène au lobby.
-- **Aide en partie** · Le bouton **?** affiche ou masque les consignes à l’étape en cours. La partie continue pendant leur lecture.
+- **Tutoriel** · Les deux missions solo avancent quand tu effectues l’action demandée dans le panneau en bas à droite. Le temps s’arrête pendant la lecture. Récolte du métal, construis une usine, produis un éclaireur et détruis un QG affaibli. La seconde mission introduit la ressource de ta compagnie, la tour et le blindé.
+- **Aide en partie** · Le bouton **?** affiche un aide-mémoire des commandes. Il suspend la mission solo. Une partie multijoueur continue pendant sa lecture.
 - **Salon** · Choisis une compagnie ou le tirage au sort, puis crée un salon. Invite les autres joueurs par lien ou par code avant le lancement. Les places libres deviennent des pilotes IA. Une personne peut aussi contrôler les trois factions dans trois nouveaux onglets indépendants. Dupliquer un onglet peut copier sa session.
 
-Au départ, tu as 320 de métal, un QG, trois ouvriers et un éclaireur. Deux ouvriers récoltent déjà. Le troisième est sélectionné. Choisis **Usine**, puis clique sur le sable à un endroit où l’aperçu est vert. L’ouvrier doit atteindre le chantier et y travailler. Pour reprendre un chantier interrompu, sélectionne un ouvrier et fais un clic droit sur le chantier.
+En partie classique, tu as 320 de métal, un QG, trois ouvriers et un éclaireur. Deux ouvriers récoltent déjà. Le troisième est sélectionné. Choisis **Usine** et clique sur le sable quand la silhouette est verte. Chaque clic valide paie et réserve un nouvel emplacement. Termine la pose en série avec un clic droit ou Échap. Les chantiers déjà posés restent en place.
+
+Pour accélérer un chantier, sélectionne plusieurs ouvriers avant la pose ou envoie-les dessus avec le clic droit. Chaque ouvrier sur place ajoute une unité de travail par pas de simulation. Une usine demande ainsi 8 secondes avec un ouvrier et 4 avec deux, hors trajet. Le compteur au-dessus du chantier donne la vitesse et le temps restant estimé.
+
+Les ouvriers libres rejoignent les chantiers de leur compagnie, en commençant par les moins occupés. À effectif égal, le premier posé est prioritaire. Un ouvrier seul enchaîne les chantiers dans l’ordre. Le minage continue tant que tu ne rediriges pas les mineurs. La touche **S** maintient un ouvrier à l’arrêt jusqu’à son prochain ordre.
 
 Une fois l’usine prête, sélectionne-la et clique sur **Éclaireur**. Pour produire des blindés, fais d’abord construire une centrale, une raffinerie ou une éolienne. Un clic droit au sol avec l’usine ou le QG sélectionné définit le point de ralliement des prochaines unités.
+
+Pour défendre ta base, sélectionne des véhicules ou utilise **F2**, puis **Patrouille** ou **P**. Les unités se répartissent autour du QG et suivent le périmètre indiqué en pointillés. Elles ouvrent le feu sur les ennemis à portée et reprennent leur ronde après le combat. Un ordre de déplacement, d’attaque ou d’arrêt prend le relais.
 
 ### Commandes
 
@@ -21,21 +27,27 @@ Une fois l’usine prête, sélectionne-la et clique sur **Éclaireur**. Pour pr
 | Clic droit sur un ennemi | Poursuivre et attaquer l’unité ou le bâtiment ciblé |
 | Clic droit sur un filon | Envoyer les ouvriers sélectionnés récolter |
 | A puis clic gauche | Avancer et engager les ennemis à portée |
+| Clic droit sur un chantier allié | Affecter les ouvriers sélectionnés à ce chantier |
+| Clic droit pendant la pose | Quitter le mode construction |
+| P | Faire patrouiller la sélection autour du QG, sans mobiliser les ouvriers |
 | S | Interrompre les ordres des unités sélectionnées |
 | F2 | Sélectionner les éclaireurs et blindés |
-| 1 à 5 | Activer la commande numérotée de la sélection actuelle |
+| O | Sélectionner et centrer un ouvrier inactif |
+| 1 · 2 · 3 | Usine, installation énergétique, défense avec un ouvrier |
+| 4 · 5 | Produire un éclaireur ou un blindé avec une usine |
+| R | Recruter un ouvrier au QG |
 | Échap | Annuler le placement ou l’assaut, puis désélectionner |
 | Molette | Zoomer sur le curseur |
 | Glisser avec le bouton droit ou central, flèches, ou souris au bord de l’écran | Déplacer la caméra une fois le plateau agrandi |
 | Clic gauche ou glisser sur la mini-carte | Déplacer la caméra vers une zone |
-| Clic droit sur la mini-carte | Envoyer la sélection sur place ou fixer le ralliement |
+| Clic droit sur la mini-carte | Donner un ordre selon la cible. Un repère de base déclenche un assaut, un QG visible une attaque ciblée |
 | Espace ou bouton QG | Revenir à la vue de départ sur le QG |
 
 Le bouton haut-parleur à côté du chronomètre active les sons de tir, d’explosion, d’extraction et de livraison. Ils sont désactivés à l’ouverture du jeu. Le faisceau doré indique l’extraction. Le cristal au-dessus d’un drone représente sa cargaison. Le gain s’affiche à la livraison au QG.
 
 Un nouvel ordre remplace le précédent immédiatement. Les véhicules à l’arrêt tirent automatiquement à portée. Le centre du plateau est un terrain ordinaire. Chaque perte de QG élimine la compagnie et ses forces. En cas de destruction simultanée de tous les QG restants, la partie se termine à égalité.
 
-Recharger le même onglet conserve le joueur. Quitter explicitement la partie passe la main à une IA. Fermer l’onglet sans quitter laisse les unités en place. Les salons abandonnés sans départ explicite ne sont pas purgés automatiquement.
+Recharger le même onglet conserve le joueur. Confirmer l’abandon en multijoueur passe la main à une IA. Fermer l’onglet sans quitter laisse les unités en place. Les salons abandonnés sans départ explicite ne sont pas purgés automatiquement.
 
 ## Économie et production
 
@@ -53,6 +65,8 @@ Les six filons sont accessibles à tous. Chacun des trois petits filons de dépa
 ### Suivre la production
 
 Les portraits du HUD sont rendus à partir des modèles Three.js de ta faction. En haut de l’écran, le métal par seconde correspond aux livraisons effectivement reçues sur les dix dernières secondes observées. Les dépenses ne réduisent pas ce chiffre. Après rechargement, la moyenne se reconstruit à partir des nouvelles livraisons. Le débit de la ressource de faction additionne les installations opérationnelles. Les histogrammes montrent les dix dernières secondes, avec une échelle propre à chaque ressource.
+
+Survole une commande grisée pour voir le coût manquant ou la limite atteinte. Si tu manques de ressources, tu peux y sélectionner un ouvrier.
 
 Le temps affiché sur chaque bouton est la durée de fabrication seule. Le panneau **Production** affiche les unités en cours, le temps restant et le nombre de commandes par bâtiment. Clique sur une ligne pour sélectionner le bâtiment et le retrouver sur la carte. Tu peux replier le panneau en cliquant sur son titre.
 
@@ -72,6 +86,6 @@ Chaque compagnie peut déployer 32 unités et 16 bâtiments, QG compris. Les uni
 
 Chaque partie tire une graine. La carte s’étend sur environ 500 × 512 mètres. Les QG sont espacés de 120° et distants d’environ 305 mètres. Le premier filon reste à 27 mètres de la base.
 
-La caméra démarre près du QG. Le terrain hors de portée reste dans l’ombre, y compris au zoom minimal. Un éclaireur voit à 60 mètres, un QG à 65 mètres et un ouvrier à 34 mètres. La mini-carte montre le relief et les contacts visibles. Un ennemi qui quitte la zone de vision disparaît à nouveau. Une unité qui le poursuivait rejoint sa dernière position connue. Les points d’interrogation en haut indiquent les QG hors de vue.
+La caméra démarre près du QG. Le terrain hors de portée reste dans l’ombre, y compris au zoom minimal. Un éclaireur voit à 60 mètres, un QG à 65 mètres et un ouvrier à 34 mètres. La mini-carte indique le relief, les contacts visibles et les secteurs de départ adverses. Les repères en pointillés restent visibles sous la brume sans révéler les PV. Un ennemi qui quitte la zone de vision disparaît à nouveau. Une unité qui le poursuivait rejoint sa dernière position connue. Les points d’interrogation en haut indiquent les QG hors de vue.
 
 Les reliefs sont symétriques et les bâtiments peuvent modifier les passages en cours de partie. Le serveur tente le déplacement direct, puis calcule un détour par A* si un obstacle bloque la trajectoire. Les ordres visent des coordonnées libres à l’intérieur du plateau. Les modèles Three.js utilisent une caméra orthographique et les axes X et Z pour le sol.

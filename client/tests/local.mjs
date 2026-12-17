@@ -17,6 +17,9 @@ const page = async (target = url) => {
   p.on('console', (e) => {
     if (e.type() === 'error') console.error(e.text().slice(0, 320))
   })
+  p.on('response', (r) => {
+    if (r.status() >= 500) issues.push([r.status(), r.url()])
+  })
   await p.goto(target)
   await p.waitForSelector('#connection.ok')
   return p
@@ -36,89 +39,103 @@ try {
     await a.click('#choices .c' + seat)
     assert.ok((await a.textContent('#loadout')).includes(kit))
   }
-  await a.click('#learn')
-  await a.waitForSelector('#guide:visible')
-  assert.match(await a.innerText('#guideCount'), /1 \/ 7/)
-  const hover = async (selector, pattern) => {
-    const rect = await a.locator(selector).first().boundingBox()
-    assert.ok(rect)
-    await a.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2)
-    await a.waitForSelector('.contact:visible')
-    assert.match(await a.innerText('.contact'), pattern)
+  const center = async (selector) => {
+    const box = await a.locator(selector).first().boundingBox()
+    assert.ok(box, selector)
+    return [box.x + box.width / 2, box.y + box.height / 2]
   }
-  await hover('.entity[data-kind=hq]', /QG · OCTOPUS/i)
-  await shot(a, 'guide')
-  await hover('.entity.enemy', /Ennemi/i)
-  await hover('.deposit:not([hidden])', /Filon de métal/i)
-  await a.click('#guideNext')
-  await a.click('#guideNext')
-  await a.waitForSelector('.contact', { state: 'hidden' })
+  const task = async (tip) =>
+    a.waitForSelector('#app[data-tip="' + tip + '"]', { timeout: 24000 })
+  const clickEntity = async (selector, button = 'left') =>
+    a.mouse.click(...(await center(selector)), { button })
+  const workerSolo = '.entity[data-kind=worker]'
+  const targetSolo = '.entity.enemy[data-kind=hq]'
+  const factorySolo = '.entity[data-kind=factory]'
+  const placeSolo = async (x, y) => {
+    const [ox, oy] = await center('#terrain')
+    const [hx] = await center(targetSolo)
+    const s = (hx - ox) / 31
+    const px = ox + x * s,
+      py = oy + (y * s * 2) / Math.sqrt(13)
+    await a.mouse.move(px, py)
+    await a.waitForSelector('.footprint:not(.blocked):visible')
+    await shot(a, 'blueprint')
+    await a.mouse.click(px, py)
+  }
+  await a.click('#learn')
+  await task('worker')
+  await a.waitForTimeout(1200)
+  assert.equal(await a.innerText('#clock'), '00:00')
+  assert.equal(await a.locator('.order:visible').count(), 0)
+  await shot(a, 'intro')
   await a.setViewportSize({ width: 390, height: 844 })
-  await shot(a, 'guide-phone')
+  await shot(a, 'intro-mobile')
   await a.setViewportSize({ width: 1360, height: 840 })
-  await a.keyboard.press('Escape')
-  await a.waitForSelector('#guide', { state: 'hidden' })
+  await a.click('#hud .exit')
+  await a.waitForSelector('#abandon[open]')
+  await shot(a, 'abandon')
+  await a.click('#stay')
+  await task('worker')
+  assert.equal(await a.locator('.deposit:visible').count(), 1)
   await a.click('#help')
-  assert.match(await a.innerText('#guideText'), /Planeur/)
-  for (let i = 0; i < 4; i++) await a.click('#guideNext')
-  await a.keyboard.press('F2')
-  const trainingTarget = await a.locator('.entity.enemy').boundingBox()
-  await a.mouse.click(trainingTarget.x + 1, trainingTarget.y + 1, {
-    button: 'right',
-  })
-  await a.waitForSelector('.entity[data-kind=scout][data-mode=attack]')
-  await a.click('#guideNext')
-  await a.waitForSelector('#guide', { state: 'hidden' })
-  await a.click('#hud .exit')
-  await a.waitForSelector('#setup:visible')
-  console.log('Tutoriel, survol et attaque en solo vérifiés')
-  await a.click('#learn')
+  await a.waitForSelector('#guide[open]')
+  await shot(a, 'memo')
   await a.click('#guideClose')
-  const drone = await a.locator('.entity.chosen').boundingBox()
-  await a.mouse.dblclick(drone.x + 1, drone.y + 1)
+  await clickEntity(workerSolo)
+  await task('mine')
+  await a.mouse.move(...(await center('.deposit:visible')))
+  await a.waitForSelector('.contact:visible')
+  assert.match(await a.innerText('.contact'), /Miner/i)
+  await shot(a, 'lesson-mine')
+  await clickEntity('.deposit:visible', 'right')
+  await task('metal')
+  await task('factory')
+  await a.keyboard.press('1')
+  await task('place')
+  await a.mouse.move(...(await center('.entity[data-kind=hq]:not(.enemy)')))
+  await a.waitForSelector('.footprint.blocked:visible')
+  await shot(a, 'invalid')
+  await placeSolo(-13, -22)
+  await task('site')
+  await task('selectFactory')
+  await clickEntity(factorySolo)
+  await task('scout')
+  await a.keyboard.press('4')
+  await task('production')
+  await task('army')
+  await a.keyboard.press('F2')
+  await task('enemy')
+  await clickEntity(targetSolo, 'right')
   await a.waitForFunction(
-    () => document.querySelectorAll('.entity.chosen').length === 3,
+    () => Number(document.querySelector('.entity.enemy')?.dataset.hp) < 35,
   )
-  const baseSolo = await a.locator('.entity[data-kind=hq]').boundingBox()
-  const areaSolo = await a.locator('#terrain').boundingBox()
-  const zoomSolo = (areaSolo.width / 2 - baseSolo.x - 1) / (152.42 * 0.16)
-  await a.click('.order[data-icon=plant]')
-  for (const [x, y] of [
-    [0, 22],
-    [20, 22],
-    [40, 22],
-    [40, 0],
-  ]) {
-    await a.mouse.click(
-      baseSolo.x + 1 + zoomSolo * x,
-      baseSolo.y + 1 + (zoomSolo * (2 * y + 18)) / Math.sqrt(13),
-    )
-    await a.waitForSelector('.order.active[data-icon=plant]')
-  }
-  const plants = '.entity[data-kind=plant]'
-  assert.equal(await a.locator(plants).count(), 4)
-  assert.equal(await a.locator('.entity[data-mode=build]').count(), 3)
-  await a.mouse.click(baseSolo.x, baseSolo.y, { button: 'right' })
-  assert.equal(await a.locator('.order.active').count(), 0)
-  await a.waitForFunction(() =>
-    Array.from(document.querySelectorAll('.training')).some((el) =>
-      el.textContent.includes('×3'),
-    ),
-  )
-  await a.mouse.move(900, 510)
-  await a.waitForTimeout(300)
-  await shot(a, 'builders')
-  await a.waitForFunction(
-    () =>
-      document.querySelectorAll('.entity[data-kind=plant][data-mode=idle]')
-        .length === 4,
-    undefined,
-    { timeout: 22000 },
-  )
-  await a.click('#hud .exit')
+  await shot(a, 'lesson-raid')
+  await a.waitForSelector('#result:visible', { timeout: 18000 })
+  assert.match(await a.innerText('#win'), /Victoire/i)
+  await shot(a, 'win')
+  await a.click('#nextLesson')
+  await task('worker')
+  await clickEntity(workerSolo)
+  await task('plant')
+  await a.keyboard.press('2')
+  await placeSolo(-14, -22)
+  await task('tower')
+  await a.keyboard.press('3')
+  await placeSolo(-34, 25)
+  await task('selectFactory')
+  await clickEntity(factorySolo)
+  await task('tank')
+  await a.click('.order[data-icon=tank]')
+  await task('army')
+  await a.keyboard.press('F2')
+  await a.keyboard.press('a')
+  await clickEntity(targetSolo)
+  await a.waitForSelector('#result:visible', { timeout: 21000 })
+  assert.match(await a.innerText('#win'), /Victoire/i)
+  await a.click('#result .exit')
   await a.waitForSelector('#setup:visible')
   console.log(
-    'Pose en série, sortie au clic droit et construction à trois vérifiées',
+    'Deux missions interactives terminées, pause, aperçu et victoire vérifiés',
   )
   await a.click('#create')
   await a.waitForSelector('#room:visible')
@@ -144,36 +161,30 @@ try {
   await a.click('#start')
   for (const p of [a, b, c]) await p.waitForSelector('#hud:visible')
   await a.click('#help')
-  assert.match(await a.innerText('#guideCount'), /1 \/ 7/)
+  await a.waitForSelector('#guide[open]')
   await a.click('#guideClose')
-  const center = async (selector) => {
-    const box = await a.locator(selector).first().boundingBox()
-    assert.ok(box, selector)
-    return [box.x + box.width / 2, box.y + box.height / 2]
-  }
+  await a.click('#hud .exit')
+  await a.waitForSelector('#abandon[open]')
+  await a.keyboard.press('Escape')
+  await a.waitForSelector('#abandon', { state: 'hidden' })
+  await a.click('#idle')
+  await a.waitForSelector('.entity[data-kind=worker].chosen')
+  await a.keyboard.press('Escape')
+  await a.keyboard.press('o')
+  await a.waitForSelector('.entity[data-kind=worker].chosen')
+  await a.keyboard.press('Space')
+  await a.waitForTimeout(150)
   const visibleOrders = () =>
     a
       .locator('#orders .order:visible')
       .evaluateAll((buttons) => buttons.map((button) => button.dataset.icon))
-  assert.deepEqual(await visibleOrders(), [
-    'factory',
-    'plant',
-    'tower',
-    'assault',
-    'stop',
-  ])
+  assert.deepEqual(await visibleOrders(), ['factory', 'plant', 'tower'])
   await a.keyboard.press('Escape')
   assert.deepEqual(await visibleOrders(), [])
   await a.mouse.click(
     ...(await center('.entity[data-kind=worker][data-mode=idle]')),
   )
-  assert.deepEqual(await visibleOrders(), [
-    'factory',
-    'plant',
-    'tower',
-    'assault',
-    'stop',
-  ])
+  assert.deepEqual(await visibleOrders(), ['factory', 'plant', 'tower'])
   const own = '.entity[data-team="2"]',
     scout = own + '[data-kind=scout]',
     factory = own + '[data-kind=factory]'
@@ -285,7 +296,9 @@ try {
   await a.mouse.move(x + 14, y + 14, { steps: 5 })
   await a.mouse.up()
   await a.waitForSelector(scout + '.chosen')
-  assert.deepEqual(await visibleOrders(), ['assault', 'stop', 'patrol'])
+  assert.deepEqual(await visibleOrders(), ['patrol', 'stop'])
+  await a.keyboard.press('1')
+  assert.equal(await a.locator('.order.active').count(), 0)
   await a.click('.order[data-icon=patrol]')
   await a.waitForSelector(scout + '[data-mode=patrol]')
   await a.waitForSelector('.order.active[data-icon=patrol]')
@@ -317,6 +330,17 @@ try {
   await a.waitForSelector('.flag:visible')
   assert.deepEqual(await visibleOrders(), ['scout', 'tank'])
   assert.equal(await a.innerText('.order:first-child .duration'), '4 s')
+  await a.keyboard.press('1')
+  assert.equal(await a.locator('.productionRow').count(), 0)
+  await a.hover('.order[data-icon=tank]')
+  await a.waitForSelector('#reason:visible')
+  assert.match(await a.innerText('#reason'), /35 Vent/)
+  await shot(a, 'shortage')
+  await a.click('#chooseBuilder')
+  assert.deepEqual(await visibleOrders(), ['factory', 'plant', 'tower'])
+  await a.keyboard.press('Space')
+  await a.waitForTimeout(100)
+  await clickEntity(factory)
   await a.click('.order:first-child', { clickCount: 3 })
   await a.waitForFunction(
     () => document.querySelectorAll('#queueSlots li:not(.empty)').length === 3,
@@ -377,7 +401,7 @@ try {
   assert.equal(await a.locator(target).count(), 0)
   await a.mouse.click(tx, ty, { button: 'right' })
   await a.waitForSelector(target, { timeout: 42000 })
-  await a.mouse.click(...(await center(target)), { button: 'right' })
+  await a.mouse.click(tx, ty, { button: 'right' })
   await b.waitForSelector(scout + '[data-mode=attack]', { timeout: 17000 })
   await b.waitForFunction(
     (s) => Number(document.querySelector(s).dataset.hp) < 950,
@@ -392,8 +416,8 @@ try {
   await a.setViewportSize({ width: 390, height: 844 })
   await shot(a, 'mobile')
   for (const p of [c, b, a]) {
-    p.on('dialog', (d) => d.accept())
     await p.click('#hud .exit')
+    await p.click('#leave')
     await p.waitForSelector('#setup:visible')
   }
   assert.equal(issues.length, 0)

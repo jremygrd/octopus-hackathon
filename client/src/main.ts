@@ -29,7 +29,8 @@ import {
 import { gear, showKit, titles } from './loadout'
 import { construction, productionPanel, incomeMeter } from './production'
 import { perspective } from '../../server/src/vision'
-import { trainingMatch, tutorial } from './tutorial'
+import { trainingMatch, lessonStep, type LessonStep } from './tutorial'
+import { objective, shortcuts, shortage } from './guidance'
 import { world } from './world'
 
 declare const __DEMO_BOARD__: Board
@@ -76,35 +77,53 @@ const view = world(
 )
 const production = productionPanel(view.locate)
 const record = incomeMeter()
-const guide = tutorial()
+const help = $('guide') as HTMLDialogElement
+const abandon = $('abandon') as HTMLDialogElement
 let practice: Match | undefined,
-  practiceTimer = 0
+  practiceTimer = 0,
+  lesson = 0
+let instruction: LessonStep | undefined
 
 function renderPractice() {
   if (!practice) return
-  // Le rendu compare deux instantanés pour les effets de combat et de récolte.
   match = {
     ...structuredClone(perspective(practice, local)),
     board: practice.board,
   }
   render(match)
 }
-$('learn').onclick = () => {
-  if (code || rolling || practice) return
-  local = selected === 3 ? Math.floor(Math.random() * names.length) : selected
-  practice = trainingMatch(demo, local)
+function startLesson(n: number) {
+  if (code || rolling) return
+  clearInterval(practiceTimer)
+  $('message').hidden = true
+  if (n === 1) local = selected === 3 ? 2 : selected
+  lesson = n
+  practice = trainingMatch(demo, local, n)
   renderPractice()
-  guide.open(local, true)
   practiceTimer = window.setInterval(() => {
-    if (!practice) return
+    if (!practice || !instruction?.run || abandon.open || help.open) return
     step(practice)
     renderPractice()
     if (practice.phase === 'done') clearInterval(practiceTimer)
   }, 1000 / ticks)
 }
+$('learn').onclick = () => startLesson(1)
+$('nextLesson').onclick = () => startLesson(2)
 $('help').onclick = () => {
-  if (guide.started) guide.toggle()
-  else guide.open(local, !!practice)
+  $('helpTime').textContent = practice
+    ? 'Entraînement en pause.'
+    : 'La partie multijoueur continue.'
+  help.showModal()
+  $('help').setAttribute('aria-expanded', 'true')
+}
+help.onclose = () => $('help').setAttribute('aria-expanded', 'false')
+function clearGuidance() {
+  help.close()
+  abandon.close()
+  instruction = undefined
+  delete $('app').dataset.tip
+  delete $('app').dataset.lesson
+  hideReason()
 }
 
 function paint(image: HTMLImageElement, kind: string) {
@@ -201,7 +220,7 @@ function watch(room: string) {
 function reset() {
   clearInterval(practiceTimer)
   practice = undefined
-  guide.reset()
+  clearGuidance()
   $('message').hidden = true
   ready = false
   sub?.unsubscribe()
@@ -332,46 +351,116 @@ $('copy').onclick = async () => {
     notify(url.href)
   }
 }
+async function leave() {
+  if (practice) return reset()
+  button('leave').disabled = true
+  try {
+    await conn.reducers.leave({ code })
+    reset()
+  } catch (e) {
+    abandon.close()
+    report(e)
+  } finally {
+    button('leave').disabled = false
+  }
+}
+$('stay').onclick = () => abandon.close()
+$('leave').onclick = leave
 document.querySelectorAll<HTMLButtonElement>('.exit').forEach(
   (b) =>
-    (b.onclick = async () => {
-      if (practice) return reset()
-      if (
-        match?.phase === 'playing' &&
-        !confirm(
-          'Quitter la partie et confier ta base et tes unités à un pilote IA ?',
-        )
-      )
-        return
-      try {
-        await conn.reducers.leave({ code })
-        reset()
-      } catch (e) {
-        report(e)
-      }
+    (b.onclick = () => {
+      if (match?.phase !== 'playing') return leave()
+      $('exitInfo').textContent = practice
+        ? 'Tu perdras la progression de cette mission.'
+        : 'Un pilote IA prendra la relève. Tu ne pourras plus reprendre cette partie.'
+      abandon.showModal()
     }),
 )
 function send(o: Order) {
   if (practice) {
+    if (
+      !instruction ||
+      instruction.order !== o.kind ||
+      (instruction.product && instruction.product !== o.value)
+    ) {
+      return
+    }
     const error = order(practice, local, o)
-    if (error) notify(error)
+    if (error) $('detail').textContent = error
     else renderPractice()
     return
   }
   if (!online || !ready || match?.phase !== 'playing') return
   conn.reducers.command({ code, ...o }).catch(report)
 }
-const orders = Array.from({ length: 6 }, (_, i) => {
+const orders = Array.from({ length: 5 }, () => {
   const b = child('orders', 'button', 'order') as HTMLButtonElement
   b.innerHTML =
-    '<kbd>' +
-    (i + 1) +
-    '</kbd><span class="duration"></span><img alt=""><i aria-hidden="true"></i><b></b><small></small>'
+    '<kbd></kbd><span class="duration"></span><img alt=""><i aria-hidden="true"></i><b></b><small></small>'
   return b
+})
+function selectWorker(idleOnly: boolean) {
+  const workers =
+    match?.entities.filter((e) => e.team === local && e.kind === 'worker') ?? []
+  const idle = workers.filter((e) => e.mode === 'idle' || e.mode === 'hold')
+  const last = idle.findIndex((e) => e.id === view.current()[0]?.id)
+  const worker = idle.length
+    ? idle[(last + 1) % idle.length]
+    : !idleOnly
+      ? workers[0]
+      : undefined
+  if (worker) view.locate(worker.id)
+  else
+    notify(
+      workers.length ? 'Aucun ouvrier inactif' : 'Recrute un ouvrier au QG',
+    )
+}
+$('idle').onclick = () => selectWorker(true)
+let reasonTimer = 0
+let reasonSource: HTMLButtonElement | undefined
+const reason = $('reason')
+function hideReason() {
+  clearTimeout(reasonTimer)
+  reason.hidden = true
+  reasonSource = undefined
+}
+function delayHide() {
+  clearTimeout(reasonTimer)
+  reasonTimer = window.setTimeout(hideReason, 260)
+}
+function showReason(b: HTMLButtonElement) {
+  if (!b.dataset.reason) return hideReason()
+  clearTimeout(reasonTimer)
+  reasonSource = b
+  reason.querySelector('span')!.textContent = b.dataset.reason
+  $('chooseBuilder').hidden = !b.dataset.builder
+  reason.hidden = false
+  const rect = b.getBoundingClientRect()
+  reason.style.bottom = innerHeight - rect.top + 3 + 'px'
+  reason.style.left =
+    Math.max(
+      6,
+      Math.min(
+        innerWidth - reason.offsetWidth - 6,
+        rect.x + rect.width / 2 - reason.offsetWidth / 2,
+      ),
+    ) + 'px'
+}
+reason.onpointerenter = () => clearTimeout(reasonTimer)
+reason.onpointerleave = delayHide
+$('chooseBuilder').onclick = () => {
+  hideReason()
+  selectWorker(false)
+}
+orders.forEach((b) => {
+  b.onpointerenter = b.onfocus = () => showReason(b)
+  b.onpointerleave = b.onblur = delayHide
 })
 window.addEventListener('keydown', (e) => {
   if (
     match?.phase !== 'playing' ||
+    help.open ||
+    abandon.open ||
     e.repeat ||
     e.metaKey ||
     e.ctrlKey ||
@@ -379,17 +468,22 @@ window.addEventListener('keydown', (e) => {
   )
     return
   const k = e.key.toLowerCase()
-  if (/^[1-9]$/.test(k)) orders[Number(k) - 1]?.click()
+  const shortcut = e.code.startsWith('Digit')
+    ? e.code.slice(-1)
+    : k.toUpperCase()
+  if (/^[1-5R]$/.test(shortcut))
+    orders.find((b) => !b.hidden && b.dataset.key === shortcut)?.click()
+  if (k === 'o') selectWorker(true)
   if (k === ' ') {
     e.preventDefault()
     view.home()
   }
   if (k === 'escape') {
     if (view.mode) view.setMode('')
-    else if (guide.visible) guide.hide()
+    else if (!reason.hidden) hideReason()
     else view.select([])
   }
-  if (k === 'a' && view.current().some(mobile)) view.setMode('advance')
+  if (k === 'a' && view.current().some(combatUnit)) view.setMode('advance')
   if (k === 's' && view.current().some(mobile)) view.command('stop')
   if (k === 'p' && view.current().some(combatUnit)) view.command('patrol')
   if (k === 'f2') {
@@ -414,7 +508,17 @@ const seats = names.map((name, i) => {
 function render(m: Match) {
   const p = m.players[local],
     play = m.phase === 'playing'
-  if (!play) guide.reset()
+  if (!play) {
+    clearGuidance()
+    $('message').hidden = true
+  }
+  if (practice && play) $('app').dataset.lesson = String(lesson)
+  $('nextLesson').hidden = !(
+    practice &&
+    lesson === 1 &&
+    m.phase === 'done' &&
+    m.winner === local
+  )
   $('app').classList.toggle('playing', play)
   $('app').classList.toggle('practice', !!practice)
   $('lobby').hidden = play
@@ -423,7 +527,7 @@ function render(m: Match) {
   $('waiting').hidden = m.phase !== 'lobby'
   $('result').hidden = m.phase !== 'done'
   $('sector').textContent = 'SECTEUR ' + m.seed
-  const delivered = view.update(m, local)
+  const delivered = view.update(m, local, !!practice)
   const energy =
     m.entities.filter(
       (e) => e.team === local && e.kind === 'plant' && e.mode !== 'site',
@@ -448,11 +552,18 @@ function render(m: Match) {
         ? 'Égalité'
         : m.winner === local
           ? 'Victoire !'
-          : names[m.winner] + ' gagne'
+          : 'Défaite · ' + names[m.winner] + ' gagne'
     $('scores').textContent =
       m.winner < 0
         ? 'Tous les QG ont été détruits.'
         : 'Dernier QG debout après ' + Math.floor(m.step / ticks) + ' secondes.'
+    if (practice && m.phase === 'done' && m.winner === local) {
+      $('win').textContent = 'Victoire !'
+      $('scores').textContent =
+        lesson === 1
+          ? 'QG détruit. La prochaine mission introduit la ressource de ta faction et les défenses.'
+          : 'Deux missions réussies. Tu peux maintenant créer un salon pour jouer contre des pilotes IA ou tes amis.'
+    }
     return
   }
   const seconds = Math.floor(m.step / ticks)
@@ -470,6 +581,7 @@ function render(m: Match) {
   )
   headers.forEach((el, i) => {
     const h = m.entities.find((e) => e.kind === 'hq' && e.team === i)
+    el.hidden = !!practice && !m.players[i].alive
     el.textContent =
       names[i] +
       ' ' +
@@ -499,6 +611,24 @@ function controls() {
   const items = gear(local)
   const title = titles(local)
   production(own, u, title, paint)
+  const idle = units.filter(
+    (e) => e.kind === 'worker' && ['idle', 'hold'].includes(e.mode),
+  )
+  $('idle').hidden = !!practice || !idle.length
+  if (!$('idle').hidden) {
+    paint($('idle').querySelector('img')!, 'worker')
+    $('idle').querySelector('b')!.textContent = String(idle.length)
+    $('idle').setAttribute(
+      'aria-label',
+      'Sélectionner un ouvrier inactif · ' + idle.length + ' disponibles · O',
+    )
+  }
+  if (practice) {
+    instruction = lessonStep(m, local, lesson, group, mode)
+    $('app').dataset.tip = instruction.focus
+    $('goal').hidden = false
+    $('queueDetail').hidden = true
+  }
   const portrait = $('portrait') as HTMLImageElement
   portrait.hidden = !u
   if (u)
@@ -545,7 +675,9 @@ function controls() {
           ' · ' +
           (u.queue.length ? 'En production' : states[u.mode])
   $('health').textContent = !u
-    ? 'Clic gauche ou rectangle de sélection'
+    ? practice
+      ? ''
+      : 'Clic gauche ou rectangle de sélection'
     : u.mode === 'site'
       ? Math.floor((100 * u.work) / costTime(u.kind)) +
         ' % · ' +
@@ -557,166 +689,121 @@ function controls() {
         (group.length === 1 && u.kind === 'worker'
           ? ' · Ouvrier · ' + u.cargo + ' métal'
           : '')
-  const hint = (a: string, b: string) => {
-    $('hint').textContent = a
-    $('detail').textContent = b
-  }
   let count = 0
   function add(
+    icon: string,
     label: string,
     sub: string,
-    icon: string,
+    tip: string,
     fn: () => void,
-    disabled = false,
-    tip = '',
+    blocked = '',
     active = false,
+    canSelectWorker = false,
   ) {
     const b = orders[count++]
+    const key = shortcuts[icon]
+    const message = !online && !practice ? 'Connexion interrompue' : blocked
     b.hidden = false
-    b.disabled = disabled || (!online && !practice)
-    b.onclick = fn
-    b.title = tip || label
-    b.setAttribute('aria-label', label + ' · ' + sub)
-    b.classList.toggle('active', active)
-    b.querySelector('.duration')!.textContent = ''
-    const img = b.querySelector('img')!
     b.dataset.icon = icon
-    img.hidden = icon === 'assault' || icon === 'stop'
+    b.dataset.key = key
+    b.dataset.reason = message
+    b.dataset.builder = canSelectWorker ? 'yes' : ''
+    b.setAttribute('aria-disabled', String(!!message))
+    b.setAttribute('aria-label', [label, sub, message || tip, key].join(' · '))
+    b.classList.toggle('active', active)
+    b.title = message ? '' : tip
+    b.onclick = message
+      ? () => showReason(b)
+      : () => {
+          hideReason()
+          fn()
+        }
+    b.querySelector('kbd')!.textContent = key
+    b.querySelector('.duration')!.textContent = stats[icon]
+      ? stats[icon].time + ' s'
+      : ''
+    const img = b.querySelector('img')!
+    img.hidden = icon === 'stop'
     if (!img.hidden) paint(img, icon === 'patrol' ? 'hq' : icon)
     b.querySelector('b')!.textContent = label
     b.querySelector('small')!.textContent = sub
   }
   function product(kind: string, tip: string) {
+    if (instruction && instruction.product !== kind) return
     const s = stats[kind],
-      train = !!s.speed,
-      afford = priceOk(p, kind)
+      train = !!s.speed
     const price = s.energy
       ? s.metal + ' M · ' + s.energy + ' ' + products[local]
       : s.metal + ' métal'
-    const action = (train ? 'Produire ' : 'Construire ') + title[kind]
-    add(
-      title[kind],
-      price,
-      kind,
-      () => (train ? view.command('train', kind) : view.setMode(kind)),
-      (!afford && mode !== kind) ||
-        (train && (full || u.queue.length >= queueLimit)),
+    const missing = shortage(kind, p, local, own)
+    const limit =
       train && full
         ? 'Limite de population atteinte'
         : train && u.queue.length >= queueLimit
           ? 'File pleine'
-          : action + ' · ' + tip + ' · ' + s.time + ' s · ' + price,
+          : !train && own.length - units.length >= 16
+            ? 'Limite de 16 bâtiments atteinte'
+            : ''
+    add(
+      kind,
+      title[kind],
+      price,
+      (train ? 'Produire ' : 'Construire ') +
+        title[kind] +
+        ' · ' +
+        tip +
+        ' · ' +
+        s.time +
+        ' s · ' +
+        price,
+      () => (train ? view.command('train', kind) : view.setMode(kind)),
+      mode === kind ? '' : limit || missing,
       mode === kind,
+      !limit && !!missing && units.some((e) => e.kind === 'worker'),
     )
-    const button = orders[count - 1]
-    button.setAttribute(
-      'aria-label',
-      action + ' · ' + price + ' · ' + s.time + ' s',
-    )
-    button.querySelector('.duration')!.textContent = s.time + ' s'
   }
-  const workers = group.some((u) => u.kind === 'worker')
-  const soldiers = group.filter(combatUnit)
-  const patrolling =
-    soldiers.length > 0 && soldiers.every((e) => e.mode === 'patrol')
-  if (!own.length)
-    hint('Partie en cours', 'Les autres compagnies continuent le combat.')
-  else if (!u)
-    hint(
-      'Clique sur la carte',
-      'Choisis un ouvrier pour construire ou un bâtiment pour produire des unités.',
-    )
-  else if (u.mode === 'site')
-    hint(
-      'Renforce le chantier',
-      'Sélectionne des ouvriers et fais un clic droit sur le chantier. À deux, ils construisent deux fois plus vite.',
-    )
-  else if (u.kind === 'hq' || u.kind === 'factory') {
+  if (u && u.mode !== 'site') {
     if (u.kind === 'hq') product('worker', items[0].info)
-    else {
+    if (u.kind === 'factory') {
       product('scout', 'Véhicule léger et rapide')
       product('tank', items[2].info)
     }
-    hint(
-      u.kind === 'hq' ? 'Recrute des ouvriers' : 'Produis des véhicules',
-      'Clic droit sur le sable pour fixer le point de ralliement.',
-    )
-  } else if (mobile(u)) {
-    if (workers) {
+    if (group.some((e) => e.kind === 'worker')) {
       product('factory', 'Produit des éclaireurs et des blindés')
       product('plant', '+' + plantOutput + ' ' + products[local] + '/s')
       product('tower', items[1].info)
-      if (u.mode === 'build')
-        hint(
-          'Construction en cours',
-          'Les ouvriers libres rejoignent les chantiers. Clic droit sur un chantier pour le traiter en priorité.',
-        )
-      else if (u.mode === 'hold')
-        hint(
-          'Ouvrier à l’arrêt',
-          'Donne un nouvel ordre pour reprendre le travail.',
-        )
-      else if (!own.some((e) => e.kind === 'factory'))
-        hint(
-          'Construis une usine',
-          'Deux ouvriers récoltent déjà. Choisis Usine puis clique sur le sable.',
-        )
-      else
-        hint(
-          'Clic droit sur un filon',
-          'Clique sur ton usine pour produire des unités. ' +
-            plants[local] +
-            ' fournit la ressource des blindés.',
-        )
-    } else if (patrolling)
-      hint(
-        'Patrouille autour du QG',
-        'Tes unités attaquent à portée puis reprennent leur ronde. Stop ou un nouvel ordre pour les rappeler.',
-      )
-    else
-      hint(
-        'Clic droit pour donner un ordre',
-        'Sur le sable pour se déplacer, sur une unité ou un bâtiment ennemi pour attaquer.',
-      )
-    add(
-      'Assaut',
-      'A + clic',
-      'assault',
-      () => view.setMode('advance'),
-      false,
-      'Avancer en engageant les ennemis à portée',
-      mode === 'advance',
-    )
-    add('Stop', 'S', 'stop', () => view.command('stop'))
-    if (soldiers.length)
+    }
+    const soldiers = group.filter(combatUnit)
+    if (soldiers.length && !practice) {
       add(
-        'Patrouille',
-        'P · QG',
         'patrol',
+        'Patrouille',
+        'Autour du QG',
+        'Défendre le périmètre du QG',
         () => view.command('patrol'),
-        false,
-        'Défendre le périmètre du QG en continu (P)',
-        patrolling,
+        '',
+        soldiers.every((e) => e.mode === 'patrol'),
       )
-  } else if (u.kind === 'plant')
-    hint(
-      '+' + plantOutput + ' ' + products[local] + ' / s',
-      'Cette ressource alimente tes blindés et tes défenses.',
-    )
-  else hint('Défense automatique', items[1].info)
-  if (mode)
-    hint(
-      mode === 'advance'
-        ? 'Choisis une cible'
-        : title[mode] + ' · Pose en série',
-      mode === 'advance'
-        ? 'Clique sur le terrain pour avancer en combattant. Échap pour annuler.'
-        : (priceOk(p, mode)
-            ? 'Un clic par bâtiment quand le cercle est vert.'
-            : 'Ressources insuffisantes.') + ' Clic droit ou Échap pour finir.',
-    )
-  for (const b of orders.slice(count)) {
-    b.hidden = b.disabled = true
-    b.onclick = null
+      add('stop', 'Stop', 'Arrêter', 'Interrompre les ordres', () =>
+        view.command('stop'),
+      )
+    }
   }
+  for (const b of orders.slice(count)) {
+    b.hidden = true
+    b.onclick = null
+    b.classList.remove('active')
+  }
+  if (reasonSource && (reasonSource.hidden || !reasonSource.dataset.reason))
+    hideReason()
+  else if (reasonSource)
+    reason.querySelector('span')!.textContent = reasonSource.dataset.reason!
+  const [hint, detail] = instruction
+    ? [instruction.title, instruction.detail]
+    : objective(m, local, own, u, mode, title)
+  $('goal').querySelector('label')!.textContent = instruction
+    ? 'Mission ' + lesson + ' · ' + (instruction.run ? 'En cours' : 'Pause')
+    : 'Détruis les QG adverses'
+  if ($('hint').textContent !== hint) $('hint').textContent = hint
+  if ($('detail').textContent !== detail) $('detail').textContent = detail
 }

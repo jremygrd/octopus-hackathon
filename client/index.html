@@ -55,6 +55,7 @@
             <div class="needle"></div>
           </div>
           <div id="choices" class="trio"></div>
+          <div class="recommend">★ Octopus · Recommandé pour débuter</div>
           <button id="spin" class="link">⟳　Tirer au sort</button>
           <label for="nick">Indicatif</label>
           <input
@@ -94,6 +95,9 @@
           <label>Fin de concession</label>
           <h2 id="win"></h2>
           <p id="scores"></p>
+          <button id="nextLesson" class="primary" hidden>
+            Mission 2 · Énergie et défense →
+          </button>
           <button class="exit primary">Retour au lobby</button>
         </div>
       </aside>
@@ -124,8 +128,8 @@
               id="help"
               aria-controls="guide"
               aria-expanded="false"
-              aria-label="Tutoriel"
-              title="Tutoriel · La partie continue"
+              aria-label="Aide-mémoire des commandes"
+              title="Aide-mémoire des commandes"
             >
               ?
             </button>
@@ -155,23 +159,55 @@
               title="Quitter la partie"
               aria-label="Quitter la partie"
             >
-              ×
+              ↪
             </button>
           </div>
         </div>
-        <aside id="guide" aria-labelledby="guideTitle" hidden>
-          <div class="guideHeader">
-            <span id="guideCount"></span
-            ><button id="guideClose" aria-label="Masquer le tutoriel">×</button>
+        <dialog id="guide" aria-labelledby="guideTitle">
+          <h2 id="guideTitle">Commandes</h2>
+          <dl>
+            <dt>Clic gauche</dt>
+            <dd>Sélectionner · glisser pour grouper</dd>
+            <dt>Maj + clic</dt>
+            <dd>Ajouter ou retirer une unité</dd>
+            <dt>Clic droit</dt>
+            <dd>Déplacer, miner, construire ou attaquer selon la cible</dd>
+            <dt>1 · 2 · 3</dt>
+            <dd>Usine, énergie, défense</dd>
+            <dt>4 · 5 · R</dt>
+            <dd>Éclaireur, blindé, ouvrier au QG</dd>
+            <dt>O · F2</dt>
+            <dd>Ouvrier inactif · toute l’armée</dd>
+            <dt>A puis clic</dt>
+            <dd>Avancer en combattant</dd>
+            <dt>P · S</dt>
+            <dd>Patrouiller · arrêter</dd>
+            <dt>Espace</dt>
+            <dd>Revenir au QG</dd>
+            <dt>Molette</dt>
+            <dd>Zoom · glisser avec le clic droit pour déplacer la caméra</dd>
+            <dt>Échap</dt>
+            <dd>Sortir du placement ou désélectionner</dd>
+          </dl>
+          <p id="helpTime"></p>
+          <form method="dialog">
+            <button id="guideClose" autofocus>Retour au jeu</button>
+          </form>
+        </dialog>
+        <dialog id="abandon" aria-labelledby="exitTitle">
+          <h2 id="exitTitle">Abandonner la partie ?</h2>
+          <p id="exitInfo"></p>
+          <div>
+            <button id="stay" autofocus>Continuer</button
+            ><button id="leave">Abandonner</button>
           </div>
-          <div aria-live="polite">
-            <h2 id="guideTitle"></h2>
-            <p id="guideText"></p>
-          </div>
-          <div class="guideActions">
-            <button id="guidePrev">← Retour</button>
-            <button id="guideNext">Suivant →</button>
-          </div>
+        </dialog>
+        <button id="idle" title="Sélectionner un ouvrier inactif (O)" hidden>
+          <img alt="" /><span>Ouvrier inactif</span><b></b><kbd>O</kbd>
+        </button>
+        <aside id="reason" hidden>
+          <span></span
+          ><button id="chooseBuilder">Sélectionner un ouvrier →</button>
         </aside>
         <section id="production" aria-label="Production des unités" hidden>
           <button
@@ -207,7 +243,7 @@
             <div id="throughput"><span></span><b></b></div>
             <ol id="queueSlots"></ol>
           </section>
-          <div id="goal">
+          <div id="goal" aria-live="polite">
             <label>Détruis les QG adverses</label><strong id="hint"></strong
             ><small id="detail"></small>
           </div>
