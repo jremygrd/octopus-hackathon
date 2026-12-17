@@ -10,6 +10,8 @@ cd "$(git rev-parse --show-toplevel)"
 STACK="${STACK:-octopus-hackathon}"
 export AWS_REGION="${AWS_REGION:-eu-west-3}"
 ZONE="${ZONE:-unergie.com}"
+# Passed explicitly: `cloudformation deploy` keeps the previous value of any parameter left out, not the template default.
+INSTANCE_TYPE="${INSTANCE_TYPE:-t3.medium}"
 
 envs() { grep -v '^#' infra/environments.tsv | grep -v '^\s*$'; }
 
@@ -58,7 +60,8 @@ aws cloudformation deploy \
   --no-fail-on-empty-changeset \
   --tags project=octopus-hackathon \
   --parameter-overrides "CloudFrontPrefixListId=$prefix_list" "GitHubOidcProviderArn=$oidc" \
-    "DomainName=$main_domain" "HostedZoneId=$zone_id" "CertificateArn=$main_cert" "DeploySubjects=$subjects"
+    "DomainName=$main_domain" "HostedZoneId=$zone_id" "CertificateArn=$main_cert" "DeploySubjects=$subjects" \
+    "InstanceType=$INSTANCE_TYPE"
 
 origin="$(aws cloudformation describe-stacks --stack-name "$STACK" \
   --query "Stacks[0].Outputs[?OutputKey=='OriginDomain'].OutputValue" --output text)"
