@@ -1,4 +1,4 @@
-// Faction definitions and match setup rules. Pure: no SpacetimeDB imports (ADR 0004).
+// Faction definitions and match setup rules. Pure: no SpacetimeDB imports (ADR 0005).
 import factions from '../../../content/factions.json';
 
 export type FactionId = keyof typeof factions.factions;

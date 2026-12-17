@@ -1,6 +1,6 @@
 // SpacetimeDB module: the authoritative game simulation.
 // Clients only call reducers and render the public tables; no game logic lives in the client.
-// Rules live in ./rules (pure functions, ADR 0004); this file only wires tables, reducers and the tick.
+// Rules live in ./rules (pure functions, ADR 0005); this file only wires tables, reducers and the tick.
 import { ScheduleAt } from 'spacetimedb';
 import { schema, table, t, SenderError } from 'spacetimedb/server';
 import content from '../../content/units.json';

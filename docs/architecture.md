@@ -53,7 +53,7 @@ sim ↔ renderer interface.
 - Grid ↔ world: grid `(x, y)` is world `(x, 0, y)`; map is `content.map.size` tiles square, coordinates are floats.
 - `player(identity PK, name, color, online, faction, kwh)`, `base(id PK, owner unique, faction, slot, x, y, hp, maxHp, buildRemaining)`, `unit(id PK, owner, kind, x, y, targetX, targetY)` — all public.
 - Reducers: `chooseFaction(faction)` (one player per faction, spawns base + faction peons + starting kWh), `moveUnit(unitId, x, y)` (owner only, clamped to map), `setName(name)`. Lifecycle: disconnect forfeits the seat (units and base removed).
-- Rules: pure functions in `server/src/rules/` ([ADR 0004](decisions/0004-pure-rules-and-content-driven-balance.md)); factions in `content/factions.json`.
+- Rules: pure functions in `server/src/rules/` ([ADR 0005](decisions/0005-pure-rules-and-content-driven-balance.md)); factions in `content/factions.json`.
 - Public HTTP surface (nginx): `POST /v1/identity/websocket-token`, `GET /v1/database/<db>/subscribe` (websocket). Everything else under `/v1/` is 403.
 
 ## Conventions

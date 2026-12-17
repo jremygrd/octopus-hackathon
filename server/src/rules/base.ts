@@ -1,4 +1,4 @@
-// The base ("prise"): construction then upkeep. Pure: no SpacetimeDB imports (ADR 0004).
+// The base ("prise"): construction then upkeep. Pure: no SpacetimeDB imports (ADR 0005).
 import { factionDef, BASE, type FactionId } from './factions';
 
 export interface BaseState {
