@@ -10,9 +10,12 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export default __t.row({
-  identity: __t.identity().primaryKey(),
-  name: __t.string(),
-  color: __t.u32(),
-  online: __t.bool(),
-});
+export default {
+  code: __t.string(),
+  kind: __t.string(),
+  value: __t.string(),
+  ids: __t.array(__t.u32()),
+  target: __t.u32(),
+  x: __t.f64(),
+  y: __t.f64(),
+};

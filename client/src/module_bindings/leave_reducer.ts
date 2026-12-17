@@ -11,7 +11,5 @@ import {
 } from "spacetimedb";
 
 export default {
-  unitId: __t.u64(),
-  x: __t.f32(),
-  y: __t.f32(),
+  code: __t.string(),
 };

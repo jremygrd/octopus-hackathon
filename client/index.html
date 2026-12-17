@@ -2,18 +2,146 @@
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Surge</title>
-    <link rel="stylesheet" href="/src/style.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ef662e' d='M17 0 3 19h11l-2 13 17-20H18z'/%3E%3C/svg%3E"
+    />
+    <title>Surge · La guerre des concessions</title>
+    <meta name="theme-color" content="#172936" />
   </head>
   <body>
-    <canvas id="game"></canvas>
-    <div id="hud">
-      <h1>Surge</h1>
-      <p id="status">Connexion…</p>
-      <p id="players"></p>
-      <p class="help">Clic gauche : sélectionner tes unités (glisser pour une zone) · Clic droit : déplacer · Molette : zoom</p>
-    </div>
+    <main id="app">
+      <section id="field">
+        <header>
+          <h1>SU<span>R</span>GE</h1>
+          <div id="brand">Guerre des concessions</div>
+          <span id="sector">SECTEUR 101</span>
+        </header>
+        <div id="sky">
+          <canvas
+            id="terrain"
+            aria-label="Plateau désertique de Surge"
+          ></canvas>
+          <div id="markers"></div>
+          <div id="radar">
+            <canvas
+              id="minimap"
+              width="512"
+              height="512"
+              aria-label="Mini-carte tactique"
+              title="Clic gauche pour déplacer la caméra, clic droit pour envoyer tes unités"
+            ></canvas>
+            <button id="home" title="Recentrer la caméra sur ton QG">
+              ⌖　QG <span>ESPACE</span>
+            </button>
+          </div>
+        </div>
+        <div id="loadout" aria-live="polite"></div>
+      </section>
+      <aside id="lobby">
+        <div id="connection"><i></i><span>Connexion au réseau…</span></div>
+        <div id="setup">
+          <h2>Bureau des concessions</h2>
+          <p>Choisis ta compagnie ou laisse tourner la roue.</p>
+          <div id="dial">
+            <div id="wheel"><b>EDF</b><b>Total</b><b>Octopus</b></div>
+            <div class="bolt">ϟ</div>
+            <div class="needle"></div>
+          </div>
+          <div id="choices" class="trio"></div>
+          <button id="spin" class="link">⟳　Tirer au sort</button>
+          <label for="nick">Indicatif</label>
+          <input
+            id="nick"
+            maxlength="18"
+            autocomplete="off"
+            placeholder="Ton pseudo"
+          />
+          <button id="create" class="primary" disabled>
+            Créer un salon　→
+          </button>
+          <div class="join">
+            <input
+              id="code"
+              maxlength="5"
+              autocomplete="off"
+              placeholder="CODE"
+              aria-label="Code du salon"
+            /><button id="join" disabled>Rejoindre</button>
+          </div>
+        </div>
+        <div id="waiting" hidden>
+          <label>Code du salon</label>
+          <h2 id="room"></h2>
+          <button id="copy">Copier le lien</button>
+          <div id="seats"></div>
+          <p>
+            Les pilotes IA prennent les places libres. Construis une usine avec
+            ton ouvrier, produis des unités et détruis les QG adverses. Envoie
+            un éclaireur explorer les zones d’ombre. Clic gauche pour
+            sélectionner, clic droit pour donner un ordre.
+          </p>
+          <button id="start" class="primary">Lancer la partie　→</button>
+          <button class="exit link">Quitter le salon</button>
+        </div>
+        <div id="result" hidden>
+          <label>Fin de concession</label>
+          <h2 id="win"></h2>
+          <p id="scores"></p>
+          <button class="exit primary">Retour au lobby</button>
+        </div>
+      </aside>
+      <section id="hud" hidden>
+        <div id="top">
+          <div id="stock"></div>
+          <div id="teams" class="trio"></div>
+          <div id="timebar">
+            <b id="clock"></b>
+            <button
+              id="sound"
+              title="Activer les sons"
+              aria-label="Effets sonores"
+              aria-pressed="false"
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 9h4l5-4v14l-5-4H3z" />
+                <path class="off" d="M16 10l5 5m0-5-5 5" />
+                <path class="on" d="M16 8q3 4 0 8m3-11q6 7 0 14" />
+              </svg></button
+            ><button
+              class="exit"
+              title="Quitter la partie"
+              aria-label="Quitter la partie"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+        <div id="controls">
+          <div id="pilot">
+            <label id="company"></label><strong id="action"></strong
+            ><small id="health"></small>
+          </div>
+          <div id="orders"></div>
+          <div id="goal">
+            <label>Détruis les QG adverses</label><strong id="hint"></strong
+            ><small id="detail"></small>
+          </div>
+        </div>
+      </section>
+      <output id="message" role="status" hidden></output>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

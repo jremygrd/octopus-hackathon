@@ -1,0 +1,696 @@
+import * as T from 'three'
+import { mapScale, extent } from '../../server/src/navigation'
+import { visible } from '../../server/src/vision'
+import { sounds } from './sound'
+import { effects } from './effects'
+import { radar } from './radar'
+import { base, colors, group, planet, truck, drone, structure } from './models'
+import {
+  maxHp,
+  mobile,
+  stats,
+  placement,
+  costTime,
+  type Point,
+  type Entity,
+  type Match,
+  type Order,
+} from '../../server/src/game'
+
+export function world(
+  canvas: HTMLCanvasElement,
+  overlay: HTMLElement,
+  send: (o: Order) => void,
+  changed: () => void,
+  notify: (message: string) => void,
+) {
+  const gl = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
+  gl.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  gl.shadowMap.enabled = true
+  gl.shadowMap.type = T.PCFSoftShadowMap
+  const scene = new T.Scene(),
+    camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 1350)
+  camera.position.set(0, 400, 600)
+  camera.lookAt(0, 0, 0)
+  const sun = new T.DirectionalLight(0xffefd7, 2.38)
+  sun.position.set(180, 320, 100)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  Object.assign(sun.shadow.camera, {
+    left: -155 * mapScale,
+    right: 155 * mapScale,
+    top: 155 * mapScale,
+    bottom: -155 * mapScale,
+    near: 1,
+    far: 900,
+  })
+  sun.shadow.normalBias = 0.09
+  scene.add(sun, new T.HemisphereLight(0xfffaff, 0xffd0b1, 1.82))
+  const ground = new T.Mesh(
+    new T.PlaneGeometry(800, 800),
+    new T.ShadowMaterial({ opacity: 0.16 }),
+  )
+  ground.rotation.x = -Math.PI / 2
+  ground.position.y = -12.1
+  ground.receiveShadow = true
+  scene.add(ground)
+  const land = group(scene)
+  const fx = effects(scene, overlay)
+  const playSound = sounds()
+  function clear(g: T.Group) {
+    g.traverse((o) => {
+      if (o instanceof T.Mesh) o.geometry.dispose()
+    })
+    g.clear()
+  }
+  let m: Match,
+    local = -1,
+    playing = false,
+    ids: number[] = [],
+    mode = '',
+    zoom = 1
+  const pan = { x: 0, y: 0 }
+  function fit() {
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight
+    if (!w || !h) return
+    const width = (Math.max(266, (170 * w) / h) * mapScale) / zoom
+    camera.left = -width / 2
+    camera.right = width / 2
+    camera.top = ((width / 2) * h) / w
+    camera.bottom = -camera.top
+    camera.updateProjectionMatrix()
+    gl.setSize(w, h, false)
+  }
+  function focus(p: Point) {
+    pan.x = p.x
+    pan.y = p.y
+    clampPan()
+  }
+  function home() {
+    const base = m.entities.find((e) => e.kind === 'hq' && e.team === local)
+    if (!base) return
+    zoom = 3.25
+    fit()
+    focus({ x: base.x * 0.84, y: base.y * 0.84 })
+  }
+  document.getElementById('home')!.onclick = home
+  const chart = radar(focus, (p) => {
+    const lead = current()[0]
+    if (!lead || (mode && mode !== 'advance')) return
+    if (mobile(lead)) command(mode || 'move', '', p)
+    else if (['hq', 'factory'].includes(lead.kind)) command('rally', '', p)
+  })
+  new ResizeObserver(fit).observe(canvas)
+  function tag(cls: string) {
+    const el = document.createElement('span')
+    el.className = cls
+    overlay.append(el)
+    return el
+  }
+  const marquee = tag('marquee'),
+    ping = tag('ping'),
+    flag = tag('flag')
+  marquee.hidden = ping.hidden = flag.hidden = true
+  const deposits: HTMLElement[] = []
+  function ring(parent: T.Object3D, r: number, color: number, fill = false) {
+    const obj = new T.Mesh(
+      new T.RingGeometry(fill ? 0 : r - 0.55, r, 48),
+      new T.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: fill ? 0.55 : 1,
+        side: T.DoubleSide,
+        depthWrite: false,
+      }),
+    )
+    obj.position.y = 0.2
+    obj.rotation.x = -Math.PI / 2
+    parent.add(obj)
+    return obj
+  }
+  const ghost = ring(scene, 1, 0x52ffa4, true)
+  ghost.visible = false
+  function make(e: Entity) {
+    const root = group(scene, e.x, 0, e.y),
+      body = group(root),
+      i = e.team
+    let fans: T.Group[] = []
+    if (e.kind === 'hq') {
+      fans = base(body, i, playing ? 0 : 1, false)
+      body.scale.setScalar(playing ? 0.82 : 1)
+    } else if (e.kind === 'worker') {
+      drone(body, i)
+      body.position.y = 2.4
+      body.scale.setScalar(i === 2 ? 1 : 1.3)
+    } else if (mobile(e)) {
+      truck(body, i, e.kind === 'tank')
+      body.scale.setScalar(e.kind === 'tank' ? 0.82 : 0.68)
+    } else fans = structure(body, i, e.kind)
+    const size = body.scale.y
+    const halo = ring(root, stats[e.kind].r + 1.25, 0x26ffba)
+    const label = tag('entity c' + i)
+    label.dataset.id = String(e.id)
+    label.dataset.team = String(i)
+    label.dataset.kind = e.kind
+    const bar = document.createElement('i')
+    label.append(bar)
+    const beam = new T.Mesh(
+      new T.CylinderGeometry(0.31, 0.31, 1, 5),
+      new T.MeshBasicMaterial({ color: colors[i] }),
+    )
+    const ore = new T.Mesh(
+      new T.OctahedronGeometry(1.05),
+      new T.MeshBasicMaterial({ color: 0xffbd36 }),
+    )
+    ore.visible = false
+    root.add(ore)
+    const core = new T.Mesh(
+      new T.CylinderGeometry(0.13, 0.13, 1, 5),
+      new T.MeshBasicMaterial({ color: 0xfff9d1 }),
+    )
+    beam.material.transparent = true
+    beam.material.depthWrite = false
+    core.material.transparent = true
+    core.material.depthWrite = false
+    core.renderOrder = 1
+    beam.add(core)
+    beam.visible = false
+    scene.add(beam)
+    return {
+      root,
+      body,
+      halo,
+      label,
+      bar,
+      size,
+      fans,
+      beam,
+      e,
+      screen: { x: 0, y: 0 },
+      until: 0,
+      ore,
+      core,
+      flash: 0,
+      fired: -1,
+    }
+  }
+  const actors = new Map<number, ReturnType<typeof make>>()
+  function remove(id: number) {
+    const a = actors.get(id)!
+    clear(a.root)
+    a.halo.material.dispose()
+    a.label.remove()
+    scene.remove(a.root, a.beam)
+    a.ore.material.dispose()
+    a.core.material.dispose()
+    a.core.geometry.dispose()
+    a.beam.geometry.dispose()
+    a.beam.material.dispose()
+    actors.delete(id)
+  }
+  function update(next: Match, team: number) {
+    const fresh = m?.board !== next.board || m.phase !== next.phase
+    m = next
+    local = team
+    playing = m.phase === 'playing'
+    if (fresh) {
+      fx.clear()
+      for (const id of actors.keys()) remove(id)
+      deposits.splice(0).forEach((d) => d.remove())
+      clear(land)
+      planet(land, m.board, m.seed)
+      if (playing) (land.children[0] as T.Mesh).material = chart.surface
+      m.mines.forEach((_, i) => {
+        const d = tag('deposit')
+        d.dataset.mine = String(i)
+        deposits.push(d)
+      })
+      zoom = 1
+      pan.x = pan.y = 0
+      mode = ''
+      ids = []
+      ghost.visible = false
+      marquee.hidden = true
+      fit()
+      const builder =
+        m.entities.find(
+          (e) => e.team === team && e.kind === 'worker' && e.mode === 'idle',
+        ) ?? m.entities.find((e) => e.team === team && e.kind === 'hq')
+      if (playing && builder) {
+        ids = [builder.id]
+        home()
+      }
+    }
+    if (playing) chart.refresh(m, local)
+    for (const [id, a] of actors) {
+      if (m.entities.some((e) => e.id === id)) continue
+      if (
+        playing &&
+        (a.e.team === local || m.entities.some((e) => e.shot === id))
+      ) {
+        fx.flash(a.e, 5, 0xff9635, mobile(a.e) ? 21 : 40, 390)
+        playSound('boom')
+        fx.burst(a.e, 4, 0xff6829, 22, 42)
+        fx.pulse(a.e, 0xffcb71, mobile(a.e) ? 8 : 17, 510)
+      }
+      remove(id)
+    }
+    ids = ids.filter((id) => actors.has(id) || fresh)
+    if (
+      !ids.length ||
+      (mode &&
+        mode !== 'advance' &&
+        !current().some((e) => e.kind === 'worker'))
+    )
+      mode = ''
+    deposits.forEach((d, i) => {
+      d.hidden = !playing || !visible(m.entities, local, m.board.nodes[i + 3])
+      d.textContent = m.mines[i] ? '◆ ' + m.mines[i] : 'Épuisé'
+    })
+    let delivered = 0
+    const now = performance.now()
+    for (const e of m.entities) {
+      const a = actors.get(e.id) ?? make(e)
+      actors.set(e.id, a)
+      const last = a.e
+      if (playing && last.hp > e.hp) {
+        a.flash = now + 145
+        fx.flash(e, mobile(e) ? 2.7 : 6, 0xff8745, mobile(e) ? 12 : 22, 260)
+        fx.burst(e, mobile(e) ? 2.7 : 6, 0xff5523, 12, 15)
+        fx.pulse(e, 0xff8244, stats[e.kind].r + 2)
+        fx.caption(e, mobile(e) ? 5 : 14, '−' + (last.hp - e.hp), 'damage')
+      }
+      if (e.team === local && e.kind === 'worker' && playing) {
+        if (last.cargo && !e.cargo) delivered += last.cargo
+        if (e.mode === 'mine' && e.work !== last.work && (e.work || e.cargo)) {
+          const mine = m.board.nodes[3 + e.target]
+          const contact = {
+            x: mine.x * 0.6 + e.x * 0.4,
+            y: mine.y * 0.6 + e.y * 0.4,
+          }
+          fx.flash(contact, 5, 0xffdc5c, 10, 300)
+          fx.burst(contact, 5, 0xffda4a, 9, 7)
+          if (e.work === 1) playSound('drill')
+          if (e.cargo) fx.pulse(mine, 0xffe98a, 7)
+        }
+      }
+      a.e = e
+      a.label.hidden = !playing
+      a.label.dataset.mode = e.mode
+      a.label.dataset.hp = String(e.hp)
+      a.bar.className = e.mode === 'site' ? 'construction' : ''
+      const fraction =
+        e.mode === 'site' ? e.work / costTime(e.kind) : e.hp / maxHp(e)
+      a.bar.style.setProperty('--health', 100 * fraction + '%')
+      a.body.scale.y = a.size * (e.mode === 'site' ? 0.2 + 0.8 * fraction : 1)
+      const hit = m.entities.find((u) => u.id === e.shot)
+      if (hit && a.fired !== m.step) {
+        a.fired = m.step
+        const start = new T.Vector3(e.x, e.kind === 'tower' ? 8 : 3, e.y),
+          end = new T.Vector3(hit.x, mobile(hit) ? 2 : 4, hit.y)
+        const delta = end.clone().sub(start)
+        a.beam.position.lerpVectors(start, end, 0.5)
+        a.beam.scale.y = delta.length()
+        a.beam.quaternion.setFromUnitVectors(
+          new T.Vector3(0, 1, 0),
+          delta.normalize(),
+        )
+        a.beam.material.color.setHex(colors[e.team])
+        a.until = now + 190
+        playSound('shot')
+        fx.flash(e, start.y, colors[e.team], 11, 180)
+        fx.burst(e, start.y, colors[e.team], 7, 7)
+        if (mobile(e) || e.kind === 'tower')
+          a.body.rotation.y = Math.atan2(delta.x, delta.z)
+      }
+    }
+    if (delivered) {
+      const h = m.entities.find((e) => e.kind === 'hq' && e.team === local)
+      if (h) {
+        playSound('ore')
+        fx.caption(h, 15, '+' + delivered + ' ◆', 'delivery')
+        fx.pulse(h, 0xffdb66, 14, 500)
+      }
+    }
+  }
+  function current() {
+    return m.entities.filter((u) => ids.includes(u.id))
+  }
+  function select(list: number[]) {
+    ids = [...new Set(list)]
+    mode = ''
+    changed()
+  }
+  function command(
+    kind: string,
+    value = '',
+    p: Point = { x: 0, y: 0 },
+    target = 0,
+    list = ids,
+  ) {
+    if (list.length) send({ kind, value, x: p.x, y: p.y, target, ids: list })
+    mode = ''
+    changed()
+  }
+  function setMode(s: string) {
+    mode = mode === s ? '' : s
+    changed()
+  }
+  const scale = () => canvas.clientWidth / (camera.right - camera.left)
+  const tilt = 2 / Math.sqrt(13)
+  const screen = (p: Point, height = 0) => ({
+    x: canvas.clientWidth / 2 + (p.x - pan.x) * scale(),
+    y:
+      canvas.clientHeight / 2 +
+      ((p.y - pan.y) * tilt - (height * 3) / Math.sqrt(13)) * scale(),
+  })
+  const groundAt = (p: Point) => ({
+    x: (p.x - canvas.clientWidth / 2) / scale() + pan.x,
+    y: (p.y - canvas.clientHeight / 2) / scale() / tilt + pan.y,
+  })
+  function position(el: HTMLElement, p: Point) {
+    el.style.left = p.x + 'px'
+    el.style.top = p.y + 'px'
+  }
+  function hitTest(p: Point) {
+    let best = Infinity,
+      unit: Entity | undefined,
+      mine = -1
+    for (const { e, screen: s } of actors.values()) {
+      const r = Math.max(10, scale() * (stats[e.kind].r + 0.8))
+      const d = Math.hypot(s.x - p.x, s.y - p.y)
+      if (d < r && d < best) {
+        unit = e
+        best = d
+      }
+    }
+    for (let i = 0; i < m.mines.length; i++) {
+      if (deposits[i].hidden) continue
+      const s = screen(m.board.nodes[i + 3], 4),
+        dx = Math.abs(s.x - p.x),
+        dy = Math.abs(s.y - p.y)
+      const d = Math.hypot(dx, dy)
+      if (
+        dx < deposits[i].offsetWidth / 2 &&
+        Math.abs(screen(m.board.nodes[i + 3], 12).y - p.y) <
+          deposits[i].offsetHeight / 2
+      )
+        return { mine: i, unit: undefined }
+      if (d < Math.max(10, scale() * 5.5) && d < best) {
+        mine = i
+        best = d
+        unit = undefined
+      }
+    }
+    return { unit, mine }
+  }
+  let cursor: Point | undefined,
+    down: Point | undefined,
+    dragging = false,
+    panStart: Point | undefined
+  function point(evt: MouseEvent) {
+    const r = canvas.getBoundingClientRect()
+    return { x: evt.clientX - r.left, y: evt.clientY - r.top }
+  }
+  canvas.ondblclick = (e) => {
+    if (!playing || mode || e.shiftKey) return
+    const { unit } = hitTest(point(e))
+    if (unit?.team === local && mobile(unit))
+      select(
+        m.entities
+          .filter((u) => u.team === local && u.kind === unit.kind)
+          .map((u) => u.id),
+      )
+  }
+  canvas.oncontextmenu = (e) => e.preventDefault()
+  canvas.onpointerdown = (e) => {
+    if (!playing) return
+    canvas.setPointerCapture(e.pointerId)
+    down = cursor = point(e)
+    dragging = false
+    if (e.button === 1) panStart = { ...pan }
+  }
+  canvas.onpointermove = (e) => {
+    cursor = point(e)
+    if (!down) return
+    const dx = cursor.x - down.x,
+      dy = cursor.y - down.y
+    if (e.buttons === 2 && !panStart && Math.hypot(dx, dy) > 6)
+      panStart = { ...pan }
+    if (panStart) {
+      pan.x = panStart.x - dx / scale()
+      pan.y = panStart.y - dy / scale() / tilt
+      clampPan()
+      return
+    }
+    if (e.buttons === 1 && !mode && Math.hypot(dx, dy) > 5) {
+      dragging = true
+      marquee.hidden = false
+      position(marquee, {
+        x: (cursor.x + down.x) / 2,
+        y: (cursor.y + down.y) / 2,
+      })
+      marquee.style.width = Math.abs(dx) + 'px'
+      marquee.style.height = Math.abs(dy) + 'px'
+    }
+  }
+  canvas.onpointercancel = () => {
+    down = panStart = undefined
+    marquee.hidden = true
+  }
+  canvas.onpointerleave = () => {
+    cursor = undefined
+  }
+  canvas.onpointerup = (e) => {
+    const start = down,
+      panning = !!panStart
+    down = panStart = undefined
+    marquee.hidden = true
+    if (!start || !playing || panning || e.button === 1) return
+    const p = point(e),
+      world = groundAt(p)
+    const { unit, mine } = hitTest(p)
+    const own = unit?.team === local
+    if (dragging) {
+      const list = [...actors.values()]
+        .filter(
+          (a) =>
+            a.e.team === local &&
+            mobile(a.e) &&
+            (a.screen.x - start.x) * (a.screen.x - p.x) <= 0 &&
+            (a.screen.y - start.y) * (a.screen.y - p.y) <= 0,
+        )
+        .map((a) => a.e.id)
+      select(
+        e.shiftKey
+          ? current()
+              .filter(mobile)
+              .map((e) => e.id)
+              .concat(list)
+          : list,
+      )
+      return
+    }
+    if (e.button === 2 && mode) {
+      setMode('')
+      return
+    }
+    const group = current(),
+      first = group[0]
+    if (mode && mode !== 'advance') {
+      if (!placement(m, mode, world))
+        return notify('Choisis un espace libre sur le sable')
+      const builder = group.find((u) => u.kind === 'worker')
+      if (builder) command('build', mode, world, 0, [builder.id])
+      return
+    }
+    if (
+      !mode &&
+      e.button === 0 &&
+      (e.pointerType !== 'touch' || own || !first)
+    ) {
+      if (own && unit) {
+        if (e.shiftKey && mobile(unit))
+          select(
+            ids.includes(unit.id)
+              ? ids.filter((id) => id !== unit.id)
+              : group
+                  .filter(mobile)
+                  .map((e) => e.id)
+                  .concat(unit.id),
+          )
+        else select([unit.id])
+      } else select([])
+      return
+    }
+    if (!first) return
+    ping.hidden = false
+    position(ping, p)
+    ping.classList.toggle('hostile', (!!unit && !own) || !!mode)
+    ping.getAnimations().forEach((a) => a.cancel())
+    ping.animate(
+      [
+        { opacity: 1, scale: '1.8' },
+        { opacity: 0, scale: '.55' },
+      ],
+      { duration: 540, fill: 'forwards' },
+    )
+    if (!mobile(first)) {
+      if (['factory', 'hq'].includes(first.kind)) command('rally', '', world)
+    } else if (unit && !own) command('attack', '', world, unit.id)
+    else if (mode) command(mode, '', world)
+    else if (unit?.mode === 'site') command('resume', '', world, unit.id)
+    else if (mine >= 0 && group.some((u) => u.kind === 'worker'))
+      command('mine', '', world, mine)
+    else command('move', '', world)
+  }
+  function clampPan() {
+    const limit = extent * (1 - 1 / zoom)
+    pan.x = T.MathUtils.clamp(pan.x, -limit, limit)
+    pan.y = T.MathUtils.clamp(pan.y, -limit, limit)
+  }
+  const keys = new Set<string>()
+  window.addEventListener('keydown', (e) => {
+    if (
+      !playing ||
+      !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)
+    )
+      return
+    e.preventDefault()
+    keys.add(e.key)
+  })
+  window.addEventListener('keyup', (e) => keys.delete(e.key))
+  window.addEventListener('blur', () => keys.clear())
+  let prev = 0
+  canvas.onwheel = (e) => {
+    if (!playing) return
+    e.preventDefault()
+    const p = point(e),
+      before = groundAt(p)
+    zoom = T.MathUtils.clamp(zoom * Math.exp(-e.deltaY * 0.0015), 1, 6)
+    fit()
+    const after = groundAt(p)
+    pan.x += before.x - after.x
+    pan.y += before.y - after.y
+    clampPan()
+  }
+  function frame(now: number) {
+    requestAnimationFrame(frame)
+    if (!m) return
+    const delta = Math.min(60, now - prev) * 0.16
+    prev = now
+    if (playing && keys.size) {
+      pan.x +=
+        delta * (Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft')))
+      pan.y +=
+        delta * (Number(keys.has('ArrowDown')) - Number(keys.has('ArrowUp')))
+      clampPan()
+    }
+    if (playing) chart.draw(pan, camera.right * 2, (2 * camera.top) / tilt)
+    camera.position.set(pan.x, 400, 600 + pan.y)
+    const hovering = playing && cursor ? hitTest(cursor).unit : undefined
+    canvas.style.cursor = panStart
+      ? 'grabbing'
+      : mode
+        ? 'crosshair'
+        : hovering
+          ? 'pointer'
+          : 'default'
+    ghost.visible = playing && !!cursor && !!mode && mode !== 'advance'
+    if (ghost.visible) {
+      const p = groundAt(cursor!)
+      ghost.position.set(p.x, 0.25, p.y)
+      ghost.scale.setScalar(stats[mode].r)
+      ghost.material.color.setHex(placement(m, mode, p) ? 0x22ed9b : 0xf32a29)
+    }
+    flag.hidden = true
+    for (const a of actors.values()) {
+      const { e, root, body, bar, label } = a,
+        selected = ids.includes(e.id)
+      const v = root.position,
+        dx = e.x - v.x,
+        dz = e.y - v.z
+      if (mobile(e) && Math.hypot(dx, dz) > 0.1) {
+        body.rotation.y = Math.atan2(dx, dz)
+        v.x += dx * 0.32
+        v.z += dz * 0.32
+      }
+      if (e.kind === 'worker')
+        body.position.y = 2.4 + Math.sin(now * 0.004 + e.id) * 0.34
+      for (const fan of a.fans) fan.rotation.z = now * 0.0015
+      a.halo.visible = playing && (selected || hovering === e)
+      a.halo.material.color.setHex(
+        e.team !== local ? 0xff492b : selected ? 0x00e69c : 0xffffff,
+      )
+      const mining = playing && e.mode === 'mine' && e.work > 0
+      a.ore.visible = playing && !!e.cargo
+      if (a.ore.visible) {
+        a.ore.position.y = 5 + Math.cos(now * 0.006) * 0.35
+        a.ore.rotation.y = now * 0.005
+      }
+      if (mining) {
+        const mine = m.board.nodes[3 + e.target]
+        const start = new T.Vector3(v.x, body.position.y, v.z)
+        const end = new T.Vector3(
+          mine.x * 0.6 + e.x * 0.4 + 0.45 * Math.sin(now * 0.018 + e.id),
+          5 + Math.cos(now * 0.014),
+          mine.y * 0.6 + e.y * 0.4,
+        )
+        const delta = end.clone().sub(start)
+        a.beam.position.lerpVectors(start, end, 0.5)
+        a.beam.scale.y = delta.length()
+        a.beam.quaternion.setFromUnitVectors(
+          new T.Vector3(0, 1, 0),
+          delta.normalize(),
+        )
+        a.beam.material.color.setHex(0xff9b18)
+        body.rotation.y = Math.atan2(delta.x, delta.z)
+      }
+      a.beam.visible = mining || now < a.until
+      a.beam.scale.x = a.beam.scale.z = mining
+        ? 1 + 0.22 * Math.sin(now * 0.036)
+        : 0.55 + 1.25 * Math.max(0, (a.until - now) / 190)
+      if (mobile(e)) {
+        const kick = Math.max(0, (a.until - now) / 190)
+        const shake = Math.max(0, (a.flash - now) / 145)
+        body.position.x =
+          -Math.sin(body.rotation.y) * kick +
+          Math.sin(now * 0.11) * shake * 0.55
+        body.position.z = -Math.cos(body.rotation.y) * kick
+      }
+      if (!playing) continue
+      const h = mobile(e) ? 2.4 : e.kind === 'hq' ? 6 : 4
+      a.screen = screen({ x: v.x, y: v.z }, h)
+      position(label, a.screen)
+      label.classList.toggle('chosen', selected)
+      bar.style.bottom = Math.round((h + 1) * scale() + 4) + 'px'
+      bar.hidden = mobile(e) && !selected && hovering !== e && e.hp === maxHp(e)
+      if (
+        selected &&
+        !mobile(e) &&
+        (e.kind === 'hq' || e.kind === 'factory') &&
+        Math.hypot(e.x - e.dest.x, e.y - e.dest.y) > stats[e.kind].r
+      ) {
+        flag.hidden = false
+        position(flag, screen(e.dest))
+      }
+    }
+    if (playing)
+      deposits.forEach((d, i) => position(d, screen(m.board.nodes[i + 3], 12)))
+    fx.animate(now, screen)
+    gl.render(scene, camera)
+  }
+  requestAnimationFrame(frame)
+  return {
+    update,
+    home,
+    current,
+    select,
+    setMode,
+    command,
+    get mode() {
+      return mode
+    },
+  }
+}

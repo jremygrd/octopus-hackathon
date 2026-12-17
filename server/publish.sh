@@ -3,7 +3,7 @@
 # Breaking schema changes wipe the game data (--delete-data=on-conflict): fine for a hackathon, never for real users.
 set -eu
 SERVER="${SPACETIME_SERVER:-http://spacetimedb:3000}"
-DB="${SPACETIME_DB:-octopus}"
+DB="${SPACETIME_DB:-surge-frontier}"
 
 i=0
 until spacetime server ping "$SERVER" >/dev/null 2>&1; do

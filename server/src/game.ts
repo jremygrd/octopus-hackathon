@@ -1,0 +1,553 @@
+import { visible } from './vision.ts'
+import { equipment } from './equipment.ts'
+import {
+  clear,
+  dist,
+  free,
+  inside,
+  route,
+  type Disk,
+  type Point,
+} from './navigation.ts'
+export type { Point }
+export type Board = { nodes: Point[]; rocks: Disk[] }
+export type Crew = {
+  alive: boolean
+  owner: string
+  name: string
+  metal: number
+  energy: number
+}
+export type Entity = Point & {
+  id: number
+  team: number
+  kind: string
+  hp: number
+  mode: string
+  target: number
+  dest: Point
+  path: Point[]
+  cargo: number
+  work: number
+  queue: string[]
+  cool: number
+  shot: number
+}
+export type Match = {
+  code: string
+  seed: number
+  board: Board
+  players: Crew[]
+  mines: number[]
+  entities: Entity[]
+  nextId: number
+  phase: string
+  step: number
+  winner: number
+}
+export const ticks = 5
+export const names = ['EDF', 'Total', 'Octopus']
+export const products = ['Uranium', 'Pétrole', 'Vent']
+export const plants = ['Centrale', 'Raffinerie', 'Éolienne']
+export const cap = 32
+export const stats: Record<
+  string,
+  {
+    r: number
+    hp: number
+    time: number
+    metal: number
+    energy: number
+    speed: number
+    range: number
+  }
+> = {
+  hq: { r: 10, hp: 950, time: 0, metal: 0, energy: 0, speed: 0, range: 0 },
+  factory: {
+    r: 7,
+    hp: 480,
+    time: 8,
+    metal: 140,
+    energy: 0,
+    speed: 0,
+    range: 0,
+  },
+  plant: { r: 5, hp: 260, time: 5, metal: 80, energy: 0, speed: 0, range: 0 },
+  tower: {
+    r: 4,
+    hp: 310,
+    time: 6,
+    metal: 100,
+    energy: 30,
+    speed: 0,
+    range: 24,
+  },
+  worker: { r: 2, hp: 60, time: 4, metal: 45, energy: 0, speed: 11, range: 5 },
+  scout: { r: 2, hp: 85, time: 4, metal: 55, energy: 0, speed: 14, range: 13 },
+  tank: { r: 3, hp: 180, time: 7, metal: 90, energy: 35, speed: 8, range: 18 },
+}
+export const mobile = (e: Entity) => !!stats[e.kind].speed
+export const maxHp = (e: Entity) =>
+  e.kind === 'tank' ? equipment[e.team].hp : stats[e.kind].hp
+export const costTime = (kind: string) => stats[kind].time * ticks
+export const priceOk = (p: Crew, kind: string) =>
+  p.metal >= stats[kind].metal && p.energy >= stats[kind].energy
+export const empty = (): Crew => ({
+  alive: true,
+  owner: '',
+  name: '',
+  metal: 320,
+  energy: 0,
+})
+const pos = (p: Point) => ({ x: p.x, y: p.y })
+function spawn(m: Match, team: number, kind: string, p: Point) {
+  const e: Entity = {
+    ...pos(p),
+    id: m.nextId++,
+    team,
+    kind,
+    hp: 0,
+    mode: 'idle',
+    target: 0,
+    dest: pos(p),
+    path: [],
+    cargo: 0,
+    work: 0,
+    queue: [],
+    cool: 0,
+    shot: 0,
+  }
+  e.hp = maxHp(e)
+  m.entities.push(e)
+  return e
+}
+export function obstacles(m: Match): Disk[] {
+  return [
+    ...m.board.rocks.map((w) => ({ ...w, r: w.r + 1.5 })),
+    ...m.board.nodes.slice(3).map((p) => ({ ...p, r: 5 })),
+    ...m.entities
+      .filter((e) => !mobile(e))
+      .map((e) => ({ ...pos(e), r: stats[e.kind].r + 1.5 })),
+  ]
+}
+function assign(e: Entity, mode: string, point: Point = e, target = 0) {
+  e.mode = mode
+  e.target = target
+  e.dest = pos(point)
+  e.path = []
+  e.work = 0
+}
+export function initial(code: string, seed: number, board: Board): Match {
+  const m: Match = {
+    code,
+    seed,
+    board,
+    players: names.map(empty),
+    mines: [1800, 1800, 1800, 6000, 6000, 6000],
+    entities: [],
+    nextId: 1,
+    phase: 'lobby',
+    step: 0,
+    winner: -1,
+  }
+  board.nodes.slice(0, 3).forEach((b, i) => spawn(m, i, 'hq', b))
+  const walls = obstacles(m)
+  for (let i = 0; i < 3; i++) {
+    const h = board.nodes[i],
+      mine = board.nodes[i + 3],
+      a = Math.atan2(mine.y - h.y, mine.x - h.x)
+    for (const [j, offset] of [-1.4, -0.23, 0.23, 1.4].entries()) {
+      const p = free(
+        {
+          x: h.x + 14 * Math.cos(a + offset),
+          y: h.y + 14 * Math.sin(a + offset),
+        },
+        walls,
+      )!
+      const u = spawn(m, i, j === 3 ? 'scout' : 'worker', p)
+      if (j === 1 || j === 2) assign(u, 'mine', mine, i)
+    }
+  }
+  return m
+}
+export function placement(m: Match, kind: string, p: Point) {
+  const r = stats[kind].r
+  return (
+    inside(p, r + 1) &&
+    obstacles(m).every((w) => dist(p, w) > w.r + r + 3) &&
+    m.entities.every((e) => !mobile(e) || dist(p, e) > r + 1.6)
+  )
+}
+export type Order = Point & {
+  kind: string
+  value: string
+  ids: number[]
+  target: number
+}
+export function order(m: Match, team: number, o: Order): string {
+  const { kind, value, ids, target } = o
+  if (
+    m.phase !== 'playing' ||
+    !Number.isFinite(o.x) ||
+    !Number.isFinite(o.y) ||
+    ids.length > cap
+  )
+    return 'Ordre invalide'
+  const group = m.entities.filter((e) => e.team === team && ids.includes(e.id))
+  const u = group[0],
+    p = m.players[team]
+  if (!u || group.length !== new Set(ids).size) return 'Sélection indisponible'
+  if (kind === 'build' || kind === 'train') {
+    const build = kind === 'build'
+    if (
+      build
+        ? u.kind !== 'worker' || !['plant', 'factory', 'tower'].includes(value)
+        : u.mode === 'site' ||
+          !(u.kind === 'hq'
+            ? value === 'worker'
+            : u.kind === 'factory' && ['scout', 'tank'].includes(value))
+    )
+      return 'Production impossible'
+    if (!priceOk(p, value)) return 'Ressources insuffisantes'
+    if (build) {
+      if (!placement(m, value, o)) return 'Emplacement occupé ou hors carte'
+      if (m.entities.filter((e) => e.team === team && !mobile(e)).length >= 16)
+        return 'Limite de bâtiments atteinte'
+      if (!route(u, o, obstacles(m)).length) return 'Chantier inaccessible'
+      const site = spawn(m, team, value, o)
+      site.mode = 'site'
+      site.hp = Math.ceil(maxHp(site) * 0.2)
+      assign(u, 'build', site, site.id)
+    } else {
+      if (u.queue.length >= 5) return 'File complète'
+      if (
+        m.entities.reduce(
+          (n, e) =>
+            n + (e.team === team ? (mobile(e) ? 1 : e.queue.length) : 0),
+          0,
+        ) >= cap
+      )
+        return 'Limite de population atteinte'
+      u.queue.push(value)
+    }
+    p.metal -= stats[value].metal
+    p.energy -= stats[value].energy
+    return ''
+  }
+  if (kind === 'rally' && ['hq', 'factory'].includes(u.kind) && inside(o)) {
+    u.dest = pos(o)
+    return ''
+  }
+  const victim = m.entities.find((e) => e.id === target)
+  const units = group.filter(mobile)
+  if (!units.length) return 'Sélectionne une unité'
+  if (
+    kind === 'attack' &&
+    victim &&
+    victim.team !== team &&
+    visible(m.entities, team, victim)
+  ) {
+    units.forEach((e) => assign(e, 'attack', victim, target))
+  } else if (kind === 'mine' || kind === 'resume') {
+    const worker = units.filter((e) => e.kind === 'worker')
+    if (!worker.length) return 'Sélectionne un ouvrier'
+    if (
+      kind === 'mine' &&
+      target < m.mines.length &&
+      (m.mines[target] > 0 || worker.some((e) => e.cargo))
+    )
+      worker.forEach((e) =>
+        assign(e, 'mine', m.board.nodes[3 + target], target),
+      )
+    else if (
+      kind === 'resume' &&
+      victim?.mode === 'site' &&
+      victim.team === team
+    )
+      assign(worker[0], 'build', victim, target)
+    else return 'Cible indisponible'
+  } else if (kind === 'stop') units.forEach((e) => assign(e, 'idle'))
+  else if ((kind === 'move' || kind === 'advance') && inside(o, 0)) {
+    const cols = Math.ceil(Math.sqrt(units.length)),
+      walls = obstacles(m)
+    units.forEach((e, i) => {
+      const x =
+        o.x +
+        ((i % cols) -
+          (Math.min(cols, units.length - Math.floor(i / cols) * cols) - 1) /
+            2) *
+          6
+      const y =
+        o.y +
+        (Math.floor(i / cols) - (Math.ceil(units.length / cols) - 1) / 2) * 6
+      assign(e, kind, free({ x, y }, walls) ?? o)
+    })
+  } else return 'Cible invalide'
+  return ''
+}
+function walk(e: Entity, p: Point, walls: Disk[]) {
+  const last = e.path.at(-1)
+  if (!last || dist(last, p) > 4 || !clear(e, e.path[0], walls))
+    e.path = route(e, p, walls)
+  const next = e.path[0]
+  if (!next) return false
+  const speed =
+    e.kind === 'tank'
+      ? equipment[e.team].speed
+      : e.kind === 'worker'
+        ? equipment[e.team].workerSpeed
+        : stats[e.kind].speed
+  const f = Math.min(1, speed / ticks / dist(e, next))
+  e.x += (next.x - e.x) * f
+  e.y += (next.y - e.y) * f
+  if (f === 1) e.path.shift()
+  return e.path.length > 0
+}
+function approach(e: Entity, p: Point, r: number, walls: Disk[]) {
+  const d = dist(e, p)
+  if (d <= r) return true
+  const k = (r - 0.6) / d
+  walk(e, { x: p.x + (e.x - p.x) * k, y: p.y + (e.y - p.y) * k }, walls)
+  return false
+}
+function worker(m: Match, e: Entity, h: Entity, walls: Disk[]) {
+  if (e.mode === 'build') {
+    const site = m.entities.find((b) => b.id === e.target)
+    if (!site || site.mode !== 'site') {
+      assign(e, 'idle')
+      return
+    }
+    if (!approach(e, site, stats[site.kind].r + 4, walls)) return
+    const total = costTime(site.kind),
+      extra = maxHp(site) - Math.ceil(0.2 * maxHp(site))
+    site.hp +=
+      Math.floor((extra * (site.work + 1)) / total) -
+      Math.floor((extra * site.work) / total)
+    if (++site.work >= total) {
+      site.mode = 'idle'
+      site.work = 0
+      assign(e, 'idle')
+    }
+  } else if (e.cargo) {
+    if (!approach(e, h, 14, walls)) return
+    m.players[e.team].metal += e.cargo
+    e.cargo = 0
+    e.path = []
+  } else {
+    if (!m.mines[e.target]) {
+      assign(e, 'idle')
+      return
+    }
+    if (!approach(e, e.dest, 7, walls)) return
+    if (++e.work >= ticks * 2) {
+      e.cargo = Math.min(m.mines[e.target], 20)
+      m.mines[e.target] -= e.cargo
+      e.work = 0
+      e.path = []
+    }
+  }
+}
+function produce(m: Match, e: Entity, walls: Disk[]) {
+  const kind = e.queue[0]
+  if (!kind || ++e.work < costTime(kind)) return
+  const a = Math.atan2(e.dest.y - e.y, e.dest.x - e.x)
+  for (let j = 0; j < 20; j++) {
+    const angle = a + j * 2.4,
+      r = stats[e.kind].r + 4 + Math.floor(j / 8) * 5
+    const p = { x: e.x + r * Math.cos(angle), y: e.y + r * Math.sin(angle) }
+    if (
+      !inside(p) ||
+      !clear(p, p, walls) ||
+      m.entities.some((u) => dist(u, p) < 4)
+    )
+      continue
+    const u = spawn(m, e.team, kind, p)
+    e.work = 0
+    e.queue.shift()
+    if (dist(e, e.dest) > stats[e.kind].r) assign(u, 'move', e.dest)
+    return
+  }
+  e.work = costTime(kind)
+}
+function fight(m: Match, e: Entity, walls: Disk[]) {
+  const spec = stats[e.kind],
+    kit = equipment[e.team]
+  const gap = (u: Entity) => dist(e, u) - stats[u.kind].r
+  let enemy: Entity | undefined
+  if (e.mode === 'attack') {
+    enemy = m.entities.find((u) => u.id === e.target)
+    if (!enemy || !visible(m.entities, e.team, enemy)) {
+      // Fin de poursuite à la dernière position connue.
+      assign(e, 'move', e.dest)
+      return
+    }
+    e.dest = pos(enemy)
+  } else if (e.kind !== 'worker' || e.mode === 'advance') {
+    for (const u of m.entities) {
+      if (u.team === e.team || gap(u) > spec.range) continue
+      if (!enemy || gap(u) < gap(enemy)) enemy = u
+    }
+  }
+  if (!enemy) {
+    if (e.mode === 'advance' && !walk(e, e.dest, walls)) assign(e, 'idle')
+    return
+  }
+  if (gap(enemy) > spec.range) {
+    approach(e, enemy, spec.range + stats[enemy.kind].r, walls)
+    return
+  }
+  if (e.cool) return
+  e.shot = enemy.id
+  e.cool = ticks
+  const damage =
+    e.kind === 'tank'
+      ? kit.damage + (enemy.mode === 'move' ? kit.intercept : 0)
+      : e.kind === 'tower'
+        ? 13 + kit.turret
+        : e.kind === 'scout'
+          ? 7
+          : 3 + kit.droneDamage
+  const shield = m.entities.some(
+    (t) =>
+      t.team === enemy!.team &&
+      t.kind === 'tower' &&
+      t.mode !== 'site' &&
+      dist(t, enemy!) <= 17,
+  )
+  enemy.hp -= Math.ceil(
+    damage * (shield ? 1 - equipment[enemy.team].reduction / 100 : 1),
+  )
+}
+function bot(m: Match, team: number, h: Entity) {
+  const own = m.entities.filter((e) => e.team === team)
+  const issue = (
+    units: Entity[],
+    kind: string,
+    value = '',
+    p: Point = h,
+    target = 0,
+  ) =>
+    order(m, team, {
+      ids: units.map((u) => u.id),
+      kind,
+      value,
+      ...pos(p),
+      target,
+    })
+  const idle = own.filter((e) => e.kind === 'worker' && e.mode === 'idle')
+  const missing = ['factory', 'plant'].find(
+    (k) => !own.some((e) => e.kind === k),
+  )
+  const spare =
+    idle[0] ??
+    own.find((e) => e.kind === 'worker' && e.mode === 'mine' && !e.cargo)
+  const unfinished = own.find(
+    (e) =>
+      e.mode === 'site' &&
+      !own.some((u) => u.mode === 'build' && u.target === e.id),
+  )
+  if (spare && unfinished) {
+    issue([spare], 'resume', '', unfinished, unfinished.id)
+  } else if (missing && spare && priceOk(m.players[team], missing)) {
+    const builder = spare
+    for (let j = 0; j < 36; j++) {
+      const a = j * 2.4,
+        r = 24 + Math.floor(j / 12) * 7
+      const p = { x: h.x + r * Math.cos(a), y: h.y + r * Math.sin(a) }
+      if (!issue([builder], 'build', missing, p)) break
+    }
+  }
+  for (const u of idle) {
+    if (u.mode !== 'idle') continue
+    const index = m.mines
+      .map((n, i) => (n ? i : -1))
+      .filter((i) => i >= 0)
+      .sort(
+        (a, b) => dist(h, m.board.nodes[a + 3]) - dist(h, m.board.nodes[b + 3]),
+      )[0]
+    if (index !== undefined) issue([u], 'mine', '', h, index)
+  }
+  if (!h.queue.length && own.filter((u) => u.kind === 'worker').length < 3)
+    issue([h], 'train', 'worker')
+  const factory = own.find((e) => e.kind === 'factory' && e.mode !== 'site')
+  if (factory && !factory.queue.length)
+    issue(
+      [factory],
+      'train',
+      priceOk(m.players[team], 'tank') ? 'tank' : 'scout',
+    )
+  const army = own.filter(
+    (u) => ['scout', 'tank'].includes(u.kind) && u.mode === 'idle',
+  )
+  const target =
+    m.entities.find((e) => e.team === (team + 1) % 3 && e.kind === 'hq') ??
+    m.entities.find((e) => e.kind === 'hq' && e.team !== team)
+  if (
+    target &&
+    m.step >= 60 * ticks &&
+    m.step % (20 * ticks) === 0 &&
+    army.length
+  )
+    issue(army.slice(0, 5), 'advance', '', m.board.nodes[target.team])
+}
+export function step(m: Match) {
+  if (m.phase !== 'playing') return
+  m.step++
+  const hqs = m.entities.filter((e) => e.kind === 'hq')
+  if (m.step % ticks === 0)
+    for (const h of hqs)
+      if (m.players[h.team].owner === 'bot') bot(m, h.team, h)
+  const walls = obstacles(m)
+  for (const e of m.entities.slice()) {
+    e.shot = 0
+    if (e.cool) e.cool--
+    if (e.mode === 'site') continue
+    if (e.kind === 'plant' && m.step % ticks === 0)
+      m.players[e.team].energy += 6
+    if (e.kind === 'hq' || e.kind === 'factory') produce(m, e, walls)
+    if (e.mode === 'move') {
+      if (!walk(e, e.dest, walls)) assign(e, 'idle')
+    } else if (e.mode === 'mine' || e.mode === 'build') {
+      worker(
+        m,
+        e,
+        hqs.find((h) => h.team === e.team)!,
+        walls,
+      )
+    } else if (stats[e.kind].range) fight(m, e, walls)
+    if (e.kind === 'worker' && equipment[e.team].heal && m.step % ticks === 0) {
+      const ally = m.entities.find(
+        (u) =>
+          u.team === e.team &&
+          mobile(u) &&
+          u.hp > 0 &&
+          u.hp < maxHp(u) &&
+          dist(u, e) < 12,
+      )
+      if (ally) ally.hp++
+    }
+  }
+  // Écarter les véhicules au même point de ralliement, sans traverser un obstacle.
+  const units = m.entities.filter(mobile)
+  for (const [i, u] of units.entries())
+    for (let j = 0; j < i; j++) {
+      const v = units[j],
+        d = dist(u, v)
+      if (d >= 4.6) continue
+      const k = (4.6 - d) / 2
+      const dx = d ? (u.x - v.x) / d : 1,
+        dy = d ? (u.y - v.y) / d : 0
+      for (const a of [u, v]) {
+        const sign = a === u ? 1 : -1
+        const p = { x: a.x + sign * k * dx, y: a.y + sign * k * dy }
+        if (inside(p) && clear(a, p, walls)) Object.assign(a, p)
+      }
+    }
+  const alive = hqs.filter((h) => h.hp > 0).map((h) => h.team)
+  m.entities = m.entities.filter((e) => e.hp > 0 && alive.includes(e.team))
+  m.players.forEach((p, i) => (p.alive = alive.includes(i)))
+  if (alive.length <= 1) {
+    m.phase = 'done'
+    m.winner = alive[0] ?? -1
+  }
+}

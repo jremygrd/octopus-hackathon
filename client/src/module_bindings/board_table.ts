@@ -9,7 +9,18 @@ import {
   type AlgebraicTypeType as __AlgebraicTypeType,
   type Infer as __Infer,
 } from "spacetimedb";
+import {
+  Point,
+  Rock,
+} from "./types";
 
-export default {
-  name: __t.string(),
-};
+
+export default __t.row({
+  code: __t.string().primaryKey(),
+  get nodes() {
+    return __t.array(Point);
+  },
+  get rocks() {
+    return __t.array(Rock);
+  },
+});

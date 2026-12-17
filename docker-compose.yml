@@ -20,7 +20,7 @@ services:
     depends_on: [spacetimedb]
     environment:
       SPACETIME_SERVER: http://spacetimedb:3000
-      SPACETIME_DB: ${SPACETIME_DB:-octopus}
+      SPACETIME_DB: ${SPACETIME_DB:-surge-frontier}
     volumes:
       - publisher-identity:/home/node/.config/spacetime # the identity that owns the database
 

@@ -1,0 +1,441 @@
+import * as T from 'three'
+import { mapScale } from '../../server/src/navigation'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import type { Board } from '../../server/src/game'
+
+export const colors = [0x287fee, 0xf35628, 0xee338a]
+const steel = 0x39435b,
+  black = 0x222b3d,
+  ivory = 0xfff1d8,
+  rust = 0xb4693f,
+  gold = 0xfaae41,
+  glass = 0x66e8f7
+const material = new T.MeshStandardMaterial({
+  flatShading: true,
+  vertexColors: true,
+  roughness: 0.84,
+})
+export function group(parent: T.Object3D, x = 0, y = 0, z = 0) {
+  const g = new T.Group()
+  parent.add(g)
+  g.position.set(x, y, z)
+  return g
+}
+// Fusion par modèle pour éviter un appel de rendu par vis, pale ou roue.
+export function bake(g: T.Group) {
+  g.updateWorldMatrix(true, true)
+  const inverse = g.matrixWorld.clone().invert()
+  const pieces: T.BufferGeometry[] = []
+  g.traverse((o) => {
+    if (!(o instanceof T.Mesh)) return
+    const geo = o.geometry.index
+      ? o.geometry.toNonIndexed()
+      : o.geometry.clone()
+    o.geometry.dispose()
+    geo.deleteAttribute('uv')
+    geo.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse, o.matrixWorld))
+    const n = geo.attributes.position.count,
+      c = new T.Color(o.userData.tint)
+    const rgb = new Float32Array(n * 3)
+    for (let i = 0; i < n; i++) c.toArray(rgb, i * 3)
+    geo.setAttribute('color', new T.BufferAttribute(rgb, 3))
+    pieces.push(geo)
+  })
+  const merged = mergeGeometries(pieces)!
+  pieces.forEach((p) => p.dispose())
+  const mesh = new T.Mesh(merged, material)
+  mesh.castShadow = mesh.receiveShadow = true
+  g.clear().add(mesh)
+  return g
+}
+function piece(
+  g: T.Group,
+  geom: T.BufferGeometry,
+  color: number,
+  x: number,
+  y: number,
+  z: number,
+) {
+  const mesh = new T.Mesh(geom, material)
+  mesh.userData.tint = color
+  mesh.position.set(x, y, z)
+  g.add(mesh)
+  return mesh
+}
+function box(
+  g: T.Group,
+  c: number,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  d: number,
+) {
+  return piece(g, new T.BoxGeometry(w, h, d), c, x, y, z)
+}
+function drum(
+  g: T.Group,
+  c: number,
+  x: number,
+  y: number,
+  z: number,
+  r: number,
+  h: number,
+  top = r,
+  n = 12,
+) {
+  return piece(g, new T.CylinderGeometry(top, r, h, n), c, x, y, z)
+}
+function beam(g: T.Group, c: number, a: number[], b: number[], r: number) {
+  const start = new T.Vector3().fromArray(a),
+    end = new T.Vector3().fromArray(b)
+  const mid = start.clone().lerp(end, 0.5),
+    dir = end.sub(start)
+  drum(
+    g,
+    c,
+    mid.x,
+    mid.y,
+    mid.z,
+    r,
+    dir.length(),
+    r,
+    7,
+  ).quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir.normalize())
+}
+function rotor(g: T.Group, x: number, z: number, s: number) {
+  const mast = group(g, x, 0, z)
+  mast.scale.setScalar(s)
+  drum(mast, steel, 0, 0.7, 0, 2, 1.4)
+  drum(mast, ivory, 0, 10, 0, 1, 19, 0.52)
+  drum(mast, colors[2], 0, 6, 0, 1, 2)
+  const hub = new T.Group()
+  for (let i = 0; i < 3; i++) {
+    const a = group(hub)
+    a.rotation.z = (Math.PI * 2 * i) / 3 + 0.3
+    box(a, ivory, 0, 4.4, 0, 1.2, 8, 0.35).rotation.z = -0.09
+    box(a, colors[2], 0.42, 8.5, 0, 1, 2, 0.36)
+  }
+  box(hub, steel, 0, 0, -0.8, 2, 2, 3)
+  box(hub, colors[2], 0, 0, 0.4, 1.5, 1.5, 1)
+  bake(hub)
+  hub.position.set(x, 19 * s, z + s)
+  hub.scale.setScalar(s)
+  return hub
+}
+export function base(g: T.Group, i: number, plants: number, armed: boolean) {
+  const c = colors[i],
+    body = group(g),
+    fans: T.Group[] = []
+  body.rotation.y = i === 1 ? -0.53 : 0.48
+  drum(body, steel, 0, 0.6, 0, 11, 1.2, 11, 10)
+  if (i === 2) {
+    drum(body, c, 0, 4, 0, 10, 6, 10)
+    drum(body, black, 0, 7, 0, 10.3, 1)
+    drum(body, c, 0, 9.5, 0, 10, 4, 8)
+    drum(body, 0xfc66b6, 0, 12.5, 0, 8, 2, 4.5)
+    drum(body, black, 0, 13.7, 0, 3.8, 0.5)
+    drum(body, glass, 0, 14, 0, 2.4, 0.4)
+    for (let j = 0; j < 8; j++) {
+      const arm = group(body)
+      arm.rotation.y = ((j + 0.5) * Math.PI) / 4
+      beam(arm, c, [0, 3, 9], [0, 5, 12], 1.2)
+      beam(arm, c, [0, 5, 12], [0, 1, 14], 1.1)
+      beam(arm, c, [0, 1, 14], [1, 0.65, 16], 0.8)
+      box(arm, steel, 0, 9.5, 9.2, 4, 3, 0.5).rotation.x = -0.44
+      box(arm, glass, 0, 9.6, 9.45, 3, 0.38, 0.4)
+    }
+    for (let j = 0; j < plants; j++)
+      fans.push(rotor(g, -13 + 10 * j, -10 - j * 2, 1.05 - 0.13 * j))
+  } else if (i === 0) {
+    for (const x of [-5, 5]) {
+      drum(body, c, x, 3, 0, 5.4, 6, 4)
+      drum(body, ivory, x, 9, 0, 4, 6, 3)
+      drum(body, ivory, x, 14, 0, 3, 5, 4.1)
+      drum(body, c, x, 16.8, 0, 4.3, 0.85)
+      drum(body, black, x, 17.3, 0, 3.6, 0.2)
+      drum(body, glass, x, 17.5, 0, 3, 0.3)
+    }
+    for (let j = 0; j < plants; j++) {
+      drum(g, steel, -14 - j * 4, 4, -3, 2, 8)
+      for (let k = 0; k < 4; k++)
+        drum(g, glass, -14 - j * 4, 2 + k * 1.5, -3, 2.1, 0.65)
+    }
+  } else {
+    for (const x of [-6, 0, 6]) {
+      const z = x ? 0 : -5
+      drum(body, ivory, x, 6, z, 3.6, 11)
+      drum(body, c, x, 8, z, 3.7, 3)
+      drum(body, c, x, 12, z, 3.8, 1.3, 2.7)
+      drum(body, steel, x, 13, z, 1.5, 1)
+      beam(body, steel, [x, 13, z], [x, 15, z], 0.5)
+      beam(body, steel, [x, 15, z], [0, 15, -5], 0.5)
+    }
+    for (let j = 0; j < plants; j++) {
+      const pump = group(g, 13 + j * 4, 0, -6 + j * 5)
+      for (const sign of [-1, 1])
+        beam(pump, steel, [sign * 3, 0, 0], [0, 8, 0], 0.58)
+      box(pump, c, 0, 8, 0, 11, 1.5, 1.6).rotation.z = 0.22
+      box(pump, steel, 4.9, 8, 0, 2, 4, 1.8)
+      box(pump, steel, -5, 3.4, 0, 0.5, 7, 0.5)
+    }
+  }
+  box(body, c, 0, 3, 8, 9, 6, 5)
+  box(body, black, 0, 2.4, 10.6, 6, 4.8, 0.5)
+  box(body, glass, 0, 5, 10.9, 6, 0.45, 0.5)
+  if (armed)
+    for (const x of [12, 16]) {
+      drum(g, steel, x, 4, 7, 2, 8)
+      for (let y = 2; y < 8; y += 1.3) drum(g, c, x, y, 7, 2.1, 0.65)
+    }
+  bake(g)
+  for (const fan of fans) g.add(fan)
+  return fans
+}
+export function drone(g: T.Group, i: number) {
+  const c = colors[i]
+  if (i === 0) {
+    drum(g, ivory, 0, 0, 0, 1.8, 1, 1.3, 8)
+    drum(g, c, 0, 0.8, 0, 1.2, 0.8, 0.65)
+    // Croix de maintenance sur la coque.
+    box(g, glass, 0, 1.3, 0, 2, 0.22, 0.52)
+    box(g, glass, 0, 1.3, 0, 0.52, 0.22, 2)
+  } else if (i === 1) {
+    box(g, c, 0, 0, 0, 2, 1.3, 2.4)
+    for (const side of [-1, 1]) {
+      box(g, black, side * 1.25, 0, 0.2, 0.7, 0.9, 2.8)
+      beam(g, gold, [side * 1.25, 0, 1.5], [side * 1.25, 0, 2.55], 0.26)
+    }
+  } else {
+    box(g, steel, 0, 0, 0, 1.25, 0.78, 3)
+    for (const side of [-1, 1]) {
+      const wing = box(g, c, side * 1.42, 0.15, 0, 3.3, 0.46, 1.15)
+      wing.rotation.y = 0.5 * side
+      wing.rotation.z = 0.24 * side
+      drum(g, glass, side * 2.7, 0.5, -0.65, 0.45, 0.28)
+    }
+  }
+  bake(g)
+}
+
+export function structure(g: T.Group, i: number, kind: string) {
+  const c = colors[i],
+    fans: T.Group[] = []
+  if (kind === 'factory') {
+    box(g, steel, 0, 0.5, 0, 13, 1, 11)
+    box(g, c, 0, 3.8, -1, 12, 6, 8)
+    box(g, ivory, 0, 7, -1, 12.5, 0.7, 8.5)
+    box(g, black, 0, 3, 3.2, 8, 5.6, 1)
+    for (const side of [-1, 1]) {
+      box(g, steel, side * 4.5, 3.8, 3.5, 1.3, 6, 2)
+      box(g, glass, side * 4.5, 5.4, 4.6, 0.6, 1, 0.3)
+      drum(g, steel, side * 4.6, 8, -3, 1, 4)
+      drum(g, c, side * 4.6, 10, -3, 1.15, 0.85)
+      box(g, gold, side * 3, 0.98, 4.5, 0.45, 0.2, 2)
+    }
+    for (let j = -1; j <= 1; j++) box(g, steel, j * 1.6, 7.5, 0, 0.8, 1, 5)
+    box(g, c, 0, 6.4, 3.9, 10, 1.3, 1.7)
+    box(g, glass, 0, 6.4, 4.8, 5, 0.42, 0.1)
+  } else if (kind === 'tower') {
+    drum(g, steel, 0, 1, 0, 4, 2, 3, 8)
+    drum(g, c, 0, 4, 0, 2.7, 5, 2, 8)
+    drum(g, black, 0, 6.8, 0, 3, 0.8)
+    drum(g, c, 0, 7.8, 0, 2.6, 1.5, 2)
+    for (const side of [-1, 1]) {
+      beam(g, steel, [side, 8, 0], [side, 9, 4], 0.65)
+      drum(g, i === 1 ? gold : glass, 0, 9, 0, 1.3, 1)
+    }
+    if (i === 0) drum(g, glass, 0, 4.5, 0, 3, 0.55)
+    if (i === 2) beam(g, c, [0, 9, 0], [0, 13, 0], 0.4)
+  } else {
+    drum(g, steel, 0, 0.55, 0, 5, 1, 5, 8)
+    if (i === 2) fans.push(rotor(g, 0, 0, 0.75))
+    else if (i === 0) {
+      for (const x of [-2, 2]) {
+        drum(g, c, x, 5, 0, 2, 8)
+        for (let j = 2; j <= 8; j += 2) drum(g, glass, x, j, 0, 2.1, 0.75)
+        drum(g, steel, x, 9, 0, 2.2, 1)
+      }
+    } else {
+      for (const sign of [-1, 1])
+        beam(g, steel, [sign * 3, 0, 0], [0, 8, 0], 0.58)
+      box(g, c, 0, 8, 0, 11, 1.5, 1.6).rotation.z = 0.22
+      box(g, steel, 4.9, 8, 0, 2, 4, 1.8)
+      box(g, steel, -5, 3.4, 0, 0.5, 7, 0.5)
+    }
+  }
+  bake(g)
+  for (const fan of fans) g.add(fan)
+  return fans
+}
+function rig(g: T.Group) {
+  drum(g, steel, 0, 0.7, 0, 7, 1.4, 7, 8)
+  drum(g, black, 0, 1.6, 0, 5, 0.6, 4, 8)
+  for (let i = 0; i < 4; i++) {
+    const side = group(g)
+    side.rotation.y = (i * Math.PI) / 2
+    beam(side, steel, [-3, 1, 3], [-1.9, 12, 1.9], 0.6)
+    beam(side, rust, [-3, 2, 3], [2.5, 7, 2.5], 0.42)
+    beam(side, rust, [2.5, 7, 2.5], [-2, 11, 2], 0.42)
+    box(side, gold, 0, 7, 2.6, 5.7, 0.6, 0.7)
+  }
+  drum(g, gold, 0, 6, 0, 1.1, 10)
+  box(g, gold, 0, 12, 0, 6, 1.6, 6)
+  box(g, steel, 0, 13, 0, 4, 1, 4)
+  box(g, rust, 4, 2, 2, 4, 3, 4)
+  for (let i = 0; i < 5; i++)
+    piece(
+      g,
+      new T.DodecahedronGeometry(1.7),
+      0x6a8294,
+      -5 + i * 1.6,
+      1,
+      4 + (i % 2),
+    )
+}
+export function truck(g: T.Group, i: number, armor: boolean) {
+  const c = colors[i]
+  for (const x of [-2, 2])
+    for (const z of [-2.4, 2.4]) {
+      drum(g, black, x, 1.1, z, 1.4, 1.35).rotation.z = Math.PI / 2
+      drum(g, steel, x * 1.38, 1.1, z, 0.8, 0.2).rotation.z = Math.PI / 2
+    }
+  box(g, c, 0, 2, 0, 4, 2.3, 7)
+  box(g, steel, 0, 3.7, 0.4, 3.5, 1.8, 4)
+  box(g, glass, 0, 3.7, 2.43, 3.2, 1.15, 0.2)
+  box(g, c, 0, 4.7, 0.4, 3.9, 0.45, 4.6)
+  for (const x of [-1.4, 1.4]) box(g, ivory, x, 2, 3.55, 0.8, 0.65, 0.25)
+  if (armor && i === 0) {
+    // Bastion sur chenilles, blindage composite et bobines jumelles.
+    for (const s of [-1, 1]) {
+      box(g, black, s * 2.7, 1.5, 0, 2.2, 2.7, 8)
+      box(g, c, s * 2.7, 3.2, 0, 2.4, 0.95, 8.4)
+      drum(g, ivory, s * 2.6, 4.95, -1.7, 1.05, 2.9)
+      for (let h = 4; h <= 6; h++) drum(g, glass, s * 2.6, h, -1.7, 1.13, 0.42)
+    }
+    drum(g, steel, 0, 5.5, 0, 2.5, 1.5, 2, 8)
+    beam(g, ivory, [0, 6, 0], [0, 6, 5.8], 0.85)
+    beam(g, c, [0, 6, 5.6], [0, 6, 6.6], 1)
+  } else if (armor && i === 1) {
+    // Bélier : réservoir arrière, lame frontale et deux canons.
+    for (const s of [-1, 1]) {
+      beam(g, c, [s * 2.3, 3.6, -4], [s * 2.3, 3.6, 0.6], 1.22)
+      beam(g, steel, [s * 2.3, 3.6, -2], [s * 2.3, 3.6, -1.5], 1.3)
+      beam(g, black, [s, 5.4, 0], [s, 5.8, 6], 0.58)
+      beam(g, gold, [s, 5.8, 5.4], [s, 5.8, 6.4], 0.66)
+      box(g, rust, s * 1.7, 1.75, 4, 3.6, 2.7, 0.7).rotation.y = s * 0.3
+    }
+    box(g, c, 0, 5.45, -1, 4, 1.6, 3)
+  } else if (armor) {
+    // Mistral : voilure en flèche et propulseurs latéraux.
+    for (const s of [-1, 1]) {
+      const wing = group(g, s * 3, 3, -0.6)
+      wing.rotation.y = s * 0.67
+      wing.rotation.z = s * 0.3
+      box(wing, c, 0, 0, 0, 6.2, 0.68, 2.2)
+      box(wing, ivory, s * 2.1, 0, 0, 0.6, 0.75, 2.3)
+      beam(g, steel, [s * 3, 3, -4], [s * 3, 3, 1], 0.97)
+      beam(g, glass, [s * 3, 3, -4.6], [s * 3, 3, -4], 0.85)
+    }
+    beam(g, steel, [0, 5, 0], [0, 5, 6.3], 0.48)
+    beam(g, glass, [0, 5, 5], [0, 5, 6.1], 0.55)
+  }
+  g.scale.setScalar(armor ? 1.38 : 1.04)
+  bake(g)
+}
+export function planet(g: T.Group, m: Board, seed: number) {
+  const rand = () =>
+    (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+  const corners = [
+    [0, -128],
+    [81, -81],
+    [125, 0],
+    [81, 81],
+    [0, 128],
+    [-81, 81],
+    [-125, 0],
+    [-81, -81],
+  ]
+  for (const p of corners) {
+    p[0] *= mapScale
+    p[1] *= mapScale
+  }
+  const shape = new T.Shape()
+  corners.forEach(([x, z], i) => {
+    const [u, v] = corners[(i + 1) % 8]
+    for (let j = 0; j < 6; j++) {
+      const f = j / 6,
+        k = j ? 1 + rand() * 0.028 : 1
+      const a = (x + (u - x) * f) * k,
+        b = -(z + (v - z) * f) * k
+      if (!i && !j) shape.moveTo(a, b)
+      else shape.lineTo(a, b)
+    }
+  })
+  for (const [color, y] of [
+    [0xb6764f, -12],
+    [0xf0b471, -6],
+  ]) {
+    piece(
+      g,
+      new T.ExtrudeGeometry(shape, { depth: 6, bevelEnabled: false }),
+      color,
+      0,
+      y,
+      0,
+    ).rotation.x = -Math.PI / 2
+  }
+  piece(g, new T.ShapeGeometry(shape), 0xf7cd90, 0, 0.03, 0).rotation.x =
+    -Math.PI / 2
+  for (let k = -110 * mapScale; k <= 110 * mapScale; k += 10) {
+    const half = Math.min(
+      113 * mapScale - Math.abs(k) * 0.29,
+      (113 * mapScale - Math.abs(k)) * 3.35,
+    )
+    for (const sign of [-1, 1]) {
+      const row = group(g)
+      row.rotation.y = (sign * Math.PI) / 4
+      box(row, 0xe1b57c, k, 0.052, 0, 0.115, 0.016, half * 2)
+    }
+  }
+  for (const p of m.rocks) {
+    const b = group(g, p.x, 0, p.y)
+    const h = p.r * (0.49 + rand() * 0.58)
+    const geo = new T.CylinderGeometry(0.56 * p.r, p.r, h, 7)
+    const pos = geo.attributes.position
+    for (let j = 0; j < pos.count; j++)
+      if (pos.getY(j) > 0) pos.setX(j, pos.getX(j) + p.r * 0.22)
+    piece(b, geo, 0xe1a16a, 0, h * 0.46, 0).rotation.y = rand() * 6
+    for (let j = 0; j < 7; j++) {
+      const a = (j * 6.28) / 7,
+        r = p.r * (0.12 + rand() * 0.3)
+      piece(
+        b,
+        new T.DodecahedronGeometry(r),
+        [0xcb8557, 0xe2a870, 0xbb7448][j % 3],
+        Math.cos(a) * p.r * 0.75,
+        r * 0.35,
+        Math.sin(a) * p.r * 0.75,
+      ).rotation.y = a
+    }
+  }
+  for (let i = 0; i < 115 * mapScale ** 2; i++) {
+    const a = rand() * 6.28,
+      r = 20 + rand() * (110 * mapScale - 20)
+    piece(
+      g,
+      new T.IcosahedronGeometry(rand() * 0.94 + 0.3),
+      0xc98d5d,
+      r * Math.cos(a),
+      0.2,
+      r * Math.sin(a),
+    )
+  }
+  m.nodes.slice(3).forEach((p) => {
+    const site = group(g, p.x, 0, p.y)
+    rig(site)
+    site.scale.setScalar(0.74)
+  })
+  bake(g)
+}

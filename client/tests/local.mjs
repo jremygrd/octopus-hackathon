@@ -1,0 +1,216 @@
+import { chromium } from 'playwright-core'
+import assert from 'node:assert/strict'
+const browser = await chromium.launch({
+  channel: 'chrome',
+  headless: true,
+  args: ['--enable-unsafe-swiftshader'],
+})
+const issues = []
+const url = process.env.SURGE_URL || 'http://127.0.0.1:5173/'
+const page = async (target = url) => {
+  const p = await browser.newPage({ viewport: { width: 1360, height: 840 } })
+  p.setDefaultTimeout(11000)
+  p.on('pageerror', (e) => {
+    issues.push(e)
+    console.error(e)
+  })
+  p.on('console', (e) => {
+    if (e.type() === 'error') console.error(e.text().slice(0, 320))
+  })
+  await p.goto(target)
+  await p.waitForSelector('#connection.ok')
+  return p
+}
+const shot = async (p, id) => {
+  if (process.env.SURGE_SCREENSHOTS)
+    await p.screenshot({ path: '/private/tmp/surge-' + id + '.png' })
+}
+try {
+  const a = await page()
+  await shot(a, 'home')
+  for (const [seat, kit] of [
+    [0, 'Bastion'],
+    [1, 'Bélier'],
+    [2, 'Mistral'],
+  ]) {
+    await a.click('#choices .c' + seat)
+    assert.ok((await a.textContent('#loadout')).includes(kit))
+  }
+  await a.click('#create')
+  await a.waitForSelector('#room:visible')
+  const code = await a.innerText('#room')
+  console.log('Salon', code)
+  const b = await page(),
+    c = await page(url + '?salon=' + code)
+  await b.fill('#code', code)
+  await b.click('#join')
+  await b.waitForSelector('#message:visible')
+  assert.match(await b.innerText('#message'), /prise/i)
+  await b.click('#choices .c1')
+  await b.click('#join')
+  await b.waitForSelector('#room:visible')
+  assert.equal(await c.inputValue('#code'), code)
+  assert.equal(await c.getAttribute('#spin', 'aria-pressed'), 'true')
+  await c.click('#join')
+  await c.waitForSelector('#room:visible')
+  await a.waitForFunction(
+    () => !document.querySelector('#seats').innerText.includes('Disponible'),
+  )
+  console.log('3 factions synchronisées')
+  await a.click('#start')
+  for (const p of [a, b, c]) await p.waitForSelector('#hud:visible')
+  const center = async (selector) => {
+    const box = await a.locator(selector).first().boundingBox()
+    assert.ok(box, selector)
+    return [box.x + box.width / 2, box.y + box.height / 2]
+  }
+  const own = '.entity[data-team="2"]',
+    scout = own + '[data-kind=scout]',
+    factory = own + '[data-kind=factory]'
+  const target = '.entity[data-team="1"][data-kind=hq]'
+  for (const [client, kit] of [
+    [a, 'Balise'],
+    [b, 'Brasier'],
+    [c, 'Dôme'],
+  ]) {
+    assert.ok(
+      (await client.innerText('#orders'))
+        .toLowerCase()
+        .includes(kit.toLowerCase()),
+    )
+  }
+  for (const [client, team] of [
+    [a, 2],
+    [b, 1],
+    [c, 0],
+  ]) {
+    assert.equal(
+      await client.locator('.entity:not([data-team="' + team + '"])').count(),
+      0,
+    )
+    assert.equal(await client.locator('.deposit:visible').count(), 1)
+  }
+  await shot(a, 'game')
+  await a.click('#sound')
+  await a.waitForSelector('#sound[aria-pressed=true]')
+  await a.waitForSelector('.float.delivery')
+  await shot(a, 'delivery')
+  await a.waitForSelector('.float.delivery', { state: 'detached' })
+  await a.waitForTimeout(500)
+  await shot(a, 'mining')
+  await a.click('#sound')
+  await a.waitForSelector('#sound[aria-pressed=false]')
+  const [cx, cy] = await center('#terrain')
+  const [mx, my] = await center('#minimap')
+  const size = (await a.locator('#minimap').boundingBox()).width
+  const base = own + '[data-kind=hq]'
+  const [hx, hy] = await center(base)
+  await a.mouse.move(cx, cy)
+  await a.mouse.wheel(0, -195)
+  await a.waitForFunction(
+    ([selector, x]) =>
+      document.querySelector(selector).getBoundingClientRect().x < x - 22,
+    [base, hx],
+  )
+  const [zoomX] = await center(base)
+  await a.mouse.down({ button: 'right' })
+  await a.mouse.move(cx + 86, cy + 35, { steps: 5 })
+  await a.mouse.up({ button: 'right' })
+  await a.waitForFunction(
+    ([selector, x]) =>
+      document.querySelector(selector).getBoundingClientRect().x > x + 70,
+    [base, zoomX],
+  )
+  await a.keyboard.press('Space')
+  await a.waitForFunction(
+    ([selector, x]) =>
+      Math.abs(document.querySelector(selector).getBoundingClientRect().x - x) <
+      3,
+    [base, hx],
+  )
+  console.log('Vision séparée et panoramique vérifiés')
+  const scale = (cx - hx) / (152.42 * 0.16)
+  const buildX = hx + scale * 24,
+    buildY = hy + scale * 17
+
+  const worker = own + '[data-kind=worker][data-mode=idle]'
+  const workerId = await a.locator(worker).first().getAttribute('data-id')
+  const assigned = '.entity[data-id="' + workerId + '"]'
+  await a.mouse.click(...(await center('[data-mine="2"]')), { button: 'right' })
+  await a.waitForSelector(assigned + '[data-mode=mine]')
+  await a.keyboard.press('s')
+  await a.waitForSelector(assigned + '[data-mode=idle]')
+  await a.click('.order:first-child')
+  await a.mouse.move(...(await center('#terrain')))
+  await shot(a, 'placement')
+  await a.keyboard.press('Escape')
+  const [x, y] = await center(scout)
+  await a.mouse.move(x - 14, y - 14)
+  await a.mouse.down()
+  await a.mouse.move(x + 14, y + 14, { steps: 5 })
+  await a.mouse.up()
+  await a.waitForSelector(scout + '.chosen')
+
+  await a.mouse.click(cx + 12, cy - 5, { button: 'right' })
+  await a.waitForSelector(scout + '[data-mode=move]')
+  await a.keyboard.press('s')
+  await a.waitForSelector(scout + '[data-mode=idle]')
+  await a.mouse.click(...(await center(assigned)))
+  await a.click('.order:first-child')
+  await a.mouse.click(buildX, buildY)
+  await a.waitForSelector(factory + '[data-mode=site]')
+  console.log('Sélection, déplacement libre, arrêt et chantier synchronisés')
+  await a.reload()
+  await a.waitForSelector('#hud:visible')
+  assert.match(await a.innerText('#company'), /Octopus/i)
+  await a.waitForSelector(factory + '[data-mode=idle]', { timeout: 32000 })
+  await a.mouse.click(...(await center(factory)))
+  await a.waitForFunction(() =>
+    document.querySelector('#action').textContent.includes('Usine'),
+  )
+  await a.mouse.click(buildX + scale * 15, buildY, { button: 'right' })
+  await a.waitForSelector('.flag:visible')
+  await a.click('.order:first-child')
+  await a.waitForFunction(
+    (s) => document.querySelectorAll(s).length === 2,
+    scout,
+  )
+  await a.keyboard.press('F2')
+  const tx = mx + (size * 152.42) / 512,
+    ty = my + (size * 88) / 512
+  await a.click('#sound')
+  await a.mouse.move(mx, my)
+  await a.mouse.down()
+  await a.mouse.move(tx, ty, { steps: 5 })
+  await a.mouse.up()
+  await a.waitForFunction(
+    ([selector, x]) =>
+      document.querySelector(selector).getBoundingClientRect().x < x,
+    [base, 0],
+  )
+  assert.equal(await a.locator(target).count(), 0)
+  await a.mouse.click(tx, ty, { button: 'right' })
+  await a.waitForSelector(target, { timeout: 42000 })
+  await a.mouse.click(...(await center(target)), { button: 'right' })
+  await b.waitForSelector(scout + '[data-mode=attack]', { timeout: 17000 })
+  await b.waitForFunction(
+    (s) => Number(document.querySelector(s).dataset.hp) < 950,
+    target,
+    { timeout: 23000 },
+  )
+  console.log(
+    'Reconnexion, production et attaque du QG constatées chez l’adversaire',
+  )
+  await a.waitForSelector('.float.damage')
+  await shot(a, 'raid')
+  await a.setViewportSize({ width: 390, height: 844 })
+  await shot(a, 'mobile')
+  for (const p of [c, b, a]) {
+    p.on('dialog', (d) => d.accept())
+    await p.click('#hud .exit')
+    await p.waitForSelector('#setup:visible')
+  }
+  assert.equal(issues.length, 0)
+} finally {
+  await browser.close()
+}
