@@ -23,7 +23,7 @@ app.innerHTML = `
 <div class="art"><img alt=""><img alt=""></div>
 <small>Action　 /　 1 – 30 joueurs</small>
 <h2>Power Rush</h2>
-<p>Rapporte 10 batteries à ta base en solo ou détruis le QG adverse en équipe.</p>
+<p>Survis au nuage de pollution en solo ou détruis le QG adverse en équipe.</p>
 <strong>Piloter　→</strong>
 </a>
 </nav>`

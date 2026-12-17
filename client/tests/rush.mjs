@@ -49,6 +49,9 @@ try {
   await b.waitForSelector('#move')
   await b.tap('#fire')
   if (siege) assert.equal(await b.textContent('#clock'), 'Roses')
+  await b.evaluate(async () => {
+    if (document.fullscreenElement) await document.exitFullscreen()
+  })
   const session = await b.context().newCDPSession(b)
   for (const viewport of [
     { width: 390, height: 844 },
@@ -90,12 +93,8 @@ try {
   await b.reload()
   await b.waitForSelector('#bar')
   await b.click('#exit')
-  if (siege) await a.waitForSelector('#winner')
-  else
-    await a.waitForFunction(() =>
-      document.querySelector('#top').textContent.includes('/ 1'),
-    )
-  await a.click(siege ? '#again' : '#exit')
+  await a.waitForSelector('#winner')
+  await a.click('#again')
   assert.deepEqual(issues, [])
 } finally {
   await browser.close()

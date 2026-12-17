@@ -104,7 +104,13 @@ function beam(g: T.Group, c: number, a: number[], b: number[], r: number) {
     7,
   ).quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir.normalize())
 }
-function rotor(g: T.Group, x: number, z: number, s: number, paint = colors[2]) {
+export function rotor(
+  g: T.Group,
+  x: number,
+  z: number,
+  s: number,
+  paint = colors[2],
+) {
   const mast = group(g, x, 0, z)
   mast.scale.setScalar(s)
   drum(mast, steel, 0, 0.7, 0, 2, 1.4)

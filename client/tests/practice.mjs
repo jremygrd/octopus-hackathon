@@ -14,16 +14,13 @@ try {
   await page.waitForSelector('.briefing')
   assert.match(
     await page.locator('.briefing strong').innerText(),
-    /10 BATTERIES/i,
+    /dernier char/i,
   )
   await page.waitForFunction(() =>
-    document.querySelector('#top').textContent.includes('/ 6'),
-  )
-  await page.waitForFunction(
-    () => document.querySelector('#clock').textContent !== '5:00',
+    document.querySelector('#clock').textContent.includes('en vie'),
   )
   await page.waitForSelector('#hint')
-  assert.match(await page.textContent('#goal'), /Batteries déposées au QG/)
+  assert.match(await page.textContent('#goal'), /dernier char/i)
   await page.keyboard.press('Escape')
   await page.waitForSelector('#paused')
   await page.click('#restart')

@@ -518,3 +518,16 @@
     visibility: hidden;
   }
 }
+.spectating .stick,
+.spectating #keys {
+  display: none;
+}
+#retry {
+  position: absolute;
+  bottom: 25%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--gold);
+  color: var(--ink);
+  padding: 6px 16px;
+}

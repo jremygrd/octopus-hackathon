@@ -6,6 +6,8 @@ import {
   race,
   c,
   ranking,
+  turbines,
+  safeRadius,
   layout,
   perspectiveRace,
   readyCells,
@@ -40,71 +42,88 @@ test('30 distinct safe bases, idempotent reconnect and capacity', () => {
     )
   }
 })
-test('one battery per spawn, banking and timed theft', () => {
+test('survival batteries add health up to the cap, then damage consumes the trail', () => {
   const m = setup(),
-    [a, b] = m.pilots
+    a = m.pilots[0]
   Object.assign(a, m.nodes[0])
   run(m, 1)
+  assert.equal(a.hp, c.hp + 1)
   assert.equal(a.load, 1)
   assert.equal(readyCells(m).length, m.nodes.length - 1)
-  run(m, c.hz * c.batterySeconds - 1)
-  assert.equal(a.load, 1)
+  run(m, c.hz * c.batterySeconds * 3)
+  assert.equal(a.hp, c.hp + c.capacity)
+  assert.equal(a.load, c.capacity)
+  m.shots.push({
+    x: a.x,
+    y: a.y - c.bulletSpeed / c.hz,
+    life: 5,
+    angle: 0,
+    owner: 'b',
+  })
   run(m, 1)
-  assert.equal(a.load, 2)
-  Object.assign(a, a.home)
-  run(m, 1)
-  assert.equal(a.bank, 2)
-  Object.assign(b, a.home)
-  run(m, c.stealSeconds * c.hz)
-  assert.equal(b.load, 1)
-  assert.equal(a.bank, 1)
-  Object.assign(b, b.home)
-  run(m, 1)
-  assert.equal(b.bank, 1)
+  assert.equal(a.load, c.capacity - 1)
 })
-test('KO drops carried charge, pickup respects capacity and victim respawns', () => {
+test('turbines heal base health only and shut down in pollution', () => {
   const m = setup(),
-    [a, b] = m.pilots
-  a.shield = b.shield = 0
-  b.hp = 1
-  b.load = 2
-  b.bank = 3
-  a.load = 2
-  m.rocks = []
-  m.nodes = []
-  a.x = a.home.x - 20
-  Object.assign(b, { x: a.x - 10, y: a.y })
-  advance(
-    m,
-    new Map([['a', { dx: 0, dy: 0, angle: -Math.PI / 2, fire: true }]]),
-    Math.random,
-  )
-  assert.equal(b.hp, 0)
-  assert.equal(b.bank, 3)
-  assert.equal(m.packs[0].amount, 2)
-  Object.assign(a, { x: b.x - 7, y: b.y })
-  run(m, 1)
-  assert.equal(a.load, 3)
+    a = m.pilots[0]
+  Object.assign(a, turbines(m)[0], { hp: c.hp - 1 })
+  run(m, c.hz * c.healSeconds - 1)
+  assert.equal(a.hp, c.hp - 1)
+  run(m, 1 + c.hz * c.healSeconds)
+  assert.equal(a.hp, c.hp)
+  m.tick = c.hz * (c.clearSeconds + c.closingSeconds - 2)
+  assert.ok(safeRadius(m) < Math.hypot(a.x, a.y))
+  run(m, c.hz)
+  assert.equal(a.hp, c.hp - 1)
+})
+test('last survivor wins and losers never respawn', () => {
+  const m = setup()
+  m.phase = 'ready'
+  enter(m, 'c', 'C', 2)
+  m.phase = 'live'
+  const [a, b, d] = m.pilots
+  for (const victim of [b, d]) {
+    victim.hp = 1
+    victim.shield = 0
+    m.shots.push({
+      owner: a.id,
+      x: victim.x,
+      y: victim.y - c.bulletSpeed / c.hz,
+      life: 5,
+      angle: 0,
+    })
+    run(m, 1)
+    assert.equal(victim.hp, 0)
+    run(m, c.respawn * c.hz + 1)
+    assert.equal(victim.hp, 0)
+  }
+  assert.equal(m.phase, 'done')
   assert.equal(m.packs[0].amount, 1)
+  assert.deepEqual(
+    ranking(m).map((p) => p.id),
+    ['a', 'c', 'b'],
+  )
+})
+test('Siege KO drops cargo and the victim respawns', () => {
+  const m = siege(),
+    [a, b] = m.pilots
+  b.hp = 1
+  b.shield = 0
+  b.load = 2
+  m.shots.push({
+    owner: a.id,
+    side: a.side,
+    x: b.x,
+    y: b.y - c.bulletSpeed / c.hz,
+    life: 5,
+    angle: 0,
+  })
+  run(m, 1)
+  assert.equal(b.hp, 0)
+  assert.equal(m.packs[0].amount, 2)
   run(m, c.respawn * c.hz)
   assert.equal(b.hp, c.hp)
-  assert.equal(dist(b.home, b), 0)
   assert.equal(b.load, 0)
-})
-test('target and time limit both freeze scores', () => {
-  const m = setup(),
-    [a] = m.pilots
-  a.bank = c.target - 1
-  a.load = 2
-  run(m, 5)
-  assert.equal(m.phase, 'done')
-  assert.equal(a.bank, c.target)
-  const n = setup()
-  n.tick = c.seconds * c.hz - 1
-  n.pilots[1].bank = 1
-  run(n, 1)
-  assert.equal(n.phase, 'done')
-  assert.equal(ranking(n)[0].id, 'b')
 })
 test('the lobby scales and every adjacent gap stays equal at all player counts', () => {
   const m = race(() => 0.32)

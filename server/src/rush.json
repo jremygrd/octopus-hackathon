@@ -1,8 +1,12 @@
 {
   "hz": 20,
   "slots": 30,
-  "seconds": 300,
-  "target": 10,
+  "clearSeconds": 18,
+  "closingSeconds": 105,
+  "pollutionInterval": 1,
+  "healSeconds": 2,
+  "healRadius": 17,
+  "turbineCount": 3,
   "capacity": 3,
   "relocate": 30,
   "range": 15,
@@ -38,6 +42,5 @@
   "magazine": 3,
   "refill": 1.15,
   "pickupRadius": 11,
-  "batterySeconds": 5,
-  "stealSeconds": 1.5
+  "batterySeconds": 5
 }

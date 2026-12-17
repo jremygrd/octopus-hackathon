@@ -13,6 +13,10 @@ import {
   race,
   enter,
   ranking,
+  safeRadius,
+  polluted,
+  healingZone,
+  turbines,
   readyCells,
   armed,
   perks,
@@ -43,18 +47,18 @@ app.innerHTML = `
 <section id="field">
 <header><h1>SU<span>R</span>GE</h1><div id="brand">Power Rush</div></header>
 <div id="arena"><canvas id="ground"></canvas><canvas id="tags"></canvas></div>
-<div id="legend"><strong>ϟ Power Rush</strong>　1 – 30 pilotes　 /　5 min</div>
+<div id="legend"><strong>ϟ Power Rush</strong>　2 – 30 pilotes　 /　Une seule vie</div>
 </section>
 <aside id="lobby">
 <div id="connection"><i></i><span id="status">Connexion…</span></div>
 <div id="setup">
-<div class="trio" id="modes"><button id="solo">Chacun pour soi</button><button id="siege">Siège · 2 équipes</button></div>
-<h2 id="title">La course au courant</h2>
+<div class="trio" id="modes"><button id="solo">Survie solo</button><button id="siege">Siège · 2 équipes</button></div>
+<h2 id="title">Survie · Dernier char</h2>
 <p id="rules"></p>
 <p id="teams"><b style="color:${tint[0]}">● Bleus</b>　/　<b style="color:${tint[1]}">● Roses</b> · Équipe attribuée automatiquement</p>
 <details id="guide"><summary>Comment jouer ?</summary>
 <p id="detail"></p>
-<p>Roule sur les batteries pour en porter jusqu’à ${c.capacity}. Un KO fait tomber ta cargaison. Réapparition après ${c.respawn} s. Les buissons te cachent et réduisent ta vision. Les bonus améliorent temporairement la vitesse, le blindage ou la cadence.</p>
+<p> Les buissons te cachent et réduisent ta vision. Les bonus améliorent temporairement la vitesse, le blindage ou la cadence.</p>
 <p id="controls"></p></details>
 <label for="nick">Indicatif</label><input id="nick" placeholder="Ton pseudo" maxlength="18">
 <div id="training"><select id="size" aria-label="Taille de la partie"></select><button id="bots">Jouer avec IA　→</button></div>
@@ -66,28 +70,28 @@ app.innerHTML = `
 <h2 id="format"></h2><p id="mission"></p><label>Scanne pour rejoindre</label><h2 id="pin"></h2>
 <canvas id="qr"></canvas><button class="link" id="share" hidden>Partager</button><button class="link" id="copy">Copier le lien</button>
 <strong id="count"></strong><p id="names"></p>
-<button id="start" class="primary">Lancer la course　→</button>
+<button id="start" class="primary">Lancer la partie　→</button>
 <p id="wait">En attente du départ…</p>
 <button class="link" id="back">Quitter</button>
 </div>
 </aside>
 <section id="race" hidden>
-<div id="bar"><strong id="clock"></strong><div>QG <b id="score"></b><meter id="bank"></meter></div><div>Batterie <b id="charge"></b><meter id="battery"></meter></div>
+<div id="bar"><strong id="clock"></strong><div><span id="unit">QG</span> <b id="score"></b><meter id="bank"></meter></div><div>Batterie <b id="charge"></b><meter id="battery"></meter></div>
 <button id="full" hidden>⛶</button><button id="pause" hidden aria-label="Pause">Ⅱ</button><button id="sound" aria-pressed="false" title="Activer les sons">♫</button><button id="exit" aria-label="Quitter">×</button></div>
 <div id="rotate" hidden>↻ Tourne ton téléphone en paysage</div><div id="top"></div><div id="upgrades" hidden><div>Relais indestructibles · derrière le QG</div>${perks.map((name, i) => `<span style="color:${relayColors[i]}">${relayIcons[i]} ${name} <b id="progress${i}"></b><small>${relayEffects[i]}</small></span>`).join('')}</div><div id="buff" hidden></div><div id="hint"><div id="goal"></div><span id="action"></span></div>
 <div id="keys">ZQSD / WASD ou flèches　·　Souris pour viser　·　Clic pour tirer</div>
 <div id="move" class="stick" aria-label="Déplacement">✥</div><div id="fire" class="stick" aria-label="Viser et tirer">◎</div>
-<div id="paused" hidden>Pause · <button id="resume">Reprendre</button> <button id="restart">Rejouer</button></div>
-<div id="end" hidden><label>Fin de la course</label><h2 id="winner"></h2><ol id="results"></ol><button id="replay" hidden>Rejouer avec IA</button><button id="again" class="primary">Retour aux salons</button></div>
+<button id="retry" hidden>↻ Rejouer</button><div id="paused" hidden>Pause · <button id="resume">Reprendre</button> <button id="restart">Rejouer</button></div>
+<div id="end" hidden><label>Fin de partie</label><h2 id="winner"></h2><ol id="results"></ol><button id="replay" hidden>Rejouer avec IA</button><button id="again" class="primary">Retour aux salons</button></div>
 </section><output id="message" hidden></output>`
 const enterScreen = gameScreen($('full'), $('rotate'))
 const briefing = objective($('race'))
 const goalText = (siege: boolean) =>
-  siege ? 'Détruis le QG adverse' : `Dépose ${c.target} batteries dans ton QG`
+  siege ? 'Détruis le QG adverse' : 'Sois le dernier char en vie'
 const instructions = (siege: boolean) =>
   siege
     ? 'Ramasse les batteries au centre. Active deux relais derrière ton QG avec deux batteries chacun, puis tire sur le QG ennemi.'
-    : 'Roule sur une batterie verte, puis reviens dans ton cercle doré pour marquer. Le premier à 10 gagne. Après 5 min, le meilleur score gagne.'
+    : 'Les énergies fossiles ont créé un nuage de pollution. Fuis vers le centre ! Les batteries donnent +1 PV et les éoliennes te soignent.'
 const render = field(
   $('ground') as HTMLCanvasElement,
   $('tags') as HTMLCanvasElement,
@@ -134,17 +138,17 @@ function mode(siege: boolean) {
     }
   $('solo').setAttribute('aria-pressed', String(!siege))
   $('siege').setAttribute('aria-pressed', String(siege))
-  $('title').textContent = siege ? 'Siège du réseau' : 'La course au courant'
+  $('title').textContent = siege ? 'Siège du réseau' : 'Survie · Dernier char'
   $('teams').hidden = !siege
   $('rules').textContent = goalText(siege) + '. ' + instructions(siege)
   $('detail').textContent = siege
-    ? 'Les relais sont indestructibles. Turbo augmente la vitesse de 20 %, Blindage ajoute 1 PV et Rafale réduit le temps de recharge de 25 %. Le troisième relais est facultatif. Le QG a ' +
+    ? 'Porte jusqu’à 3 batteries. Un KO fait tomber ta cargaison et tu réapparais après 4 s. Les relais sont indestructibles. Turbo augmente la vitesse de 20 %, Blindage ajoute 1 PV et Rafale réduit le temps de recharge de 25 %. Le troisième relais est facultatif. Le QG a ' +
       c.coreHp +
       ' PV.'
-    : 'Ton char est bleu, tous tes adversaires sont roses. Reste sur un QG adverse pour voler une batterie toutes les 1,5 s. Seules les batteries déposées comptent pour la victoire.'
+    : 'Une seule vie. Chaque batterie donne 1 PV, jusqu’à 7. Les éoliennes soignent jusqu’à 4 PV. Le nuage violet te coûte 1 PV par seconde.'
   $('legend').textContent = siege
     ? 'ϟ Siège　 /　 2 – 30 pilotes'
-    : 'ϟ Chacun pour soi　 /　 1 – 30 pilotes　 /　5 min'
+    : 'ϟ Survie solo　 /　 2 – 30 pilotes　 /　Une seule vie'
 }
 $('solo').onclick = () => mode(false)
 $('siege').onclick = () => mode(true)
@@ -289,14 +293,14 @@ function displayRace(m: Race) {
   if (me) {
     if (p.hp < me.hp) sound('boom')
     else if (p.cool > me.cool) sound('shot')
-    else if (p.load > me.load || p.bank > me.bank) sound('ore')
+    else if (p.load > me.load || p.hp > me.hp) sound('ore')
   }
   if (m.phase === 'live' && (!me || match?.phase !== 'live')) {
     $('hint').hidden = false
     heading = aim = p.angle
     $('clock').style.color = m.siege ? tint[p.side] : ''
     briefing.show(
-      m.siege ? 'Siège · ' + sides[p.side] : 'Chacun pour soi',
+      m.siege ? 'Siège · ' + sides[p.side] : 'Survie solo',
       goalText(m.siege),
       instructions(m.siege),
     )
@@ -315,11 +319,11 @@ function displayRace(m: Race) {
     $('mission').textContent =
       goalText(m.siege) +
       ' · ' +
-      (m.siege ? 'Active deux relais pour lever le bouclier.' : '5 minutes')
+      (m.siege ? 'Active deux relais pour lever le bouclier.' : 'Une seule vie')
     $('count').textContent = m.pilots.length + ' / ' + c.slots + ' pilotes'
     $('format').textContent = m.siege
       ? 'Siège · ' + sides[p.side]
-      : 'Chacun pour soi'
+      : 'Survie solo'
     $('names').textContent = m.siege
       ? sides
           .map(
@@ -333,7 +337,7 @@ function displayRace(m: Race) {
           )
           .join(' / ')
       : m.pilots.map((q) => q.name).join(' · ')
-    input('start').disabled = m.siege && m.pilots.length < 2
+    input('start').disabled = m.pilots.length < 2
     $('start').textContent = input('start').disabled
       ? 'En attente d’un adversaire'
       : 'Lancer la partie　→'
@@ -345,51 +349,55 @@ function displayRace(m: Race) {
     $('wait').hidden = !$('start').hidden
     return
   }
-  const left = Math.ceil(c.seconds - m.tick / c.hz),
-    order = ranking(m)
-  $('clock').textContent =
-    Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0')
-  $('score').textContent = Math.floor(p.bank) + ' / ' + c.target
+  const order = ranking(m)
+  $('unit').textContent = m.siege ? 'QG' : 'PV'
+  $('charge').parentElement!.hidden = !m.siege
   $('charge').textContent = p.load + ' / ' + c.capacity
-  for (const [id, value] of [
-    ['bank', p.bank / c.target],
-    ['battery', p.load / c.capacity],
-  ] as const)
-    ($(id) as HTMLMeterElement).value = value
-  $('top').textContent =
-    '№ ' +
-    (order.indexOf(p) + 1) +
-    ' / ' +
-    order.length +
-    '　·　♛ ' +
-    order[0].name +
-    '　' +
-    Math.floor(order[0].bank) +
-    ' bat.　·　' +
-    code
+  ;($('battery') as HTMLMeterElement).value = p.load / c.capacity
+  $('race').classList.toggle('spectating', !m.siege && !!p.wait)
+  $('retry').hidden = !(local && !m.siege && p.wait && m.phase === 'live')
+  if (!m.siege) {
+    const alive = m.pilots.filter((q) => !q.wait).length
+    $('clock').textContent = alive + ' en vie'
+    $('score').textContent = p.hp + ' / ' + (c.hp + c.capacity)
+    ;($('bank') as HTMLMeterElement).value = p.hp / (c.hp + c.capacity)
+    $('top').textContent = p.kills + ' KO · ' + code
+    const margin = safeRadius(m) - Math.hypot(p.x, p.y)
+    const stations = turbines(m)
+      .filter((t) => !polluted(m, t))
+      .sort((a, b) => dist(p, a) - dist(p, b))
+    const heal = stations[0]
+    const danger = margin < c.healRadius
+    const destination = danger ? { x: 0, y: 0 } : heal
+    const arrow = destination
+      ? '→↘↓↙←↖↑↗'[
+          (Math.round(
+            (Math.atan2(destination.y - p.y, destination.x - p.x) * 4) /
+              Math.PI,
+          ) +
+            8) %
+            8
+        ]
+      : ''
+    $('goal').textContent = p.wait ? 'Éliminé · Spectateur' : goalText(false)
+    $('action').textContent = p.wait
+      ? alive + ' en vie'
+      : danger
+        ? arrow + ' Pollution · Fuis vers le centre !'
+        : p.hp < c.hp && heal
+          ? healingZone(m, p)
+            ? '✚ Soin en cours'
+            : arrow + ' Éolienne · ' + Math.round(dist(p, heal)) + ' m'
+          : m.tick < c.clearSeconds * c.hz
+            ? 'Batterie +1 PV · Éolienne = soins'
+            : 'Reste dans le cercle clair'
+  }
   const available = [...readyCells(m), ...m.packs]
   const nearest = (available.length ? available : m.nodes).reduce((a, b) =>
     dist(p, a) < dist(p, b) ? a : b,
   )
-  const goal = p.load ? p.home : nearest
-  const arrow = '→↘↓↙←↖↑↗'[
-    (Math.round((Math.atan2(goal.y - p.y, goal.x - p.x) * 4) / Math.PI) + 8) % 8
-  ]
-  $('goal').textContent =
-    'Batteries déposées au QG · ' + p.bank + '/' + c.target
-  $('action').textContent = p.wait
-    ? 'Débranché ! Retour dans ' + Math.ceil(p.wait / c.hz) + ' s'
-    : p.theft
-      ? 'Vol · ' + Math.floor((100 * p.theft) / (c.stealSeconds * c.hz)) + ' %'
-      : arrow +
-        (goal === p.home
-          ? ' Reviens au cercle doré pour déposer'
-          : available.length
-            ? ' Roule sur la batterie verte'
-            : ' Prochaine batterie') +
-        ' · ' +
-        Math.round(dist(p, goal)) +
-        ' m'
+  if (m.siege && p.wait)
+    $('action').textContent = 'Retour dans ' + Math.ceil(p.wait / c.hz) + ' s'
   $('buff').hidden = !p.duration
   $('buff').textContent =
     perks[p.buff] +
@@ -448,14 +456,16 @@ function displayRace(m: Race) {
       ? m.cores.every((b) => !b.hp)
         ? 'Égalité'
         : sides[m.cores[0].hp ? 0 : 1] + ' · Victoire !'
-      : order[0].name + ' gagne !'
+      : order[0].wait
+        ? 'Égalité'
+        : order[0].name + ' gagne !'
     $('results').replaceChildren(
       ...order.map((q) => {
         const li = document.createElement('li')
         li.textContent =
           q.name +
           ' · ' +
-          (m.siege ? sides[q.side] : q.bank + ' bat.') +
+          (m.siege ? sides[q.side] : q.wait ? 'Éliminé' : 'Survivant') +
           ' · ' +
           q.kills +
           ' KO'
@@ -512,7 +522,8 @@ function pause() {
   firing = tap = false
   x = y = 0
 }
-$('bots').onclick =
+$('retry').onclick =
+  $('bots').onclick =
   $('replay').onclick =
   $('restart').onclick =
     () => {

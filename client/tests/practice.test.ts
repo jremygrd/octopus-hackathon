@@ -25,15 +25,16 @@ test('solo practice fills every format and splits Siege teams evenly', () => {
         assert.equal(m.pilots.filter((p) => p.side === 0).length, size / 2)
     }
 })
-test('free-for-all bots collect and deliver power independently', () => {
+test('survival ends with at most one tank alive', () => {
   const game = start(false, 6)
-  for (let i = 0; i < 90 * c.hz; i++) game.step(idle)
-  assert.ok(
-    game
-      .view()
-      .pilots.slice(1)
-      .some((p) => p.bank > 0),
+  for (
+    let i = 0;
+    i < (c.clearSeconds + c.closingSeconds + c.hp + c.capacity + 1) * c.hz;
+    i++
   )
+    game.step(idle)
+  assert.equal(game.view().phase, 'done')
+  assert.ok(game.view().pilots.filter((p) => !p.wait).length <= 1)
 })
 test('Siege bots power relays and destroy a shielded base without human help', () => {
   const game = start(true, 6)

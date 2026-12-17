@@ -14,7 +14,6 @@ export type Pilot = Point & {
   angle: number
   hp: number
   load: number
-  bank: number
   kills: number
   wait: number
   revealed: number
@@ -22,7 +21,7 @@ export type Pilot = Point & {
   shield: number
   ammo: number
   refill: number
-  theft: number
+  healing: number
   cool: number
 }
 type Shot = Point & {
@@ -258,7 +257,7 @@ export function race(random: () => number, siege = false): Race {
 }
 export function enter(m: Race, id: string, name: string, team: number) {
   if (m.pilots.some((p) => p.id === id)) return
-  if (m.phase !== 'ready') throw Error('Course déjà lancée')
+  if (m.phase !== 'ready') throw Error('Partie déjà lancée')
   const home = { x: 0, y: 0 }
   if (
     m.pilots.length >= c.slots ||
@@ -279,12 +278,11 @@ export function enter(m: Race, id: string, name: string, team: number) {
     team,
     hp: c.hp,
     angle: 0,
-    bank: 0,
     load: 0,
     kills: 0,
     ammo: c.magazine,
     refill: 0,
-    theft: 0,
+    healing: 0,
     cool: 0,
     wait: 0,
     revealed: 0,
@@ -292,9 +290,40 @@ export function enter(m: Race, id: string, name: string, team: number) {
   })
   layout(m)
 }
+export function turbines(m: Race) {
+  if (m.siege) return []
+  const radius = (m.scale * 218 - 28) * 0.46
+  return Array.from({ length: c.turbineCount }, (_, i) =>
+    polar(
+      ((Math.floor((i * m.nodes.length) / c.turbineCount) + 0.5) *
+        2 *
+        Math.PI) /
+        Math.max(1, m.nodes.length),
+      radius,
+    ),
+  )
+}
+export function safeRadius(m: Race) {
+  const progress =
+    Math.max(0, m.tick / c.hz - c.clearSeconds) / c.closingSeconds
+  return (1 - progress) * m.scale * 228
+}
+export function polluted(m: Race, p: Point) {
+  return !m.siege && Math.hypot(p.x, p.y) >= safeRadius(m)
+}
+export function healingZone(m: Race, p: Point) {
+  return (
+    !m.siege &&
+    !polluted(m, p) &&
+    turbines(m).some((t) => !polluted(m, t) && dist(t, p) <= c.healRadius)
+  )
+}
 export function ranking(m: Race) {
   return [...m.pilots].sort(
-    (a, b) => b.bank - a.bank || b.kills - a.kills || b.load - a.load,
+    (a, b) =>
+      (m.siege ? 0 : (b.wait || Infinity) - (a.wait || Infinity)) ||
+      b.kills - a.kills ||
+      b.hp - a.hp,
   )
 }
 function free(m: Race, p: Point, r: number) {
@@ -321,6 +350,17 @@ export function move(
   if (free(m, { x: next.x, y }, 5)) next.y = y
   return next
 }
+function damage(m: Race, p: Pilot) {
+  p.hp--
+  if (!m.siege) p.load = Math.max(0, p.hp - c.hp)
+  if (p.hp > 0) return
+  const amount = m.siege ? p.load : 1
+  if (amount) m.packs.push({ x: p.x, y: p.y, amount, life: c.dropLife * c.hz })
+  p.buff = -1
+  p.duration = p.load = p.armor = 0
+  // Survival records elimination time for placement. Siege counts down to respawn.
+  p.wait = m.siege ? c.respawn * c.hz : m.tick
+}
 export function advance(
   m: Race,
   inputs: Map<string, Drive>,
@@ -338,13 +378,14 @@ export function advance(
   }
   for (const p of m.pilots) {
     if (p.wait) {
+      if (!m.siege) continue
       if (!--p.wait)
         Object.assign(p, spawn(m, p), {
           hp: c.hp + Number(powered(m, p.side, 1)),
           ammo: c.magazine,
           refill: 0,
           cool: 0,
-          theft: 0,
+          healing: 0,
           shield: c.hz * c.shield,
         })
       continue
@@ -391,22 +432,39 @@ export function advance(
         })
       }
     }
-    for (const b of m.packs)
-      if (dist(p, b) <= c.pickupRadius) {
-        const n = Math.min(c.capacity - p.load, b.amount)
+    if (!m.siege) {
+      if (polluted(m, p) && m.tick % (c.hz * c.pollutionInterval) === 0)
+        damage(m, p)
+      if (p.wait) continue
+      if (p.hp < c.hp && healingZone(m, p)) {
+        p.healing = (p.healing || 0) + 1
+        if (p.healing >= c.hz * c.healSeconds) {
+          p.hp++
+          p.healing = 0
+        }
+      } else p.healing = 0
+      if (polluted(m, p)) continue
+    }
+    let space = m.siege ? c.capacity - p.load : c.hp + c.capacity - p.hp
+    for (const b of m.packs) {
+      if (space > 0 && dist(p, b) <= c.pickupRadius) {
+        const n = Math.min(space, b.amount)
         b.amount -= n
-        p.load += n
+        space -= n
       }
-    if (p.load < c.capacity) {
+    }
+    if (space > 0) {
       const index = m.nodes.findIndex(
         (n, i) =>
           (m.readyAt?.[i] ?? 0) <= m.tick && dist(n, p) <= c.pickupRadius,
       )
       if (index >= 0) {
-        p.load++
+        space--
         m.readyAt[index] = m.tick + c.hz * c.batterySeconds
       }
     }
+    if (!m.siege) p.hp = c.hp + c.capacity - space
+    p.load = Math.max(0, c.capacity - space)
     if (m.siege) {
       const relay = m.relays.find(
         (r) => r.side === p.side && dist(r, p) <= c.range,
@@ -418,21 +476,6 @@ export function advance(
         if (n && relay.energy === c.relayCost && relay.kind === 1)
           for (const ally of m.pilots)
             if (ally.side === p.side && !ally.wait) ally.hp++
-      }
-    } else if (dist(p, p.home) <= c.range) {
-      const n = Math.min(p.load, c.target - p.bank)
-      p.load -= n
-      p.bank += n
-      p.theft = 0
-    } else {
-      const victim = m.pilots.find(
-        (q) => q !== p && q.bank && dist(q.home, p) <= c.range,
-      )
-      if (!victim || p.load >= c.capacity) p.theft = 0
-      else if (++p.theft >= c.stealSeconds * c.hz) {
-        victim.bank--
-        p.load++
-        p.theft = 0
       }
     }
   }
@@ -468,18 +511,8 @@ export function advance(
       }
       return false
     }
-    if (!--hit.hp) {
-      if (hit.load)
-        m.packs.push({
-          x: hit.x,
-          y: hit.y,
-          amount: hit.load,
-          life: c.dropLife * c.hz,
-        })
-      hit.buff = -1
-      hit.duration = 0
-      hit.load = 0
-      hit.wait = c.respawn * c.hz
+    damage(m, hit)
+    if (!hit.hp) {
       const shooter = m.pilots.find((p) => p.id === s.owner)
       if (shooter) shooter.kills++
     }
@@ -488,7 +521,7 @@ export function advance(
   if (
     m.siege
       ? m.cores.some((core) => !core.hp)
-      : m.tick >= c.seconds * c.hz || m.pilots.some((p) => p.bank >= c.target)
+      : m.pilots.filter((p) => !p.wait).length <= 1
   )
     m.phase = 'done'
 }

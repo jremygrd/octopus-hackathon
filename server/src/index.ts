@@ -297,8 +297,7 @@ export const rushStart = db.reducer({ code: t.string() }, (ctx, { code }) => {
   const m = readRace(ctx, code)
   if (m.phase !== 'ready' || m.pilots[0]?.id !== ctx.sender.toHexString())
     throw new SenderError('Départ réservé à l’hôte')
-  if (m.siege && m.pilots.length < 2)
-    throw new SenderError('Il faut deux pilotes')
+  if (m.pilots.length < 2) throw new SenderError('Il faut deux pilotes')
   clearTimers(ctx, code)
   m.phase = 'live'
   writeRace(ctx, code, m)

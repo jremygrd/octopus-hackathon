@@ -1,5 +1,7 @@
 import {
   advance,
+  turbines,
+  safeRadius,
   armed,
   c,
   enter,
@@ -25,11 +27,24 @@ function objective(m: Race, p: Pilot, index: number): Point {
   if (m.siege && armed(m, p.side)) return m.cores[1 - p.side]
   const available = readyCells(m)
   const nodes = available.length ? available : m.nodes
-  const source = m.siege
-    ? nodes[Math.floor(index / 2) % nodes.length]
-    : nearest(p, nodes)!
+  if (!m.siege) {
+    const center = { x: 0, y: 0 }
+    const safe = (q: Point) =>
+      Math.hypot(q.x, q.y) < safeRadius(m) - c.healRadius
+    if (!safe(p)) return center
+    const heal = nearest(p, turbines(m).filter(safe))
+    if (p.hp < c.hp && heal) return heal
+    const cell = nearest(p, [...available, ...m.packs].filter(safe))
+    if (p.hp < c.hp + c.capacity && cell) return cell
+    return (
+      nearest(
+        p,
+        m.pilots.filter((q) => q !== p && !q.hidden && !q.wait && safe(q)),
+      ) ?? center
+    )
+  }
+  const source = nodes[Math.floor(index / 2) % nodes.length]
   if (p.load >= config.delivery || (p.load > 0 && dist(p, source) > c.range)) {
-    if (!m.siege) return p.home
     const relays = m.relays.filter(
       (r) => r.side === p.side && r.energy < c.relayCost,
     )
@@ -37,15 +52,6 @@ function objective(m: Race, p: Pilot, index: number): Point {
   }
   const pack = nearest(p, m.packs)
   if (pack && dist(p, pack) < Math.min(32, dist(p, source))) return pack
-  if (!m.siege && index % 3 === 0) {
-    const victim = nearest(
-      p,
-      m.pilots
-        .filter((q) => q !== p && q.bank >= config.delivery)
-        .map((q) => q.home),
-    )
-    if (victim && dist(p, victim) < dist(p, source) * 1.5) return victim
-  }
   return source
 }
 
