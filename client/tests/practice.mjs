@@ -22,6 +22,8 @@ try {
   await page.waitForFunction(
     () => document.querySelector('#clock').textContent !== '5:00',
   )
+  await page.waitForSelector('#hint')
+  assert.match(await page.textContent('#goal'), /Batteries déposées au QG/)
   await page.keyboard.press('Escape')
   await page.waitForSelector('#paused')
   await page.click('#restart')

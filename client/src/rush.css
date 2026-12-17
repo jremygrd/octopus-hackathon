@@ -435,3 +435,86 @@
     top: 110px;
   }
 }
+#rotate {
+  position: absolute;
+  bottom: 28%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #102838dc;
+  border-radius: 12px;
+  padding: 4px 10px;
+  color: white;
+  font-size: 12px;
+  white-space: nowrap;
+}
+#app.racing {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+#race #bar {
+  left: max(5px, env(safe-area-inset-left));
+  top: env(safe-area-inset-top);
+}
+#race #hint {
+  padding: 6px 12px;
+  font-size: 16px;
+}
+@media (pointer: coarse) {
+  #race #bar {
+    gap: 5px;
+    font-size: 12px;
+    padding: 4px 6px;
+  }
+  #race #bar strong {
+    font-size: 18px;
+  }
+  #race #bar button {
+    min-height: 34px;
+    width: 32px;
+    padding: 2px;
+  }
+  #race #hint {
+    font-size: 13px;
+    bottom: max(4px, env(safe-area-inset-bottom));
+    line-height: 1.15;
+  }
+  #race #goal {
+    font-size: 12px;
+  }
+  #race :is(#top, #upgrades, #buff) {
+    left: max(6px, env(safe-area-inset-left));
+  }
+  #race #buff {
+    font-size: 12px;
+    padding: 4px;
+    top: 93px;
+  }
+  #race #upgrades:not([hidden]) + #buff {
+    top: 116px;
+  }
+  #race .briefing {
+    bottom: max(6px, env(safe-area-inset-bottom));
+  }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  #race #top {
+    top: calc(54px + env(safe-area-inset-top));
+  }
+  #race #upgrades {
+    top: calc(94px + env(safe-area-inset-top));
+  }
+  #race #upgrades:not([hidden]) + #buff {
+    top: calc(172px + env(safe-area-inset-top));
+  }
+  #race .briefing {
+    bottom: calc(66px + clamp(102px, 29vw, 138px) + 10px);
+  }
+  #race #rotate {
+    bottom: calc(66px + clamp(102px, 29vw, 138px) + 12px);
+  }
+  #race.briefing-open #rotate {
+    visibility: hidden;
+  }
+}

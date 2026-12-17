@@ -1,0 +1,9 @@
+{
+  "name": "Surge · Power Rush",
+  "short_name": "Power Rush",
+  "start_url": "/?rush",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#172936",
+  "theme_color": "#172936"
+}

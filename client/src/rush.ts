@@ -1,3 +1,4 @@
+import { gameScreen } from './rushScreen'
 import { sides, tint } from './rushColors'
 import '@fontsource/barlow-condensed/latin-700.css'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
@@ -27,6 +28,16 @@ import { sounds } from './sound'
 const $ = (id: string) => document.getElementById(id)!
 const input = (id: string) => $(id) as HTMLInputElement
 const app = $('app')
+document
+  .querySelector('meta[name=viewport]')
+  ?.setAttribute(
+    'content',
+    'width=device-width, initial-scale=1, viewport-fit=cover',
+  )
+const manifest = document.createElement('link')
+manifest.rel = 'manifest'
+manifest.href = '/rush.webmanifest'
+document.head.append(manifest)
 document.title = 'Surge · Power Rush'
 app.innerHTML = `
 <section id="field">
@@ -62,20 +73,21 @@ app.innerHTML = `
 </aside>
 <section id="race" hidden>
 <div id="bar"><strong id="clock"></strong><div>QG <b id="score"></b><meter id="bank"></meter></div><div>Batterie <b id="charge"></b><meter id="battery"></meter></div>
-<button id="pause" hidden aria-label="Pause">Ⅱ</button><button id="sound" aria-pressed="false" title="Activer les sons">♫</button><button id="exit" aria-label="Quitter">×</button></div>
-<div id="top"></div><div id="upgrades" hidden><div>Relais indestructibles · derrière le QG</div>${perks.map((name, i) => `<span style="color:${relayColors[i]}">${relayIcons[i]} ${name} <b id="progress${i}"></b><small>${relayEffects[i]}</small></span>`).join('')}</div><div id="buff" hidden></div><div id="hint"><div id="goal"></div><span id="action"></span></div>
+<button id="full" hidden>⛶</button><button id="pause" hidden aria-label="Pause">Ⅱ</button><button id="sound" aria-pressed="false" title="Activer les sons">♫</button><button id="exit" aria-label="Quitter">×</button></div>
+<div id="rotate" hidden>↻ Tourne ton téléphone en paysage</div><div id="top"></div><div id="upgrades" hidden><div>Relais indestructibles · derrière le QG</div>${perks.map((name, i) => `<span style="color:${relayColors[i]}">${relayIcons[i]} ${name} <b id="progress${i}"></b><small>${relayEffects[i]}</small></span>`).join('')}</div><div id="buff" hidden></div><div id="hint"><div id="goal"></div><span id="action"></span></div>
 <div id="keys">ZQSD / WASD ou flèches　·　Souris pour viser　·　Clic pour tirer</div>
 <div id="move" class="stick" aria-label="Déplacement">✥</div><div id="fire" class="stick" aria-label="Viser et tirer">◎</div>
 <div id="paused" hidden>Pause · <button id="resume">Reprendre</button> <button id="restart">Rejouer</button></div>
 <div id="end" hidden><label>Fin de la course</label><h2 id="winner"></h2><ol id="results"></ol><button id="replay" hidden>Rejouer avec IA</button><button id="again" class="primary">Retour aux salons</button></div>
 </section><output id="message" hidden></output>`
+const enterScreen = gameScreen($('full'), $('rotate'))
 const briefing = objective($('race'))
 const goalText = (siege: boolean) =>
-  siege ? 'Détruis le QG adverse' : `Rapporte ${c.target} batteries à ton QG`
+  siege ? 'Détruis le QG adverse' : `Dépose ${c.target} batteries dans ton QG`
 const instructions = (siege: boolean) =>
   siege
     ? 'Ramasse les batteries au centre. Active deux relais derrière ton QG avec deux batteries chacun, puis tire sur le QG ennemi.'
-    : 'Ramasse les batteries vertes ou vole-les aux adversaires. Dépose-les dans le cercle doré. À la fin des 5 minutes, le meilleur score gagne.'
+    : 'Roule sur une batterie verte, puis reviens dans ton cercle doré pour marquer. Le premier à 10 gagne. Après 5 min, le meilleur score gagne.'
 const render = field(
   $('ground') as HTMLCanvasElement,
   $('tags') as HTMLCanvasElement,
@@ -89,13 +101,14 @@ let owner = '',
   code = '',
   match: Race | undefined,
   me: Pilot | undefined,
+  heading = 0,
   aim = 0
 const params = new URLSearchParams(location.search)
 const size = $('size') as HTMLSelectElement
 let local: ReturnType<typeof practice> | undefined
 let paused = false
 $('controls').textContent = matchMedia('(pointer: coarse)').matches
-  ? 'Pouce gauche pour rouler. À droite, touche pour viser automatiquement ou glisse pour viser puis relâche pour tirer. Reviens au centre pour annuler.'
+  ? 'Le joystick gauche dirige le char. À droite, touche pour viser automatiquement ou glisse pour viser puis relâche pour tirer. Reviens au centre pour annuler.'
   : 'ZQSD, WASD ou flèches pour rouler. Vise à la souris et clique pour tirer.'
 function mode(siege: boolean) {
   const selected = Number(size.value || params.get('bots'))
@@ -195,6 +208,7 @@ function watch(room: string) {
     .subscribe(tables.rush.where((r) => r.code.eq(code)))
 }
 async function join(create: boolean) {
+  if (!create) enterScreen()
   const name =
     input('nick').value.trim() || 'Pilote ' + Math.floor(Math.random() * 1000)
   const room = create
@@ -243,7 +257,10 @@ $('copy').onclick = async () => {
     prompt('Lien du salon', location.href)
   }
 }
-$('start').onclick = () => conn.reducers.rushStart({ code }).catch(error)
+$('start').onclick = () => {
+  enterScreen()
+  void conn.reducers.rushStart({ code }).catch(error)
+}
 async function leave() {
   if (local) {
     location.href = '?rush' + (demo.siege ? '&siege' : '')
@@ -275,7 +292,8 @@ function displayRace(m: Race) {
     else if (p.load > me.load || p.bank > me.bank) sound('ore')
   }
   if (m.phase === 'live' && (!me || match?.phase !== 'live')) {
-    aim = p.angle
+    $('hint').hidden = false
+    heading = aim = p.angle
     $('clock').style.color = m.siege ? tint[p.side] : ''
     briefing.show(
       m.siege ? 'Siège · ' + sides[p.side] : 'Chacun pour soi',
@@ -357,16 +375,17 @@ function displayRace(m: Race) {
   const arrow = '→↘↓↙←↖↑↗'[
     (Math.round((Math.atan2(goal.y - p.y, goal.x - p.x) * 4) / Math.PI) + 8) % 8
   ]
-  $('goal').textContent = goalText(false) + ' · ' + p.bank + '/' + c.target
+  $('goal').textContent =
+    'Batteries déposées au QG · ' + p.bank + '/' + c.target
   $('action').textContent = p.wait
     ? 'Débranché ! Retour dans ' + Math.ceil(p.wait / c.hz) + ' s'
     : p.theft
       ? 'Vol · ' + Math.floor((100 * p.theft) / (c.stealSeconds * c.hz)) + ' %'
       : arrow +
         (goal === p.home
-          ? ' Mon QG'
+          ? ' Reviens au cercle doré pour déposer'
           : available.length
-            ? ' Batterie'
+            ? ' Roule sur la batterie verte'
             : ' Prochaine batterie') +
         ' · ' +
         Math.round(dist(p, goal)) +
@@ -470,7 +489,7 @@ function playSolo() {
   local = practice(demo.siege, Number(size.value), name)
   $('pause').hidden = $('replay').hidden = false
   $('again').textContent = 'Changer de mode'
-  $('hint').hidden = $('end').hidden = $('paused').hidden = true
+  $('end').hidden = $('paused').hidden = true
   paused = false
   $('pause').textContent = 'Ⅱ'
   me = undefined
@@ -493,7 +512,13 @@ function pause() {
   firing = tap = false
   x = y = 0
 }
-$('bots').onclick = $('replay').onclick = $('restart').onclick = playSolo
+$('bots').onclick =
+  $('replay').onclick =
+  $('restart').onclick =
+    () => {
+      enterScreen()
+      playSolo()
+    }
 $('resume').onclick = $('pause').onclick = pause
 document.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && !e.repeat) pause()
@@ -592,7 +617,10 @@ for (const id of ['move', 'fire']) {
       !me.wait &&
       (!dragged || aiming)
     ) {
-      if (!dragged) quickAim(match, me)
+      if (!dragged) {
+        aim = heading
+        quickAim(match, me)
+      }
       tap = true
     }
     reset()
@@ -605,13 +633,16 @@ const pressed = (...codes: string[]) => Number(codes.some((k) => keys.has(k)))
 function movement() {
   const dx = x || pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft')
   const dy = y || pressed('KeyS', 'ArrowDown') - pressed('KeyW', 'ArrowUp')
+  if (dx || dy) heading = Math.atan2(dx, dy)
   return { dx, dy }
 }
 setInterval(() => {
   if (!active()) return
   const { dx, dy } = movement()
+  const fire = firing || tap || keys.has('Space')
+  const angle = fire && (mouse || tap || firing) ? aim : heading
   if (local) {
-    local.step({ dx, dy, angle: aim, fire: firing || tap || keys.has('Space') })
+    local.step({ dx, dy, angle, fire })
     tap = false
     displayRace(local.view())
     return
@@ -622,15 +653,15 @@ setInterval(() => {
       code,
       dx,
       dy,
-      angle: aim,
-      fire: firing || tap || keys.has('Space'),
+      angle,
+      fire,
     })
     .catch(error)
   tap = false
 }, 1000 / c.hz)
 function frame() {
   const { dx, dy } = movement()
-  const origin = render(match ?? demo, me, aim, dx, dy, aiming)
+  const origin = render(match ?? demo, me, aim, dx, dy, aiming, heading)
   if (mouse && origin)
     aim = Math.atan2(mouse.x - origin.x, (mouse.y - origin.y) / 0.8)
   requestAnimationFrame(frame)

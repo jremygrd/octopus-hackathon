@@ -1,3 +1,4 @@
+import { perkColors as perksColor, perkModels } from './rushPerks'
 import { paint, tint } from './rushColors'
 import * as T from 'three'
 import { group, planet, base, truck } from './models'
@@ -96,11 +97,18 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       pickup: number
     }
   >()
-  let fog = 0
+  let fog = 0,
+    flightTick = 0
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
   const pilots = new Map<
     string,
-    { hq: T.Group; tank: T.Group; fans: T.Group[] }
+    {
+      hq: T.Group
+      tank: T.Group
+      fans: T.Group[]
+      trail: Point[]
+      fx: T.Group[]
+    }
   >()
   function mesh(geo: T.BufferGeometry, color: number) {
     return new T.Mesh(geo, new T.MeshBasicMaterial({ color }))
@@ -139,18 +147,9 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   pack.add(battery)
   const dropped = pack.clone()
   ring(dropped, 7, 0xffab29)
-  const perksColor = ['#96ff72', '#8abaff', '#ff92ef']
-  const pickups = perksColor.map((color) => {
-    const g = new T.Group()
-    ring(g, 7, Number('0x' + color.slice(1)))
-    const jewel = mesh(
-      new T.OctahedronGeometry(4),
-      Number('0x' + color.slice(1)),
-    )
-    jewel.position.y = 5
-    g.add(jewel)
-    return g
-  })
+  const { pickups, effects } = perkModels()
+  const cargo = battery.clone()
+  cargo.scale.setScalar(0.68)
   const pads = relayColors.map((hex) => {
     const color = Number('0x' + hex.slice(1))
     const g = new T.Group()
@@ -312,6 +311,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     dx: number,
     dy: number,
     aiming: boolean,
+    heading: number,
   ) => {
     if (!canvas.clientWidth || !canvas.clientHeight) return
     const now = performance.now(),
@@ -364,6 +364,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       wire(m)
       layout = key
     }
+    const carried: Point[] = []
     for (const [id, v] of pilots)
       if (!m.pilots.some((p) => p.id === id)) {
         scene.remove(v.hq, v.tank)
@@ -396,7 +397,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       if (!v) {
         const hq = group(scene, p.home.x, 0, p.home.y),
           tank = group(scene, p.x, 0, p.y)
-        const body = group(hq, 0, 0, -10)
+        const body = group(hq, 0, 0, m.siege ? -10 : 0)
         const color = paint[m.siege ? p.side : p === me ? 0 : 1]
         const fans = base(body, 2, 2, true, color)
         body.scale.setScalar(0.53)
@@ -411,7 +412,9 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         })
         if (m.siege) ring(tank, 9, color)
         if (p === me) ring(tank, 8, 0xffffff)
-        pilots.set(p.id, (v = { hq, tank, fans }))
+        const fx = effects.map((template) => template.clone())
+        tank.add(...fx)
+        pilots.set(p.id, (v = { hq, tank, fans, fx, trail: [] }))
       }
       v.fans.forEach((f) => (f.rotation.z = performance.now() / 450))
       v.hq.visible = !m.siege || m.pilots.find((q) => q.side === p.side) === p
@@ -438,15 +441,51 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
           o.material.opacity = p === live && concealed(m, p) ? 0.55 : 1
         }
       })
-      v.tank.rotation.y = p === me && live ? aim : p.angle
+      const facing = p === me && live ? heading : p.angle
+      const delta = facing - v.tank.rotation.y
+      v.tank.rotation.y +=
+        Math.atan2(Math.sin(delta), Math.cos(delta)) *
+        (snap || reduce ? 1 : 1 - Math.exp(-dt * 26))
+      v.fx.forEach((effect, i) => {
+        effect.visible = p.buff === i && p.duration > 0
+        if (!effect.visible) return
+        const wave = reduce ? 0 : Math.sin(now / (i === 2 ? 55 : 110))
+        if (i === 0) effect.scale.z = 1 + 0.14 * wave
+        else if (i === 1) effect.scale.setScalar(1 + 0.035 * wave)
+        else effect.scale.x = effect.scale.y = 1 + 0.28 * wave
+      })
+      // A chain follows the rendered vehicle, independent of turret rotation.
+      if (snap || !v.tank.visible) v.trail.length = 0
+      if (v.tank.visible) {
+        const { x, z } = v.tank.position
+        let lead: Point = { x, y: z }
+        let direction = v.tank.rotation.y
+        for (let i = 0; i < p.load; i++) {
+          const gap = i ? 6.6 : 13
+          const link = (v.trail[i] ??= {
+            x: lead.x - Math.sin(direction) * gap,
+            y: lead.y - Math.cos(direction) * gap,
+          })
+          const previous = Math.atan2(lead.x - link.x, lead.y - link.y)
+          const turn = previous - direction
+          direction +=
+            Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.exp(-dt * 17)
+          link.x = lead.x - Math.sin(direction) * gap
+          link.y = lead.y - Math.cos(direction) * gap
+          carried.push(link)
+          lead = link
+        }
+        v.trail.length = p.load
+      }
       v.hq.children[0].visible =
-        !live || dist(live, { x: p.home.x, y: p.home.y - 10 }) > 7
+        !live ||
+        dist(live, { x: p.home.x, y: p.home.y - (m.siege ? 10 : 0) }) > 7
     }
     pickups.forEach((g, i) =>
       drawPool(
         g,
         m.bonuses.filter((b) => b.kind === i),
-        1 + Math.sin(now / 300),
+        7 + (reduce ? 0 : Math.sin(now / 300)),
       ),
     )
     pads.forEach((g, i) =>
@@ -457,7 +496,25 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       ),
     )
     drawPool(beacon, m.nodes, 0)
-    drawPool(shot, m.shots, 6)
+    drawPool(cargo, carried, 3)
+    // Keep a continuous render clock despite jitter in 20 Hz snapshots.
+    // Never extrapolate beyond one tick or keep a shell after impact.
+    const expected = m.tick + Math.min(1, ((now - sample) * c.hz) / 1000)
+    const next = flightTick + dt * c.hz
+    flightTick = Math.max(
+      m.tick - 1,
+      Math.min(m.tick + 1, next + (expected - next) * (1 - Math.exp(-dt * 12))),
+    )
+    const travel = ((flightTick - m.tick) * c.bulletSpeed) / c.hz
+    drawPool(
+      shot,
+      m.shots.map((s) => ({
+        ...s,
+        x: s.x + Math.sin(s.angle) * travel,
+        y: s.y + Math.cos(s.angle) * travel,
+      })),
+      6,
+    )
     drawPool(pack, readyCells(m), 1)
     drawPool(dropped, m.packs, 1)
     // Ease toward the direction of travel, independently of the turret.
@@ -506,7 +563,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     gl.render(scene, camera)
     if (!live) return
     const center = pilots.get(live.id)!.tank.position.clone().project(camera)
-    m.bonuses.forEach((b) => tag(b, 13, perks[b.kind], perksColor[b.kind]))
+
     for (const r of m.relays) {
       const v = new T.Vector3(r.x, 12, r.y).project(camera)
       const x = ((1 + v.x) * w) / 2,
@@ -556,6 +613,32 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       if (left > 0) tag(n, 5, Math.ceil(left / c.hz) + ' s', '#b1c9ce')
     })
     m.packs.forEach((b) => tag(b, 15, '+' + b.amount + ' BAT.', '#ffcd57'))
+    if (!m.siege && !live.wait) {
+      const cells = [...readyCells(m), ...m.packs]
+      const target = live.load
+        ? live.home
+        : cells.sort((a, b) => dist(a, live) - dist(b, live))[0]
+      if (target) {
+        const point = new T.Vector3(target.x, 0, target.y).project(camera)
+        const radius =
+          (((live.load ? c.range : c.pickupRadius) +
+            2 +
+            (reduce ? 0 : Math.sin(now / 220))) *
+            h) /
+          span
+        ink.save()
+        ink.translate(((1 + point.x) * w) / 2, ((1 - point.y) * h) / 2)
+        ink.beginPath()
+        ink.ellipse(0, 0, radius, radius * 0.8, 0, 0, 2 * Math.PI)
+        ink.lineWidth = 4
+        ink.strokeStyle = '#102838aa'
+        ink.stroke()
+        ink.lineWidth = 2
+        ink.strokeStyle = live.load ? '#ffdc62' : '#65ffda'
+        ink.stroke()
+        ink.restore()
+      }
+    }
     const cx = ((1 + center.x) * w) / 2,
       cy = ((1 - center.y) * h) / 2
     if (aiming && !live.wait) {
@@ -610,14 +693,10 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       ink.restore()
     }
     for (const p of [...m.pilots.filter((q) => q !== live), live]) {
-      if (!m.siege)
+      if (!m.siege && (live.wait || dist(p.home, live) > 8))
         tag(
           p.home,
-          dist(p.home, live) < 25
-            ? -Math.max(26, (span * 72) / h)
-            : w < 600
-              ? 38
-              : 33,
+          0.24,
           (p === me ? 'MON QG' : p.name) + ' · ' + Math.floor(p.bank),
           p === me ? '#ffda79' : tint[1],
         )
@@ -630,66 +709,53 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         teamColor = tint[m.siege ? p.side : mine ? 0 : 1]
       const state = feedback.get(p.id)!
       const max = c.hp + Number(powered(m, p.side, 1))
-      const width = mine ? 92 : 72
-      const bar = width - 8
-      const left = -bar / 2
+      const width = mine ? 49 : 37
+      const radius = Math.max(18, (9 * h) / span)
       ink.save()
-      const labelY = y - Math.max(25, (11 * h) / span) - 19
-      // Ease nearby nameplates out of the way of the local vehicle.
-      const proximity = mine
-        ? 0
-        : Math.max(0, 1 - Math.hypot((x - cx) / 102, (labelY - cy) / 104))
-      ink.translate(x + proximity * 108, labelY)
-      if (!mine) ink.scale(0.82, 0.82)
-      ink.fillStyle = '#102838ee'
-      ink.fillRect(-width / 2, -22, width, 41)
+      ink.translate(x, y)
+      if (mine) {
+        const step = 2.1 / c.magazine
+        ink.lineCap = 'round'
+        for (let j = 0; j < c.magazine; j++) {
+          const start = Math.PI / 2 + 1.05 - step * j
+          const fill = j < p.ammo ? 1 : j === p.ammo ? p.refill : 0
+          for (const [fraction, color, line] of [
+            [1, '#112838', 5],
+            [fill, '#ffd35b', 3],
+          ] as const) {
+            if (!fraction) continue
+            ink.beginPath()
+            ink.arc(0, 0, radius, start, start - (step - 0.13) * fraction, true)
+            ink.lineWidth = line
+            ink.strokeStyle = color
+            ink.stroke()
+          }
+        }
+      }
+      ink.translate(0, -radius - 6)
+      ink.fillStyle = '#102838'
+      ink.fillRect(-width / 2 - 1, -1, width + 2, 6)
+      ink.fillStyle = '#fff0c8'
+      ink.fillRect(-width / 2, 0, (width * state.trail) / max, 4)
+      ink.fillStyle = teamColor
+      ink.fillRect(-width / 2, 0, (width * p.hp) / max, 4)
+      ink.fillStyle = '#102838'
+      for (let j = 1; j < max; j++)
+        ink.fillRect(-width / 2 + (width * j) / max, 0, 1, 4)
       ink.textAlign = 'center'
-      ink.font = '700 14px "Barlow Condensed",sans-serif'
-      ink.fillStyle = p.shield ? '#ffffff' : teamColor
+      ink.font = '700 11px "Barlow Condensed",sans-serif'
       const name = mine
         ? concealed(m, p)
           ? 'CAMOUFLÉ'
           : inBush(m, p)
             ? 'REPÉRÉ'
-            : 'MOI'
+            : ''
         : p.name
-      ink.fillText(name, 0, -8, width - 6)
-      ink.fillStyle = '#8c5246'
-      ink.fillRect(left, -4, bar, 8)
-      ink.fillStyle = '#fff0c8'
-      ink.fillRect(left, -4, (bar * state.trail) / max, 8)
-      ink.fillStyle = teamColor
-      ink.fillRect(left, -4, (bar * p.hp) / max, 8)
-      for (let j = 1; j < max; j++) {
-        ink.fillStyle = '#142333'
-        ink.fillRect(left + (bar * j) / max, -4, 1.5, 8)
-      }
-      for (let j = 0; j < c.magazine; j++) {
-        const step = bar / c.magazine
-        ink.fillStyle = '#49576a'
-        ink.fillRect(left + step * j, 7, step - 2, 7)
-        ink.fillStyle = '#ffcb59'
-        ink.fillRect(
-          left + step * j,
-          7,
-          (step - 2) * (j < p.ammo ? 1 : j === p.ammo ? p.refill : 0),
-          7,
-        )
-      }
-      if (p.load || mine) {
-        const bx = width / 2 + 2
-        ink.fillStyle = '#102838'
-        ink.fillRect(bx, -22, 27, 41)
-        ink.fillStyle = p.load ? '#54ffca' : '#839497'
-        ink.fillRect(bx + 7, -15, 13, 9)
-        ink.fillRect(bx + 20, -13, 2, 5)
-        ink.font = '700 20px "Barlow Condensed",sans-serif'
-        ink.fillText(String(p.load), bx + 13, 13)
-      }
-      if (p.armor) {
-        ink.fillStyle = '#7ed6ff'
-        ink.fillText('◆'.repeat(p.armor), 0, -26)
-      }
+      ink.lineWidth = 3
+      ink.strokeStyle = '#102838'
+      ink.strokeText(name, 0, -4, 58)
+      ink.fillStyle = p.shield ? 'white' : teamColor
+      ink.fillText(name, 0, -4, 58)
       const age = (now - state.pickup) / 600
       if (age < 1) {
         ink.globalAlpha = 1 - age
