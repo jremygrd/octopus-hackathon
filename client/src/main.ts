@@ -51,7 +51,7 @@ function refreshPlayers(c: DbConnection): void {
 }
 
 function showBase(c: DbConnection, b: Base): void {
-  scene.upsertBase({ id: b.id, x: b.x, y: b.y, color: colorOf(c, b.owner), built: b.buildRemaining <= 0 });
+  scene.upsertBase({ id: b.id, faction: b.faction, x: b.x, y: b.y, color: colorOf(c, b.owner), built: b.buildRemaining <= 0 });
   if (!me || !b.owner.isEqual(me)) return;
   baseEl.textContent =
     b.buildRemaining > 0
@@ -105,7 +105,12 @@ connect({
       refreshPicker(c);
     });
     c.db.player.onInsert(() => refreshPlayers(c));
-    c.db.player.onUpdate(() => refreshPlayers(c));
+    c.db.player.onUpdate((_ctx, _old, p) => {
+      refreshPlayers(c);
+      // Colour comes from the player row (set when the faction is chosen): repaint their units and base.
+      for (const u of c.db.unit.owner.filter(p.identity)) show(c, u);
+      for (const b of c.db.base.iter()) if (b.owner.isEqual(p.identity)) showBase(c, b);
+    });
     refreshPlayers(c);
   },
 });
