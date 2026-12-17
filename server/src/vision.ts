@@ -34,14 +34,16 @@ export function perspective(m: Match, team: number) {
     mines: m.mines.map((n, i) => (observed(board.nodes[3 + i]) ? n : 0)),
     entities: contacts.map((e) => {
       if (e.team === team) return e
+      // Ne montrer la projection de chantier que si les deux objets sont visibles.
+      const building = e.mode === 'build' && e.work > 0 && ids.has(e.target)
       return {
         ...e,
         dest: { x: e.x, y: e.y },
         path: [],
-        target: 0,
+        target: building ? e.target : 0,
         cargo: 0,
         cool: 0,
-        work: e.mode === 'site' ? e.work : 0,
+        work: e.mode === 'site' || building ? e.work : 0,
         queue: [],
         shot: ids.has(e.shot) ? e.shot : 0,
       }

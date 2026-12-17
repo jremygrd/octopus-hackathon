@@ -47,6 +47,8 @@ export type Match = {
 }
 export const ticks = 10
 export const plantOutput = 6
+export const patrolRadius = 34
+const patrolSectors = 12
 export const names = ['EDF', 'Total', 'Octopus']
 export const products = ['Uranium', 'Pétrole', 'Vent']
 export const plants = ['Centrale', 'Raffinerie', 'Éolienne']
@@ -89,6 +91,7 @@ export const stats: Record<
   tank: { r: 3, hp: 180, time: 7, metal: 90, energy: 35, speed: 8, range: 18 },
 }
 export const mobile = (e: Entity) => !!stats[e.kind].speed
+export const combatUnit = (e: Entity) => mobile(e) && e.kind !== 'worker'
 export const maxHp = (e: Entity) =>
   e.kind === 'tank' ? equipment[e.team].hp : stats[e.kind].hp
 export const costTime = (kind: string) => stats[kind].time * ticks
@@ -180,6 +183,17 @@ export function placement(m: Match, kind: string, p: Point) {
     m.entities.every((e) => !mobile(e) || dist(p, e) > r + 1.6)
   )
 }
+// En patrouille, target désigne le secteur à rejoindre autour du QG.
+// Recalculer chaque destination au passage pour tenir compte des nouveaux bâtiments.
+function patrolLeg(unit: Entity, hq: Entity, sector: number, walls: Disk[]) {
+  const angle = (sector * 2 * Math.PI) / patrolSectors
+  const p = {
+    x: hq.x + patrolRadius * Math.cos(angle),
+    y: hq.y + patrolRadius * Math.sin(angle),
+  }
+  assign(unit, 'patrol', free(p, walls) ?? p, sector)
+}
+
 export type Order = Point & {
   kind: string
   value: string
@@ -201,9 +215,10 @@ export function order(m: Match, team: number, o: Order): string {
   if (!u || group.length !== new Set(ids).size) return 'Sélection indisponible'
   if (kind === 'build' || kind === 'train') {
     const build = kind === 'build'
+    const builders = group.filter((e) => e.kind === 'worker')
     if (
       build
-        ? u.kind !== 'worker' || !['plant', 'factory', 'tower'].includes(value)
+        ? !builders.length || !['plant', 'factory', 'tower'].includes(value)
         : u.mode === 'site' ||
           !(u.kind === 'hq'
             ? value === 'worker'
@@ -215,11 +230,15 @@ export function order(m: Match, team: number, o: Order): string {
       if (!placement(m, value, o)) return 'Emplacement occupé ou hors carte'
       if (m.entities.filter((e) => e.team === team && !mobile(e)).length >= 16)
         return 'Limite de bâtiments atteinte'
-      if (!route(u, o, obstacles(m)).length) return 'Chantier inaccessible'
+      const walls = obstacles(m)
+      if (!builders.some((w) => route(w, o, walls).length))
+        return 'Chantier inaccessible'
       const site = spawn(m, team, value, o)
       site.mode = 'site'
       site.hp = Math.ceil(maxHp(site) * 0.2)
-      assign(u, 'build', site, site.id)
+      // Les chantiers payés font office de file commune, dans l’ordre de pose.
+      for (const w of builders)
+        if (w.mode !== 'build') assign(w, 'build', site, site.id)
     } else {
       if (u.queue.length >= queueLimit) return 'File complète'
       if (
@@ -243,6 +262,25 @@ export function order(m: Match, team: number, o: Order): string {
   const victim = m.entities.find((e) => e.id === target)
   const units = group.filter(mobile)
   if (!units.length) return 'Sélectionne une unité'
+  if (kind === 'patrol') {
+    const army = units.filter(combatUnit)
+    if (!army.length) return 'Sélectionne des unités de combat'
+    const hq = m.entities.find((e) => e.team === team && e.kind === 'hq')
+    if (!hq) return 'QG introuvable'
+    const walls = obstacles(m)
+    const lead = army[0]
+    const bearing = Math.atan2(lead.y - hq.y, lead.x - hq.x)
+    const start = Math.round((bearing * patrolSectors) / (Math.PI * 2))
+    army.forEach((unit, i) => {
+      const sector =
+        (patrolSectors +
+          start +
+          Math.floor((i * patrolSectors) / army.length)) %
+        patrolSectors
+      patrolLeg(unit, hq, sector, walls)
+    })
+    return ''
+  }
   if (
     kind === 'attack' &&
     victim &&
@@ -266,9 +304,10 @@ export function order(m: Match, team: number, o: Order): string {
       victim?.mode === 'site' &&
       victim.team === team
     )
-      assign(worker[0], 'build', victim, target)
+      worker.forEach((w) => assign(w, 'build', victim, target))
     else return 'Cible indisponible'
-  } else if (kind === 'stop') units.forEach((e) => assign(e, 'idle'))
+  } else if (kind === 'stop')
+    units.forEach((e) => assign(e, e.kind === 'worker' ? 'hold' : 'idle'))
   else if ((kind === 'move' || kind === 'advance') && inside(o, 0)) {
     const cols = Math.ceil(Math.sqrt(units.length)),
       walls = obstacles(m)
@@ -324,14 +363,52 @@ function approach(
     crowd.some((u) => u !== e && mobile(u) && dist(u, spot) < 4.6)
   )
 }
+// Libérer toute l’équipe dès la fin ou la destruction d’un chantier.
+// Un ordre explicite (y compris Stop) prime sur l’affectation automatique.
+function dispatchBuilders(entities: Entity[]) {
+  const sites = entities.filter((e) => e.mode === 'site')
+  const assigned = new Map<number, number>()
+  const idle: Entity[] = []
+  for (const w of entities) {
+    if (w.kind !== 'worker') continue
+    if (w.mode === 'build') {
+      if (sites.some((s) => s.id === w.target)) {
+        assigned.set(w.target, (assigned.get(w.target) ?? 0) + 1)
+        continue
+      }
+      assign(w, 'idle')
+    }
+    if (w.mode === 'idle') idle.push(w)
+  }
+  for (const w of idle) {
+    let next: Entity | undefined
+    let fewest = Infinity
+    for (const site of sites) {
+      if (site.team !== w.team) continue
+      const count = assigned.get(site.id) ?? 0
+      if (count < fewest) {
+        next = site
+        fewest = count
+        if (!count) break
+      }
+    }
+    if (!next) continue
+    assign(w, 'build', next, next.id)
+    assigned.set(next.id, fewest + 1)
+  }
+}
+
 function worker(m: Match, e: Entity, h: Entity, walls: Disk[]) {
   if (e.mode === 'build') {
     const site = m.entities.find((b) => b.id === e.target)
-    if (!site || site.mode !== 'site') {
+    if (!site || site.mode !== 'site' || site.hp <= 0) {
       assign(e, 'idle')
       return
     }
-    if (!approach(e, site, stats[site.kind].r + 4, walls, m.entities)) return
+    // Une contribution par ouvrier et par tick, uniquement une fois à portée.
+    e.work = 0
+    if (!approach(e, site, stats[site.kind].r + 6, walls, m.entities)) return
+    e.work = 1
     const total = costTime(site.kind),
       extra = maxHp(site) - Math.ceil(0.2 * maxHp(site))
     site.hp +=
@@ -404,6 +481,14 @@ function fight(m: Match, e: Entity, walls: Disk[]) {
   }
   if (!enemy) {
     if (e.mode === 'advance' && !walk(e, e.dest, walls)) assign(e, 'idle')
+    if (
+      e.mode === 'patrol' &&
+      (dist(e, e.dest) < 2 || !walk(e, e.dest, walls))
+    ) {
+      const hq = m.entities.find((h) => h.kind === 'hq' && h.team === e.team)
+      if (hq) patrolLeg(e, hq, (e.target + 1) % patrolSectors, walls)
+      else assign(e, 'idle')
+    }
     return
   }
   if (gap(enemy) > spec.range) {
@@ -448,7 +533,9 @@ function bot(m: Match, team: number, h: Entity) {
       ...pos(p),
       target,
     })
-  const idle = own.filter((e) => e.kind === 'worker' && e.mode === 'idle')
+  const idle = own.filter(
+    (e) => e.kind === 'worker' && (e.mode === 'idle' || e.mode === 'hold'),
+  )
   const missing = ['factory', 'plant'].find(
     (k) => !own.some((e) => e.kind === k),
   )
@@ -559,6 +646,7 @@ export function step(m: Match) {
     }
   const alive = hqs.filter((h) => h.hp > 0).map((h) => h.team)
   m.entities = m.entities.filter((e) => e.hp > 0 && alive.includes(e.team))
+  dispatchBuilders(m.entities)
   m.players.forEach((p, i) => (p.alive = alive.includes(i)))
   if (alive.length <= 1) {
     m.phase = 'done'

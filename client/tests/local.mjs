@@ -72,6 +72,54 @@ try {
   await a.click('#hud .exit')
   await a.waitForSelector('#setup:visible')
   console.log('Tutoriel, survol et attaque en solo vérifiés')
+  await a.click('#learn')
+  await a.click('#guideClose')
+  const drone = await a.locator('.entity.chosen').boundingBox()
+  await a.mouse.dblclick(drone.x + 1, drone.y + 1)
+  await a.waitForFunction(
+    () => document.querySelectorAll('.entity.chosen').length === 3,
+  )
+  const baseSolo = await a.locator('.entity[data-kind=hq]').boundingBox()
+  const areaSolo = await a.locator('#terrain').boundingBox()
+  const zoomSolo = (areaSolo.width / 2 - baseSolo.x - 1) / (152.42 * 0.16)
+  await a.click('.order[data-icon=plant]')
+  for (const [x, y] of [
+    [0, 22],
+    [20, 22],
+    [40, 22],
+    [40, 0],
+  ]) {
+    await a.mouse.click(
+      baseSolo.x + 1 + zoomSolo * x,
+      baseSolo.y + 1 + (zoomSolo * (2 * y + 18)) / Math.sqrt(13),
+    )
+    await a.waitForSelector('.order.active[data-icon=plant]')
+  }
+  const plants = '.entity[data-kind=plant]'
+  assert.equal(await a.locator(plants).count(), 4)
+  assert.equal(await a.locator('.entity[data-mode=build]').count(), 3)
+  await a.mouse.click(baseSolo.x, baseSolo.y, { button: 'right' })
+  assert.equal(await a.locator('.order.active').count(), 0)
+  await a.waitForFunction(() =>
+    Array.from(document.querySelectorAll('.training')).some((el) =>
+      el.textContent.includes('×3'),
+    ),
+  )
+  await a.mouse.move(900, 510)
+  await a.waitForTimeout(300)
+  await shot(a, 'builders')
+  await a.waitForFunction(
+    () =>
+      document.querySelectorAll('.entity[data-kind=plant][data-mode=idle]')
+        .length === 4,
+    undefined,
+    { timeout: 22000 },
+  )
+  await a.click('#hud .exit')
+  await a.waitForSelector('#setup:visible')
+  console.log(
+    'Pose en série, sortie au clic droit et construction à trois vérifiées',
+  )
   await a.click('#create')
   await a.waitForSelector('#room:visible')
   const code = await a.innerText('#room')
@@ -167,6 +215,12 @@ try {
   await b.click('.order:nth-child(2)')
   await b.mouse.click(hqB.x + 1, hqB.y + 1 - scaleB * 7.76)
   await b.waitForSelector('.entity[data-kind=plant]')
+  await b.mouse.click(hqB.x, hqB.y, { button: 'right' })
+  await b.waitForFunction(() =>
+    document
+      .querySelector('.entity[data-kind=plant] .training')
+      .textContent.includes('×1'),
+  )
   await a.click('#sound')
   await a.waitForSelector('#sound[aria-pressed=true]')
   await a.waitForSelector('.float.delivery')
@@ -220,7 +274,7 @@ try {
   await a.mouse.click(...(await center('[data-mine="2"]')), { button: 'right' })
   await a.waitForSelector(assigned + '[data-mode=mine]')
   await a.keyboard.press('s')
-  await a.waitForSelector(assigned + '[data-mode=idle]')
+  await a.waitForSelector(assigned + '[data-mode=hold]')
   await a.click('.order:first-child')
   await a.mouse.move(...(await center('#terrain')))
   await shot(a, 'placement')
@@ -231,7 +285,16 @@ try {
   await a.mouse.move(x + 14, y + 14, { steps: 5 })
   await a.mouse.up()
   await a.waitForSelector(scout + '.chosen')
-  assert.deepEqual(await visibleOrders(), ['assault', 'stop'])
+  assert.deepEqual(await visibleOrders(), ['assault', 'stop', 'patrol'])
+  await a.click('.order[data-icon=patrol]')
+  await a.waitForSelector(scout + '[data-mode=patrol]')
+  await a.waitForSelector('.order.active[data-icon=patrol]')
+  await shot(a, 'patrol')
+  await a.keyboard.press('s')
+  await a.waitForSelector(scout + '[data-mode=idle]')
+  await a.keyboard.press('p')
+  await a.waitForSelector(scout + '[data-mode=patrol]')
+  console.log('Patrouille du QG via le HUD et le clavier vérifiée')
 
   await a.mouse.click(cx + 12, cy - 5, { button: 'right' })
   await a.waitForSelector(scout + '[data-mode=move]')

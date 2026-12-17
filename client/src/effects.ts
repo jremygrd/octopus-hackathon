@@ -100,6 +100,49 @@ export function effects(scene: T.Scene, overlay: HTMLElement) {
       })
     }
   }
+  // Petites salves de métal incandescent sur une trajectoire balistique.
+  // Même lot instancié que les débris, sans objet Three.js par étincelle.
+  function spray(
+    from: Point,
+    height: number,
+    site: Point,
+    radius: number,
+    progress: number,
+  ) {
+    if (reduced.matches || sparks.length >= limit * 0.75) return
+    const d = Math.hypot(site.x - from.x, site.y - from.y)
+    if (!d) return
+    const dx = (site.x - from.x) / d,
+      dz = (site.y - from.y) / d
+    const offset = (Math.random() - 0.5) * 2.2
+    const impact = {
+      x: site.x - dx * radius * 0.78 - dz * offset,
+      y: site.y - dz * radius * 0.78 + dx * offset,
+    }
+    const h = 1.4 + progress * 3.2
+    const now = performance.now()
+    const x = from.x + dx * 1.3,
+      z = from.y + dz * 1.3
+    for (let j = 0; j < 5; j++) {
+      const life = 0.36 + Math.random() * 0.15
+      sparks.push({
+        x,
+        y: height,
+        z,
+        born: now,
+        life,
+        vx: (impact.x - x) / life + (Math.random() - 0.5) * 3,
+        vz: (impact.y - z) / life + (Math.random() - 0.5) * 3,
+        vy: (h - height) / life + 23 * life,
+        r: 0.38 + Math.random() * 0.22,
+        color: new T.Color(j === 0 ? 0xfffce0 : j % 2 ? 0xff8c16 : 0xffdd59),
+      })
+    }
+    if (Math.random() < 0.42) {
+      burst(impact, h, 0xff8424, 6, 4)
+      flash(impact, h, 0xffac41, 7, 160)
+    }
+  }
   function pulse(p: Point, color: number, r: number, life = 340) {
     if (reduced.matches || waves.length >= 40) return
     const mesh = new T.Mesh(
@@ -195,5 +238,5 @@ export function effects(scene: T.Scene, overlay: HTMLElement) {
       el.style.opacity = String(Math.min(1, (1 - t) * 3))
     }
   }
-  return { flash, burst, pulse, caption, clear, animate }
+  return { flash, burst, spray, pulse, caption, clear, animate }
 }

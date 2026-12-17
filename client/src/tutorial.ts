@@ -57,7 +57,7 @@ function lessons(team: number, training: boolean) {
     [
       'orders',
       'Construis une usine',
-      'Sélectionne un ouvrier libre. Dans les commandes du bas, clique sur Usine puis sur le sable quand le cercle est vert. Échap annule le placement.',
+      'Choisis un ouvrier puis Usine en bas. Clique une fois par bâtiment quand le cercle est vert. Clic droit pour finir. Les ouvriers libres aident automatiquement. À deux, ils construisent deux fois plus vite.',
     ],
     [
       'production',
@@ -67,7 +67,7 @@ function lessons(team: number, training: boolean) {
     [
       'radar',
       'Explore la carte',
-      'Clique sur la mini-carte en bas à droite pour déplacer la caméra. Sélectionne un éclaireur et fais un clic droit dans la brume pour explorer. Espace te ramène au QG.',
+      'Clique sur la mini-carte en bas à droite pour déplacer la caméra. Sélectionne un éclaireur et fais un clic droit dans la brume pour explorer. Espace te ramène au QG. Pour le défendre, sélectionne ton armée avec F2 puis lance la patrouille avec P.',
     ],
     [
       'attack',

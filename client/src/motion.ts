@@ -31,7 +31,7 @@ export function motion(start: Point) {
     sample(target: Point, waypoint: Point | undefined, now: number) {
       const t = Math.max(0, (now - since) / interval)
       if (t < 1) return { x: x + (target.x - x) * t, y: y + (target.y - y) * t }
-      // Tolérer un retard réseau de 100 ms sur une route déjà validée.
+      // Tolérer un demi-tick de retard réseau sur une route déjà validée.
       // Aucun itinéraire n'est disponible pour les contacts ennemis.
       if (!waypoint || !stride) return target
       const dx = waypoint.x - target.x,
