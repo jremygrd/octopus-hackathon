@@ -44,7 +44,7 @@ test('Siege bots power relays and destroy a shielded base without human help', (
   const loser = m.cores.findIndex((core) => core.hp === 0)
   assert.ok(loser >= 0)
   assert.ok(armed(m, 1 - loser))
-  assert.ok(m.relays.some((r) => r.side === 0 && r.energy > 0))
+  assert.ok(m.relays.some((r) => r.side === 0 && r.delivered > 0))
 })
 test('practice is limited to five per side even on direct entry', () => {
   assert.equal(Math.max(...config.sizes), 10)

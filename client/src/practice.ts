@@ -2,6 +2,8 @@ import {
   advance,
   safeRadius,
   armed,
+  activated,
+  roomFor,
   c,
   enter,
   perspectiveRace,
@@ -24,7 +26,10 @@ function nearest(p: Point, points: Point[]) {
 }
 
 function objective(m: Race, p: Pilot, index: number): Point {
-  if (m.siege && armed(m, p.side)) return m.cores[1 - p.side]
+  const open = m.siege && armed(m, p.side)
+  // One support runner per squad of three. Others keep pressure on the HQ.
+  const support = Math.floor(index / 2) % 3 === 2
+  if (open && !support) return m.cores[1 - p.side]
   const available = readyCells(m)
   const nodes = available.length ? available : m.nodes
   if (!m.siege) {
@@ -52,10 +57,19 @@ function objective(m: Race, p: Pilot, index: number): Point {
   }
   const source = nodes[Math.floor(index / 2) % nodes.length]
   if (p.load >= config.delivery || (p.load > 0 && dist(p, source) > c.range)) {
-    const relays = m.relays.filter(
-      (r) => r.side === p.side && r.energy < c.relayCost,
+    const options = m.relays.filter(
+      (r) => r.side === p.side && roomFor(m, r) > 0,
     )
-    return relays[Math.floor(index / 2) % relays.length]
+    const pending = options.filter((r) => !activated(r))
+    if (!options.length) return m.cores[1 - p.side]
+    if (!open && pending.length)
+      return pending[Math.floor(index / 2) % pending.length]
+    const repair = options.find((r) => r.kind === 1)
+    if (repair && m.cores[p.side].hp < c.coreHp) return repair
+    return (
+      options.sort((a, b) => a.energy - b.energy).find((r) => r.kind !== 1) ??
+      options[0]
+    )
   }
   const pack = nearest(p, m.packs)
   if (pack && dist(p, pack) < Math.min(32, dist(p, source))) return pack
@@ -119,12 +133,11 @@ export function practice(
   size: number,
   name: string,
   random = Math.random,
-  skin = 0,
 ) {
   if (!config.sizes.includes(size))
     throw new RangeError('Invalid practice size')
   const game = race(random, siege)
-  enter(game, 'local', name.trim() || t('rush.botMe'), skin)
+  enter(game, 'local', name.trim() || t('rush.botMe'), 0)
   for (let i = 1; i < size; i++)
     enter(game, 'bot' + i, t('rush.botName', { n: i }), (i * 7) % 27)
   game.phase = 'live'

@@ -287,14 +287,6 @@ export const en: Messages = {
   'rush.connecting': 'Connecting…',
   'rush.online': 'Network connected',
   'rush.offline': 'Network unavailable',
-  'rush.person': "Character",
-  'rush.armor': "Armor",
-  'rush.helmet': "Helmet",
-  'rush.scout': "Scout",
-  'rush.band': "Headband",
-  'rush.visor': "Visor",
-  'rush.fullHelmet': "Full face",
-  'rush.preview': "Outfit preview",
   'rush.shield': "Shield",
   'rush.panel': "Solar panel",
   'rush.hpFull': "Full health",
@@ -312,8 +304,8 @@ export const en: Messages = {
   'rush.basics':
     'Bushes hide you and cut your vision. Power-ups temporarily boost speed, armor or fire rate.',
   'rush.detailSolo': "One life. Sites take 5 s to build. Stay in the circle for 1 HP or 1 shield point every 2 s. Smog costs 1 HP per second.",
-  'rush.detailSiege':
-    'Carry up to 3 batteries. Getting KO’d drops your cargo and you respawn after 4 s. Relays are indestructible. Turbo boosts speed by 20%, Armor adds 1 HP and Burst cuts reload time by 25%. The third relay is optional. The HQ has {hp} HP.',
+  'rush.repair': 'HQ',
+  'rush.detailSiege': "Towers are indestructible. Deliver two batteries to each of two towers to unlock attacks permanently. Each battery at the heart adds 1 HQ health, from {hp} up to 45. Speed and reload improve by 10% per battery up to 30%. Bonuses and health above {hp} lose one level every 15 s.",
   'rush.controlsTouch': "Move and aim with the blue stick. Hold FIRE to keep shooting.",
   'rush.controlsKeys': "Move with WASD, ZQSD or arrows. Aim with the mouse and click to shoot.",
   'rush.nick': 'Callsign',
@@ -353,7 +345,6 @@ export const en: Messages = {
   'rush.pause': 'Pause',
   'rush.fullscreen': 'Full screen',
   'rush.exitFullscreen': 'Exit full screen',
-  'rush.rotate': '↻ Turn your phone to landscape',
   'rush.relays': 'Indestructible relays · behind the HQ',
   'rush.keys':
     'WASD or arrow keys　·　Mouse to aim　·　Click to fire',
@@ -402,9 +393,7 @@ export const en: Messages = {
   'rush.perk0': 'Turbo',
   'rush.perk1': 'Armor',
   'rush.perk2': 'Burst',
-  'rush.relayEffect0': '+20% speed',
   'rush.relayEffect1': '+1 HP',
-  'rush.relayEffect2': '−25% reload',
 
   'rush.ourHq': 'OUR HQ · {hp} HP {lock}',
   'rush.enemyHq': 'ENEMY HQ · {hp} HP {lock}',

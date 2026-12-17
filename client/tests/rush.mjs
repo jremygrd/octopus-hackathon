@@ -41,9 +41,7 @@ try {
   const b = await page(a.url())
   await b.setViewportSize({ width: 390, height: 844 })
   await b.fill('#nick', 'Louis')
-  await b.selectOption('#helmet', { index: 2 })
-  await b.selectOption('#armor', { index: 1 })
-  assert.equal(await b.evaluate(() => localStorage.rushSkin), '21')
+  assert.equal(await b.locator('#gear').count(), 0)
   await b.click('#join')
   await a.waitForFunction(() =>
     document.querySelector('#count').textContent.startsWith('2'),
@@ -52,7 +50,11 @@ try {
   await b.waitForSelector('#bar')
   await b.waitForSelector('#move')
   await b.tap('#fire')
-  if (siege) assert.equal(await b.textContent('#clock'), 'Roses')
+  if (siege)
+    assert.notEqual(
+      await b.textContent('#clock'),
+      await a.textContent('#clock'),
+    )
   assert.equal(await b.textContent('#fire'), 'TIRER')
   const session = await b.context().newCDPSession(b)
   for (const viewport of [

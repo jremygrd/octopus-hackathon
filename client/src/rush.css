@@ -327,8 +327,8 @@
   left: 12px;
   top: 116px;
   background: #102737ee;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   width: 315px;
   padding: 8px 10px;
   font-size: 15px;
@@ -336,13 +336,10 @@
   color: var(--milk);
 }
 #upgrades div {
-  width: 100%;
+  grid-column: 1/-1;
   margin-bottom: 5px;
   font-size: 13px;
   letter-spacing: 0.045em;
-}
-#upgrades span {
-  flex: 1;
 }
 #upgrades small {
   display: block;
@@ -513,42 +510,6 @@
   color: var(--ink);
   padding: 6px 16px;
 }
-#gear {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 12px 0;
-  background: linear-gradient(115deg, #30576a, #142a3b);
-  padding: 8px;
-  border-left: 3px solid #58ddff;
-}
-#gear img {
-  width: 34%;
-  max-width: 126px;
-  filter: drop-shadow(0 6px 6px #0005);
-}
-#gear div {
-  flex: 1;
-  min-width: 0;
-}
-#gear label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  letter-spacing: 0.02em;
-  gap: 4px;
-  margin: 2px 0;
-}
-#gear select {
-  width: 55%;
-  min-width: 0;
-  background: #112536;
-  border: 1px solid #508297;
-  color: white;
-  font: 700 15px var(--title);
-  padding: 5px 2px;
-}
 #fire::after {
   display: none;
 }
@@ -598,4 +559,43 @@
   background: #52ffd1;
   border-color: #a1ffeb;
   box-shadow: 0 0 6px #65ffcc77;
+}
+#upgrades .tower {
+  display: block;
+  text-align: center;
+  min-width: 0;
+}
+.tower svg {
+  width: 18px;
+  height: 18px;
+  vertical-align: middle;
+  margin-right: 2px;
+}
+.tower i {
+  display: block;
+  height: 4px;
+  background: linear-gradient(
+    to right,
+    currentColor var(--level),
+    #577082 var(--level)
+  );
+  margin: 4px 3px 0;
+}
+#upgrades .tower small {
+  display: block;
+}
+@media (pointer: coarse) and (max-height: 520px) {
+  #upgrades {
+    width: 260px;
+  }
+  #upgrades .tower small {
+    font-size: 10px;
+  }
+  .tower svg {
+    width: 13px;
+    height: 13px;
+  }
+  #race #upgrades:not([hidden]) + #buff {
+    top: 128px;
+  }
 }

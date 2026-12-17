@@ -1,5 +1,6 @@
+import { towerPaths, towerStatus, towerName } from './rushTowers'
 import { gameScreen } from './rushScreen'
-import { sides, perk, tint, paint } from './rushColors'
+import { sides, perk, tint } from './rushColors'
 import '@fontsource/barlow-condensed/latin-700.css'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource/barlow/latin-500.css'
@@ -18,6 +19,8 @@ import {
   stationAt,
   readyCells,
   armed,
+  activated,
+  roomFor,
   layout,
   type Race,
   type Pilot,
@@ -66,11 +69,7 @@ app.innerHTML = `
 <p id="detail"></p>
 <p data-i18n="rush.basics"></p>
 <p id="controls"></p></details>
-<div id="gear"><img id="avatar" data-i18n-alt="rush.preview"><div>
-<label><span data-i18n="rush.person"></span><select id="face"><option>Lina</option><option>Malik</option><option>Alba</option></select></label>
-<label><span data-i18n="rush.armor"></span><select id="armor"><option data-i18n="rush.scout"></option><option>Bastion</option><option>Jet</option></select></label>
-<label><span data-i18n="rush.helmet"></span><select id="helmet"><option data-i18n="rush.band"></option><option data-i18n="rush.visor"></option><option data-i18n="rush.fullHelmet"></option></select></label>
-</div></div><label for="nick" data-i18n="rush.nick"></label><input id="nick" data-i18n-placeholder="rush.nickPlaceholder" maxlength="18">
+<label for="nick" data-i18n="rush.nick"></label><input id="nick" data-i18n-placeholder="rush.nickPlaceholder" maxlength="18">
 <div id="training"><select id="size" data-i18n-aria-label="rush.size"></select><button id="bots" data-i18n="rush.playBots"></button></div>
 <button class="primary" id="create" disabled data-i18n="rush.create"></button>
 <div class="join"><input id="code" maxlength="5" data-i18n-placeholder="rush.codePlaceholder" data-i18n-aria-label="rush.code"><button id="join" disabled data-i18n="rush.join"></button></div>
@@ -88,7 +87,7 @@ app.innerHTML = `
 <section id="race" hidden>
 <div id="bar"><strong id="clock"></strong><div><span id="unit"></span> <b id="score"></b><meter id="bank"></meter></div><div><span id="resource"></span> <b id="charge"></b><meter id="battery"></meter><span id="cells" hidden aria-hidden="true">${'<i></i>'.repeat(c.capacity)}</span></div>
 <button id="full" hidden>⛶</button><button id="pause" hidden data-i18n-aria-label="rush.pause">Ⅱ</button><button id="sound" aria-pressed="false" data-i18n-title="hud.soundOn">♫</button><button id="exit" data-i18n-aria-label="rush.leave">×</button></div>
-<div id="top"></div><div id="upgrades" hidden><div data-i18n="rush.relays"></div>${relayIcons.map((icon, i) => `<span style="color:${relayColors[i]}">${icon} <span data-i18n="rush.perk${i}"></span> <b id="progress${i}"></b><small data-i18n="rush.relayEffect${i}"></small></span>`).join('')}</div><div id="buff" hidden></div><div id="hint"><div id="goal"></div><span id="action"></span></div>
+<div id="top"></div><div id="upgrades" hidden><div data-i18n="rush.relays"></div>${towerPaths.map((path, i) => `<span class="tower" style="color:${relayColors[i]}"><svg viewBox="0 0 24 24" fill="currentColor"><path d="${path}"/></svg><span data-i18n="rush.${i === 1 ? 'repair' : 'perk' + i}"></span> <b id="progress${i}"></b><small id="effect${i}"></small><i id="level${i}"></i></span>`).join('')}</div><div id="buff" hidden></div><div id="hint"><div id="goal"></div><span id="action"></span></div>
 <div id="keys" data-i18n="rush.keys"></div>
 <div id="move" class="stick" data-i18n-aria-label="rush.moveStick">✥</div><button id="fire" class="stick" data-i18n-aria-label="rush.fireStick"><svg width="37" height="37" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="3"><circle cx="20" cy="20" r="13"/><path d="M20 0v12m0 16v12M0 20h12m16 0h12"/><circle cx="20" cy="20" r="2" fill="currentColor"/></svg><span data-i18n="rush.fireStick"></span></button>
 <button id="retry" hidden data-i18n="rush.retry"></button><div id="paused" hidden><span data-i18n="rush.pause"></span> · <button id="resume" data-i18n="rush.resume"></button> <button id="restart" data-i18n="rush.restart"></button></div>
@@ -107,23 +106,6 @@ const render = field(
   $('ground') as HTMLCanvasElement,
   $('tags') as HTMLCanvasElement,
 )
-let skin = Number(localStorage.rushSkin) || 0
-if (!Number.isInteger(skin) || skin < 0 || skin >= 27) skin = 0
-const gear = ['face', 'armor', 'helmet'].map((id) => $(id) as HTMLSelectElement)
-function preview() {
-  skin = gear.reduce((n, el, i) => n + el.selectedIndex * 3 ** i, 0)
-  localStorage.rushSkin = String(skin)
-  ;($('avatar') as HTMLImageElement).src = render.portrait(
-    skin,
-    'pilot',
-    paint[0],
-  )
-}
-gear.forEach((el, i) => {
-  el.selectedIndex = Math.floor(skin / 3 ** i) % 3
-  el.onchange = preview
-})
-preview()
 const sound = sounds()
 const demo = race(Math.random)
 for (let i = 0; i < 9; i++) {
@@ -285,7 +267,7 @@ async function join(create: boolean) {
     await conn.reducers.rushJoin({
       code: room,
       name,
-      team: skin,
+      team: 0,
       create,
       siege: demo.siege,
     })
@@ -504,30 +486,40 @@ function displayRace(m: Race) {
       enemy = m.cores[1 - p.side]
     const open = armed(m, p.side)
     const relays = m.relays.filter((r) => r.side === p.side)
-    const completed = relays.filter((r) => r.energy >= c.relayCost).length
+    const completed = relays.filter(activated).length
     $('goal').textContent = open
       ? t('rush.goalSiegeOpen', { hp: enemy.hp })
       : t('rush.goalSiegeRelays', { done: completed })
     const next = relays
-      .filter((r) => r.energy < c.relayCost)
-      .sort((a, b) => dist(p, a) - dist(p, b))[0]
+      .filter((r) => roomFor(m, r) > 0)
+      .sort(
+        (a, b) =>
+          (open ? 0 : Number(activated(a)) - Number(activated(b))) ||
+          dist(p, a) - dist(p, b),
+      )[0]
     const dest = p.load && next ? next : open ? enemy : nearest
     const direction = '→↘↓↙←↖↑↗'[
       (Math.round((Math.atan2(dest.y - p.y, dest.x - p.x) * 4) / Math.PI) + 8) %
         8
     ]
     $('clock').textContent = sides()[p.side]
-    $('score').textContent = ally.hp + ' / ' + c.coreHp
-    ;($('bank') as HTMLMeterElement).value = ally.hp / c.coreHp
+    $('score').textContent = ally.hp + ' / ' + c.maxCoreHp
+    ;($('bank') as HTMLMeterElement).value = ally.hp / c.maxCoreHp
     $('top').textContent = t('rush.topSiege', {
       hp: enemy.hp,
       lock: open ? '' : '🔒',
       code,
     })
     $('upgrades').hidden = false
-    for (const r of relays)
-      $('progress' + r.kind).textContent =
-        r.energy >= c.relayCost ? '✓' : r.energy + '/' + c.relayCost
+    for (const r of relays) {
+      const status = towerStatus(m, r)
+      $('progress' + r.kind).textContent = status.badge
+      $('effect' + r.kind).textContent = status.value + ' · ' + status.effect
+      $('level' + r.kind).style.setProperty(
+        '--level',
+        status.fraction * 100 + '%',
+      )
+    }
     if (!p.wait)
       $('action').textContent = t('rush.heading', {
         arrow: direction,
@@ -542,7 +534,7 @@ function displayRace(m: Race) {
                 )
               : t('rush.targetRelay', {
                   icon: relayIcons[next.kind],
-                  perk: perk(next.kind),
+                  perk: towerName(next.kind),
                 }),
         distance: Math.round(dist(p, dest)),
       })
@@ -597,7 +589,7 @@ function playSolo() {
   code = 'IA'
   const name = input('nick').value.trim()
   if (name) localStorage.rushNick = name
-  local = practice(demo.siege, Number(size.value), name, Math.random, skin)
+  local = practice(demo.siege, Number(size.value), name)
   $('pause').hidden = $('replay').hidden = false
   $('again').textContent = t('rush.changeMode')
   $('end').hidden = $('paused').hidden = true

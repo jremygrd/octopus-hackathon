@@ -39,8 +39,8 @@ try {
     /QG ADVERSE/i,
   )
   await page.reload()
-  await page.waitForFunction(
-    () => document.querySelector('#clock').textContent === 'Bleus',
+  await page.waitForFunction(() =>
+    ['Bleus', 'Roses'].includes(document.querySelector('#clock').textContent),
   )
   await page.click('#pause')
   await page.click('#resume')

@@ -33,13 +33,20 @@ type Shot = Point & {
 }
 type Pack = Point & { amount: number; life: number }
 export type Site = Point & { kind: 'wind' | 'solar'; ready: number }
+export type Relay = Point & {
+  side: number
+  kind: number
+  energy: number
+  delivered: number
+  drain: number
+}
 export type Race = {
   batterySeconds: number
   sites: Site[]
   idle: number
   siege: boolean
   cores: (Point & { hp: number })[]
-  relays: (Point & { side: number; kind: number; energy: number })[]
+  relays: Relay[]
   bonuses: (Point & { kind: number; life: number })[]
   scale: number
   seed: number
@@ -102,6 +109,8 @@ export function layout(m: Race) {
           x: sign * (span + c.relayOffset),
           y: (kind - 1) * c.relaySpacing,
           energy: 0,
+          delivered: 0,
+          drain: 0,
         })
       }
       // A clear central lane and two mirrored flanking routes.
@@ -148,7 +157,8 @@ export function layout(m: Race) {
     for (let i = -pairs; i <= pairs; i++)
       m.nodes.push({ x: 0, y: i * span * 0.39 })
     m.pilots.forEach((p, i) => {
-      p.side = i % 2
+      p.side = (i + (m.seed & 1)) % 2
+      p.skin = p.side
       const core = m.cores[p.side]
       p.home = { x: core.x, y: core.y }
       Object.assign(p, spawn(m, p), {
@@ -187,16 +197,50 @@ function polar(angle: number, r: number) {
   return { x: Math.cos(angle) * r, y: Math.sin(angle) * r }
 }
 export const perks = ['Turbo', 'Blindage', 'Rafale']
-export function powered(m: Race, side: number, kind: number) {
-  return m.relays.some(
-    (r) => r.side === side && r.kind === kind && r.energy >= c.relayCost,
-  )
+export function activated(r: Relay) {
+  return (r.delivered ?? r.energy) >= c.relayCost
+}
+export function roomFor(m: Race, r: Relay) {
+  return r.kind === 1
+    ? c.maxCoreHp - m.cores[r.side].hp
+    : c.towerCapacity - r.energy
+}
+export function charge(m: Race, r: Relay) {
+  return r.kind === 1 ? Math.max(0, m.cores[r.side].hp - c.coreHp) : r.energy
 }
 export function armed(m: Race, side: number) {
   return (
-    m.relays.filter((r) => r.side === side && r.energy >= c.relayCost).length >=
+    m.relays.filter((r) => r.side === side && activated(r)).length >=
     c.requiredRelays
   )
+}
+function multiplier(m: Race, side: number, kind: number, max: number) {
+  const energy =
+    m.relays.find((r) => r.side === side && r.kind === kind)?.energy ?? 0
+  return 1 + ((max - 1) * energy) / c.towerCapacity
+}
+function drainTowers(m: Race) {
+  for (const r of m.relays) {
+    r.delivered ??= r.energy
+    r.drain ??= 0
+    if (!charge(m, r)) {
+      r.drain = 0
+      continue
+    }
+    if (++r.drain >= c.drainSeconds * c.hz) {
+      r.drain = 0
+      if (r.kind === 1) m.cores[r.side].hp--
+      else r.energy--
+    }
+  }
+}
+function deposit(m: Race, p: Pilot, r: Relay) {
+  const n = Math.min(p.load, roomFor(m, r))
+  if (!n) return
+  p.load -= n
+  r.delivered += n
+  if (r.kind === 1) m.cores[r.side].hp += n
+  else r.energy += n
 }
 function spawn(m: Race, p: Pilot) {
   if (!m.siege) return p.home
@@ -286,7 +330,7 @@ export function enter(m: Race, id: string, name: string, team: number) {
     home,
     id,
     name: name.trim(),
-    skin: team,
+    skin: ((m.seed >>> 1) + m.pilots.length * 7) % 27,
     hp: c.hp,
     angle: 0,
     load: 0,
@@ -363,7 +407,7 @@ export function move(
     (c.speed *
       seconds *
       (p.buff === 0 ? c.boostSpeed : 1) *
-      (powered(m, p.side, 0) ? c.teamSpeed : 1)) /
+      multiplier(m, p.side, 0, c.teamSpeed)) /
     Math.max(1, Math.hypot(dx, dy))
   const next = { x: p.x, y: p.y }
   const x = p.x + dx * step,
@@ -389,6 +433,7 @@ export function advance(
 ) {
   if (m.phase !== 'live') return
   m.tick++
+  if (m.siege) drainTowers(m)
   m.idle = inputs.size ? 0 : m.idle + 1
   m.bonuses = m.bonuses.filter((b) => --b.life > 0)
   if (m.tick === 1 || m.tick % (c.hz * c.bonusInterval) === 0) {
@@ -408,7 +453,7 @@ export function advance(
       if (!m.siege) continue
       if (!--p.wait)
         Object.assign(p, spawn(m, p), {
-          hp: c.hp + Number(powered(m, p.side, 1)),
+          hp: c.hp,
           ammo: c.magazine,
           refill: 0,
           cool: 0,
@@ -431,7 +476,7 @@ export function advance(
     if (p.shield) p.shield--
     if (p.cool) p.cool--
     const tempo =
-      (powered(m, p.side, 2) ? c.teamReload : 1) *
+      multiplier(m, p.side, 2, c.teamReload) *
       (p.buff === 2 ? c.boostReload : 1)
     if (p.ammo < c.magazine) {
       p.refill += 1 / (c.refill * c.hz * tempo)
@@ -477,10 +522,6 @@ export function advance(
       } else p.healing = 0
       continue
     }
-    if (m.relays.every((r) => r.side !== p.side || r.energy >= c.relayCost)) {
-      p.load = 0
-      continue
-    }
     let space = c.capacity - p.load
     for (const b of m.packs) {
       if (space > 0 && dist(p, b) <= c.pickupRadius) {
@@ -501,24 +542,12 @@ export function advance(
       }
     }
     p.load = Math.max(0, c.capacity - space)
-    if (m.siege) {
+    if (p.load) {
       const relay = m.relays.find(
         (r) => r.side === p.side && dist(r, p) <= c.range,
       )
-      if (relay) {
-        const n = Math.min(p.load, c.relayCost - relay.energy)
-        relay.energy += n
-        p.load -= n
-        if (n && relay.energy === c.relayCost && relay.kind === 1)
-          for (const ally of m.pilots)
-            if (ally.side === p.side && !ally.wait) ally.hp++
-      }
+      if (relay) deposit(m, p, relay)
     }
-  }
-  if (m.siege && m.relays.every((r) => r.energy >= c.relayCost)) {
-    m.nodes = []
-    m.packs = []
-    m.readyAt = []
   }
   m.packs = m.packs.filter((b) => b.amount > 0 && --b.life > 0)
   m.shots = m.shots.filter((s) => {

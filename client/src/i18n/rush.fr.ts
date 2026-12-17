@@ -6,14 +6,6 @@ export const rushFr = {
   'rush.connecting': 'Connexion…',
   'rush.online': 'Réseau connecté',
   'rush.offline': 'Réseau indisponible',
-  'rush.person': "Personnage",
-  'rush.armor': "Armure",
-  'rush.helmet': "Casque",
-  'rush.scout': "Éclaireur",
-  'rush.band': "Bandeau",
-  'rush.visor': "Visière",
-  'rush.fullHelmet': "Intégral",
-  'rush.preview': "Aperçu de la tenue",
   'rush.shield': "Bouclier",
   'rush.panel': "Panneau solaire",
   'rush.hpFull': "Vie au maximum",
@@ -31,8 +23,8 @@ export const rushFr = {
   'rush.basics':
     'Les buissons te cachent et réduisent ta vision. Les bonus améliorent temporairement la vitesse, le blindage ou la cadence.',
   'rush.detailSolo': "Une seule vie. Construction en 5 s. Reste dans le cercle pour gagner 1 PV ou 1 point de bouclier toutes les 2 s. Le nuage coûte 1 PV par seconde.",
-  'rush.detailSiege':
-    'Porte jusqu’à 3 batteries. Un KO fait tomber ta cargaison et tu réapparais après 4 s. Les relais sont indestructibles. Turbo augmente la vitesse de 20 %, Blindage ajoute 1 PV et Rafale réduit le temps de recharge de 25 %. Le troisième relais est facultatif. Le QG a {hp} PV.',
+  'rush.repair': 'QG',
+  'rush.detailSiege': "Les tours sont indestructibles. Deux batteries dans chacune de deux tours débloquent l’attaque pour toute la partie. Chaque batterie au cœur ajoute 1 PV au QG, de {hp} à 45. Turbo et Rafale gagnent 10 % par batterie, jusqu’à 30 %. Les bonus et les PV au-delà de {hp} baissent d’un cran toutes les 15 s.",
   'rush.controlsTouch': "Le joystick bleu sert à bouger et à viser. Maintiens TIRER pour enchaîner les tirs.",
   'rush.controlsKeys': "ZQSD, WASD ou flèches pour bouger. Vise à la souris et clique pour tirer.",
   'rush.nick': 'Indicatif',
@@ -74,7 +66,6 @@ export const rushFr = {
   'rush.pause': 'Pause',
   'rush.fullscreen': 'Plein écran',
   'rush.exitFullscreen': 'Quitter le plein écran',
-  'rush.rotate': '↻ Tourne ton téléphone en paysage',
   'rush.relays': 'Relais indestructibles · derrière le QG',
   'rush.keys':
     'ZQSD / WASD ou flèches　·　Souris pour viser　·　Clic pour tirer',
@@ -124,9 +115,7 @@ export const rushFr = {
   'rush.perk0': 'Turbo',
   'rush.perk1': 'Blindage',
   'rush.perk2': 'Rafale',
-  'rush.relayEffect0': '+20 % vitesse',
   'rush.relayEffect1': '+1 PV',
-  'rush.relayEffect2': '−25 % recharge',
 
   // Étiquettes dessinées sur le terrain
   'rush.ourHq': 'NOTRE QG · {hp} PV {lock}',

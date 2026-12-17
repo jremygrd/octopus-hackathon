@@ -2,6 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   advance,
+  armed,
+  move,
   enter,
   race,
   c,
@@ -216,10 +218,10 @@ test('Siege balances teams and protects the core until two relays are powered', 
     a.x = m.relays[i].x
     a.y = m.relays[i].y
     run(m, 40)
-    assert.equal(m.relays[i].energy, c.relayCost)
+    assert.equal(m.relays[i].delivered, c.relayCost)
     assert.equal(a.load, 0)
   }
-  assert.equal(m.pilots[2].hp, c.hp + 1)
+  assert.equal(m.pilots[2].hp, c.hp)
   assert.equal(m.pilots[1].hp, c.hp)
   core.hp = 1
   shoot()
@@ -366,17 +368,53 @@ test('shooting from cover reveals the shooter without restoring their sight', ()
   assert.ok(!perspectiveRace(m, a.id)!.pilots[1].hidden)
 })
 
-test('all 27 outfits are cosmetic and keep automatic side assignment', () => {
-  const m = race(() => 0.4, true)
-  for (let i = 0; i < 27; i++) enter(m, String(i), 'Player', i)
-  for (const [i, p] of m.pilots.entries()) {
-    assert.equal(p.skin, i)
-    assert.equal(p.side, i % 2)
-    assert.equal(p.hp, c.hp)
+test('Siege assigns a random starting side and one mascot per side', () => {
+  for (const seed of [0, 1]) {
+    const m = race(() => 0.4, true)
+    m.seed = seed
+    for (let i = 0; i < 10; i++) enter(m, String(i), 'Player', i)
+    for (const [i, p] of m.pilots.entries()) {
+      assert.equal(p.skin, p.side)
+      assert.equal(p.side, (i + seed) % 2)
+    }
   }
-  assert.throws(() => enter(m, 'invalid', 'Invalid', 27))
 })
-
+test('repeat deliveries heal and boost HQ, only excess drains and attacks stay unlocked', () => {
+  const m = siege(),
+    a = m.pilots[0],
+    core = m.cores[0]
+  const deliver = (kind: number, load: number) => {
+    const tower = m.relays[kind]
+    Object.assign(a, { x: tower.x, y: tower.y, load })
+    run(m, 1)
+  }
+  core.hp = c.coreHp - 3
+  deliver(1, 3)
+  assert.equal(core.hp, c.coreHp)
+  deliver(1, 2)
+  assert.equal(core.hp, c.coreHp + 2)
+  deliver(0, 3)
+  assert.ok(armed(m, 0))
+  const velocity = () => move(m, a, 1, 0, 0.01).x - a.x
+  const fast = velocity()
+  deliver(0, 2)
+  assert.equal(a.load, 2)
+  Object.assign(a, a.home)
+  run(m, c.hz * c.drainSeconds)
+  assert.equal(core.hp, c.coreHp + 1)
+  assert.equal(m.relays[0].energy, 2)
+  assert.ok(velocity() < fast)
+  run(m, c.hz * c.drainSeconds * 3)
+  assert.equal(core.hp, c.coreHp)
+  assert.equal(m.relays[0].energy, 0)
+  assert.ok(armed(m, 0))
+  deliver(0, 2)
+  assert.equal(m.relays[0].energy, 2)
+  core.hp = c.maxCoreHp - 1
+  deliver(1, 3)
+  assert.equal(core.hp, c.maxCoreHp)
+  assert.equal(a.load, 2)
+})
 test('Siege pads advertise the first wave and lock refill timing to the starting roster', () => {
   for (const size of [2, 4, 6, 10, 16, 30]) {
     const m = siege(size)
@@ -398,7 +436,7 @@ test('Siege pads advertise the first wave and lock refill timing to the starting
     assert.equal(a.load, 2)
     for (const r of m.relays) r.energy = c.relayCost
     run(m, 1)
-    assert.equal(m.nodes.length, 0)
-    assert.equal(a.load, 0)
+    assert.ok(m.nodes.length > 0)
+    assert.equal(a.load, 2)
   }
 })

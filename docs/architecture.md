@@ -82,7 +82,7 @@ With a local server running, run `cd client && node tests/rush.mjs` with Playwri
 
 The root screen links to strategy (`?strategy`) and Power Rush (`?rush`). Strategy invites use `?salon=CODE`. Power Rush invitations carry the room code and, for Siege, the `siege` flag. The server owns the room rules.
 
-Siege alternates players between Blue and Orange during lobby setup. Both teams draw from the central lane. Each side has three permanent two-battery relays. Turbo gives 20% more speed, Blindage adds one hit point, and Rafale reduces reload time by 25%. Completing any two lets the team shoot the opposing 30-HP core. There is no friendly fire or round timer. Leaving the last seat on a team forfeits the round. The server reclaims a Siege with no client inputs for two minutes.
+Siege randomly chooses the first side, then alternates teams to keep them balanced. Both teams draw from the central lane. Each speed or burst battery adds 10% movement speed or reduces reload time by 10%, up to three levels. A heart battery adds one HQ hit point up to 45. Each tower loses one bonus level every 15 seconds, with HQ decay stopping at 30 HP. Damage below 30 can be repaired permanently. Depositing at least two batteries cumulatively at each of any two towers unlocks attacks for the rest of the round. There is no friendly fire or round timer. Leaving the last seat on a team forfeits the round. The server reclaims a Siege with no client inputs for two minutes.
 
 Both Power Rush modes spawn random pickups on open ground at kickoff and every 12 seconds. A new pickup replaces the previous personal buff. Turbo gives 50% more speed, Blindage absorbs two hits, and Rafale halves reload time. Effects last up to ten seconds or until knockout. Team upgrades stack with these effects.
 
@@ -98,13 +98,13 @@ Tune practice sizes and bot reaction settings in `client/src/practice.json`. Run
 
 Free-for-all repeats the same sector around the center for every player. Construction zones spawn on open terrain within the safe area. Personal bonuses still spawn randomly.
 
-In Siege, batteries only power the three rear relays. Each costs two, and any two unlock attacks on the opposing HQ. Players can carry three. Batteries stop spawning once both sides finish all upgrades.
+In Siege, batteries only power the three rear relays. Players can carry three. Batteries keep spawning throughout the match and unused batteries stay with the carrier when a tower is full.
 
 The three central pads first release one battery each after five seconds. Each pad refills independently after collection. The interval is five seconds for 2–4 pilots, seven for 5–7, ten for 8–15 and twelve for 16–30. From 16 pilots two outer pads join six seconds after the central pads. The starting roster fixes the rate. The terrain is mirrored. Each base connects to three indestructible relays behind it. Their icons and colors match the HUD and radar. Only the core takes building damage.
 
 ## Power Rush on phones
 
-Power Rush combines three characters, three armor sets and three helmets. The rushJoin team byte carries the outfit index from 0 to 26. The server assigns the side independently. Siege assigns alternating blue and pink sides. Free-for-all highlights the local pilot in blue and all rivals in pink. Strategy keeps its company picker.
+Siege uses an original pink octopus and a blue jelly. The side determines the mascot. Survival uses automatically assigned human outfits and highlights the local player in blue and rivals in pink. Strategy keeps its company picker.
 
 Open the deployed game, create a room and scan the QR with a second device. The QR, copy and share buttons use the same room URL. A localhost URL only works on the host computer. Touch controls track each thumb independently. The blue stick sets both movement and aim. Releasing it retains the last heading. Tap the pink fire button for one shot or hold to keep firing. Coarse pointers use a lower render resolution without dynamic shadows.
 

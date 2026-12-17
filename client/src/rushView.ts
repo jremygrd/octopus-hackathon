@@ -1,8 +1,9 @@
-import { pilot } from './rushPilot'
-import { portraits } from './portraits'
+import { towerPaths, towerStatus, towerName } from './rushTowers'
+import { laser } from './rushLaser'
+import { pilot, mascot } from './rushPilot'
 import { perkColors as perksColor, perkModels } from './rushPerks'
-import { paint, tint, perk } from './rushColors'
-import { t, type MessageKey } from './i18n/index.ts'
+import { paint, tint } from './rushColors'
+import { t } from './i18n/index.ts'
 import * as T from 'three'
 import { group, planet, base, rotor, bake } from './models'
 import {
@@ -14,7 +15,7 @@ import {
   concealed,
   inBush,
   readyCells,
-  powered,
+  charge,
   type Race,
   type Pilot,
 } from '../../server/src/rush'
@@ -24,11 +25,8 @@ import { dist, type Point } from '../../server/src/navigation'
 export function gunAngle(cursor: Point, origin: Point) {
   return Math.atan2(cursor.x - origin.x, (cursor.y - origin.y) / 0.8)
 }
-export const relayIcons = ['»', '◆', '✹']
-export const relayColors = ['#beff65', '#80eaff', '#ff9cdf']
-/** Effet d'un relais du Siège, dans la langue courante. */
-export const relayEffect = (kind: number) =>
-  t(('rush.relayEffect' + kind) as MessageKey)
+export const relayIcons = ['⚡', '♥', '➤']
+export const relayColors = ['#beff65', '#ff7989', '#ffad47']
 export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   const mobile = matchMedia('(pointer: coarse)').matches
   const gl = new T.WebGLRenderer({ canvas, alpha: true, antialias: !mobile })
@@ -100,6 +98,8 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     string,
     {
       hp: number
+      ammo: number
+      fired: number
       armor: number
       load: number
       hit: number
@@ -203,6 +203,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   const { pickups, effects } = perkModels()
   const cargo = battery.clone()
   cargo.scale.setScalar(0.68)
+  const symbols = towerPaths.map((path) => new Path2D(path))
   const pads = relayColors.map((hex) => {
     const color = Number('0x' + hex.slice(1))
     const g = new T.Group()
@@ -249,10 +250,6 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       cables.add(line)
     }
   }
-  const shot = mesh(new T.SphereGeometry(1.65, 8, 6), 0xff5c19)
-  const tail = mesh(new T.BoxGeometry(1.3, 1.3, 6), 0xffffb1)
-  tail.position.z = -3
-  shot.add(tail)
   const pools = new Map<T.Object3D, T.Object3D[]>()
   function drawPool(template: T.Object3D, points: Point[], height: number) {
     const pool = pools.get(template) ?? []
@@ -263,9 +260,8 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       o.position.set(p.x, height, p.y)
       if ('energy' in p) {
         for (let k = 0; k < 3; k++)
-          o.children[3 + 2 * k].visible =
-            Number(p.energy) >= (c.relayCost * (k + 1)) / 3
-        o.children.at(-1)!.visible = Number(p.energy) >= c.relayCost
+          o.children[3 + 2 * k].visible = Number(p.energy) >= k + 1
+        o.children.at(-1)!.visible = Number(p.energy) > 0
       }
       if ('angle' in p) o.rotation.y = Number(p.angle)
       if (template === pack || template === dropped) {
@@ -371,7 +367,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       ink.textAlign = 'center'
       ink.font = 'bold 11px sans-serif'
       ink.fillStyle = '#102737'
-      ink.fillText(n.energy >= c.relayCost ? '✓' : relayIcons[n.kind], x, y + 3)
+      ink.fillText(relayIcons[n.kind], x, y + 3)
     })
     m.packs.forEach((n) => dot(n, '#ffb545', 3))
     for (const p of m.pilots) {
@@ -460,6 +456,8 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     for (const p of m.pilots) {
       const state = feedback.get(p.id) ?? {
         hp: p.hp,
+        ammo: p.ammo,
+        fired: -1000,
         armor: p.armor,
         load: p.load,
         hit: -1000,
@@ -476,6 +474,8 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       }
       if (p.load > state.load || (!m.siege && p.hp > state.hp))
         state.pickup = now
+      if (p.ammo < state.ammo && !p.hidden) state.fired = now
+      state.ammo = p.ammo
       state.hp = p.hp
       state.armor = p.armor
       state.load = p.load
@@ -491,7 +491,9 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         body.scale.setScalar(0.53)
         if (m.siege) ring(hq, c.range, color)
         const vehicle = group(tank)
-        const rig = pilot(vehicle, p.skin ?? 0, color)
+        const rig = m.siege
+          ? mascot(vehicle, p.side, color)
+          : pilot(vehicle, p.skin ?? 0, color)
         vehicle.traverse((o) => {
           if (o instanceof T.Mesh) {
             o.material = o.material.clone()
@@ -590,7 +592,9 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     pads.forEach((g, i) =>
       drawPool(
         g,
-        m.relays.filter((r) => r.kind === i),
+        m.relays
+          .filter((r) => r.kind === i)
+          .map((r) => ({ ...r, energy: charge(m, r) })),
         0,
       ),
     )
@@ -621,15 +625,6 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       Math.min(m.tick + 1, next + (expected - next) * (1 - Math.exp(-dt * 12))),
     )
     const travel = ((flightTick - m.tick) * c.bulletSpeed) / c.hz
-    drawPool(
-      shot,
-      m.shots.map((s) => ({
-        ...s,
-        x: s.x + Math.sin(s.angle) * travel,
-        y: s.y + Math.cos(s.angle) * travel,
-      })),
-      7.55,
-    )
     drawPool(pack, readyCells(m), 1)
     drawPool(dropped, m.packs, 1)
     // Ease toward the direction of travel, independently of the turret.
@@ -702,32 +697,28 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       const v = new T.Vector3(r.x, 12, r.y).project(camera)
       const x = ((1 + v.x) * w) / 2,
         y = ((1 - v.y) * h) / 2
-      const color = relayColors[r.kind],
-        done = r.energy >= c.relayCost
-      const width = w < 600 ? 102 : 132
+      const color = relayColors[r.kind]
+      const status = towerStatus(m, r)
+      const width = w < 600 ? 102 : 124
       ink.save()
-      ink.translate(x, y)
+      ink.translate(x, y - 23)
       ink.fillStyle = '#102737f5'
-      ink.fillRect(-width / 2, -27, width, 41)
+      ink.fillRect(-width / 2, -21, width, 42)
       ink.fillStyle = color
+      ink.save()
+      ink.translate(-width / 2 + 5, -13)
+      ink.fill(symbols[r.kind])
+      ink.restore()
       ink.textAlign = 'center'
-      ink.font = '700 15px "Barlow Condensed",sans-serif'
-      ink.fillText(
-        relayIcons[r.kind] +
-          ' ' +
-          perk(r.kind).toUpperCase() +
-          ' ' +
-          (done ? '✓' : r.energy + '/' + c.relayCost),
-        0,
-        -11,
-      )
-      ink.font = '700 13px "Barlow Condensed",sans-serif'
+      ink.font = '700 14px "Barlow Condensed",sans-serif'
+      ink.fillText(towerName(r.kind) + ' ' + status.badge, 14, -5, width - 36)
+      ink.font = '700 12px "Barlow Condensed",sans-serif'
       ink.fillStyle = '#fff3db'
-      ink.fillText(relayEffect(r.kind), 0, 5)
+      ink.fillText(status.value + ' · ' + status.effect, 14, 10, width - 34)
       ink.fillStyle = '#496475'
-      ink.fillRect(-width / 2, 11, width, 4)
+      ink.fillRect(-width / 2, 17, width, 4)
       ink.fillStyle = color
-      ink.fillRect(-width / 2, 11, (width * r.energy) / c.relayCost, 4)
+      ink.fillRect(-width / 2, 17, width * status.fraction, 4)
       ink.restore()
     }
     m.cores.forEach((b, i) =>
@@ -802,6 +793,47 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       }
       ink.restore()
     }
+    const pixels = h / span
+    for (const s of m.shots) {
+      const offset = travel
+      const head = new T.Vector3(
+        s.x + Math.sin(s.angle) * offset,
+        muzzleHeight,
+        s.y + Math.cos(s.angle) * offset,
+      ).project(camera)
+      if (Math.abs(head.x) > 1.3 || Math.abs(head.y) > 1.3) continue
+      const age = (c.bulletLife * c.hz - s.life) / c.hz
+      const length = Math.min(17, Math.max(1, age * c.bulletSpeed + offset))
+      const color = tint[m.siege ? (s.side ?? 0) : s.owner === live.id ? 0 : 1]
+      laser(
+        ink,
+        ((head.x + 1) * w) / 2,
+        ((1 - head.y) * h) / 2,
+        s.angle,
+        length * pixels,
+        color,
+        pixels,
+      )
+    }
+    if (!reduce)
+      for (const p of m.pilots) {
+        const fade = 1 - (now - feedback.get(p.id)!.fired) / 105
+        if (p.wait || p.hidden || fade <= 0) continue
+        const muzzle = pilots
+          .get(p.id)!
+          .rig.torso.localToWorld(new T.Vector3(0, 2.85, 8.43))
+          .project(camera)
+        laser(
+          ink,
+          ((muzzle.x + 1) * w) / 2,
+          ((1 - muzzle.y) * h) / 2,
+          p.angle,
+          0,
+          tint[m.siege ? p.side : p === live ? 0 : 1],
+          pixels * fade,
+          true,
+        )
+      }
     const cx = ((1 + center.x) * w) / 2,
       cy = ((1 - center.y) * h) / 2
     if (pivot && (touchMode || cursor) && !live.wait) {
@@ -886,7 +918,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       const mine = p === me,
         teamColor = tint[m.siege ? p.side : mine ? 0 : 1]
       const state = feedback.get(p.id)!
-      const max = c.hp + Number(powered(m, p.side, 1))
+      const max = c.hp
       const width = mine ? 49 : 37
       const radius = Math.max(18, (9 * h) / span)
       ink.save()
@@ -979,5 +1011,5 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     radar(m, live)
     return pivot
   }
-  return Object.assign(render, { portrait: portraits(gl) })
+  return render
 }
