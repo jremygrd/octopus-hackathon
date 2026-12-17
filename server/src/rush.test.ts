@@ -255,7 +255,13 @@ test('Siege prevents friendly fire and enemy charging', () => {
 test('both modes spawn personal boosts that expire and armor absorbs two shots', () => {
   for (const m of [setup(), siege()]) {
     const [a, b] = m.pilots
-    run(m, 1)
+    // A random drop can land within pickup range and disappear on the same tick.
+    let seed = 41
+    advance(
+      m,
+      new Map(),
+      () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296,
+    )
     assert.ok(m.bonuses.length)
     for (const kind of [0, 2, 1]) {
       m.bonuses = [{ x: a.x, y: a.y, kind, life: 5 }]

@@ -423,6 +423,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     touchMode: boolean,
     heading: number,
     cinematic = false,
+    previewing = false,
   ) => {
     if (!canvas.clientWidth || !canvas.clientHeight) return
     const now = performance.now(),
@@ -628,7 +629,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         v.tank.position.z - oldZ,
       )
       v.rig.animate(
-        reduce || snap ? 0 : stride,
+        reduce || (snap && !previewing) ? 0 : stride,
         reduce ? 0 : p.cool / (c.hz * c.reload),
       )
       v.fx.forEach((effect, i) => {
@@ -803,6 +804,33 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       actor.fx[2].rotation.y = actor.rig.torso.rotation.y
     }
     gl.render(scene, camera)
+    if (previewing && !m.siege) {
+      const radius =
+        ((Math.hypot(m.pilots[0].x, m.pilots[0].y) + 28) * h) / span
+      ink.save()
+      ink.translate(w / 2, h / 2)
+      ink.scale(1, 0.8)
+      const pollution = ink.createRadialGradient(
+        0,
+        0,
+        radius,
+        0,
+        0,
+        radius + 36,
+      )
+      pollution.addColorStop(0, '#8460ba00')
+      pollution.addColorStop(1, '#532c74a0')
+      ink.beginPath()
+      ink.arc(0, 0, (m.scale * 224 * h) / span, 0, Math.PI * 2)
+      ink.fillStyle = pollution
+      ink.fill()
+      ink.beginPath()
+      ink.arc(0, 0, radius, 0, Math.PI * 2)
+      ink.strokeStyle = '#e2b2ff'
+      ink.lineWidth = 2
+      ink.stroke()
+      ink.restore()
+    }
     if (!live) return
     const center = pilots.get(live.id)!.tank.position.clone().project(camera)
 
