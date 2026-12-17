@@ -7,7 +7,7 @@ import {
   type InferSchema,
 } from 'spacetimedb/server'
 import { ScheduleAt } from 'spacetimedb'
-import { perspective } from './vision.ts'
+import { knockout, perspective } from './vision.ts'
 import { difficulties } from './difficulty.ts'
 import { generate } from './map.ts'
 import { empty, step, order, initial, ticks } from './game.ts'
@@ -84,7 +84,33 @@ const record = table(
     ...totals,
   },
 )
-const db = schema({ simulation, board, timer, record, roomConfig })
+// Les connexions au lobby général ne maintiennent aucun salon en vie.
+const presence = table(
+  {},
+  {
+    connection: t.connectionId().primaryKey(),
+    code: t.string().index('btree'),
+    owner: t.string(),
+  },
+)
+const departure = table(
+  {},
+  {
+    scheduledId: t.u64().primaryKey().autoInc(),
+    scheduledAt: t.scheduleAt(),
+    code: t.string(),
+    owner: t.string(),
+  },
+)
+const db = schema({
+  simulation,
+  board,
+  timer,
+  record,
+  roomConfig,
+  presence,
+  departure,
+})
 export default db
 // Only the server sees the identity behind a score.
 export const standings = db.view(
@@ -173,6 +199,54 @@ export const setDifficulty = db.reducer(
     ctx.db.roomConfig.code.update({ ...config, level })
   },
 )
+function attach(ctx: Ctx, code: string) {
+  const connection = ctx.connectionId
+  if (!connection) throw new SenderError('Connexion requise')
+  const owner = ctx.sender.toHexString()
+  const previous = ctx.db.presence.connection.find(connection)
+  if (previous && previous.code !== code)
+    throw new SenderError('Quitte ton salon actuel')
+  if (!previous) ctx.db.presence.insert({ connection, code, owner })
+  for (const task of ctx.db.departure.iter())
+    if (task.owner === owner && task.code === code)
+      ctx.db.departure.scheduledId.delete(task.scheduledId)
+}
+export const resume = db.reducer({ code: t.string() }, (ctx, { code }) => {
+  const m = lookup(ctx, code)
+  const p = seat(ctx, m)
+  attach(ctx, code)
+  if (
+    m.phase === 'playing' &&
+    p.alive &&
+    !Array.from(ctx.db.timer.iter()).some((t) => t.code === code)
+  )
+    startClock(ctx, code)
+})
+export const disconnected = db.clientDisconnected((ctx) => {
+  if (!ctx.connectionId) return
+  const link = ctx.db.presence.connection.find(ctx.connectionId)
+  if (!link) return
+  ctx.db.presence.connection.delete(ctx.connectionId)
+  const { code, owner } = link
+  const m = ctx.db.simulation.code.find(code)
+  if (!m) return
+  const remaining = Array.from(ctx.db.presence.code.filter(code))
+  if (remaining.some((link) => link.owner === owner)) return
+  if (
+    !remaining.some((link) =>
+      m.players.some((p) => p.owner === link.owner && p.alive),
+    )
+  )
+    stopClock(ctx, code)
+  ctx.db.departure.insert({
+    scheduledId: 0n,
+    code,
+    owner,
+    scheduledAt: ScheduleAt.time(
+      ctx.timestamp.microsSinceUnixEpoch + 15_000_000n,
+    ),
+  })
+})
 export const join = db.reducer(
   {
     code: t.string(),
@@ -212,29 +286,63 @@ export const join = db.reducer(
     })
     m.players[i].owner = owner
     m.players[i].name = name.trim()
+    attach(ctx, code)
     save(ctx, m)
   },
 )
-export const leave = db.reducer({ code: t.string() }, (ctx, { code }) => {
-  const m = lookup(ctx, code),
-    p = seat(ctx, m)
-  if (m.phase === 'playing') score(ctx, p, false)
-  p.owner = m.phase === 'playing' ? 'bot' : ''
+type Game = ReturnType<typeof lookup>
+function human(p: Game['players'][number]) {
+  return !!p.owner && p.owner !== 'bot'
+}
+function stopClock(ctx: Ctx, code: string) {
+  for (const task of ctx.db.timer.iter())
+    if (task.code === code) ctx.db.timer.scheduledId.delete(task.scheduledId)
+}
+function finishIfEliminated(m: Game) {
+  if (m.phase === 'playing' && !m.players.some((p) => human(p) && p.alive)) {
+    m.phase = 'done'
+    m.winner = knockout
+  }
+}
+function depart(ctx: Ctx, m: Game, owner: string) {
+  const { code } = m
+  const p = m.players.find((p) => p.owner === owner)
+  if (!p) return
+  for (const link of ctx.db.presence.code.filter(code))
+    if (link.owner === owner) ctx.db.presence.connection.delete(link.connection)
+  if (m.phase === 'playing' && p.alive) score(ctx, p, false)
+  p.owner = m.phase === 'playing' && p.alive ? 'bot' : ''
   p.name = p.owner ? 'Pilote IA' : ''
-  const next = m.players.find((p) => p.owner && p.owner !== 'bot')
+  const next =
+    m.players.find((p) => human(p) && p.alive) ?? m.players.find(human)
   if (!next) {
+    stopClock(ctx, code)
     ctx.db.roomConfig.code.delete(code)
-    for (const task of ctx.db.timer.iter())
-      if (task.code === code) ctx.db.timer.scheduledId.delete(task.scheduledId)
     ctx.db.simulation.code.delete(code)
     ctx.db.board.code.delete(code)
-  } else {
-    const config = ctx.db.roomConfig.code.find(code)
-    if (config?.host === ctx.sender.toHexString())
-      ctx.db.roomConfig.code.update({ ...config, host: next.owner })
-    save(ctx, m)
+    return
   }
+  finishIfEliminated(m)
+  if (m.phase === 'done') stopClock(ctx, code)
+  const config = ctx.db.roomConfig.code.find(code)
+  if (config?.host === owner)
+    ctx.db.roomConfig.code.update({ ...config, host: next.owner })
+  save(ctx, m)
+}
+export const leave = db.reducer({ code: t.string() }, (ctx, { code }) => {
+  const m = lookup(ctx, code)
+  depart(ctx, m, seat(ctx, m).owner)
 })
+export const expire = db.reducer(
+  { onSchedule: departure },
+  { event: departure.rowType },
+  (ctx, { event }) => {
+    if (!ctx.sender.isEqual(ctx.databaseIdentity))
+      throw new SenderError('Horloge réservée au serveur')
+    if (ctx.db.simulation.code.find(event.code))
+      depart(ctx, lookup(ctx, event.code), event.owner)
+  },
+)
 export const launch = db.reducer({ code: t.string() }, (ctx, { code }) => {
   const m = lookup(ctx, code)
   seat(ctx, m)
@@ -246,12 +354,15 @@ export const launch = db.reducer({ code: t.string() }, (ctx, { code }) => {
     }
   m.phase = 'playing'
   save(ctx, m)
+  startClock(ctx, code)
+})
+function startClock(ctx: Ctx, code: string) {
   ctx.db.timer.insert({
     scheduledId: 0n,
     scheduledAt: ScheduleAt.interval(BigInt(1000000 / ticks)),
     code,
   })
-})
+}
 export const command = db.reducer(
   {
     code: t.string(),
@@ -277,11 +388,31 @@ export const clock = db.reducer(
       throw new SenderError('Horloge réservée au serveur')
     if (ctx.db.simulation.code.find(event.code)?.phase === 'playing') {
       const m = lookup(ctx, event.code)
+      const connected = Array.from(ctx.db.presence.code.filter(m.code)).some(
+        (link) => m.players.some((p) => p.alive && p.owner === link.owner),
+      )
+      if (!connected) {
+        ctx.db.timer.scheduledId.delete(event.scheduledId)
+        return
+      }
+      const alive = m.players.map((p) => p.alive)
       step(m, ctx.db.roomConfig.code.find(event.code)?.level ?? 0)
+      finishIfEliminated(m)
+      // Une élimination est définitive même si les deux autres factions continuent.
+      m.players.forEach((player, team) => {
+        if (alive[team] && (!player.alive || m.phase === 'done'))
+          score(ctx, player, team === m.winner)
+      })
+      const config = ctx.db.roomConfig.code.find(m.code)
+      if (
+        config &&
+        !m.players.some((p) => p.alive && p.owner === config.host)
+      ) {
+        const next = m.players.find((p) => p.alive && human(p))
+        if (next) ctx.db.roomConfig.code.update({ ...config, host: next.owner })
+      }
       save(ctx, m)
       if (m.phase === 'playing') return
-      // Only the playing → done transition counts, in the same transaction.
-      m.players.forEach((player, team) => score(ctx, player, team === m.winner))
     }
     ctx.db.timer.scheduledId.delete(event.scheduledId)
   },

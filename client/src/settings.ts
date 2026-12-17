@@ -1,4 +1,4 @@
-import { t, onLocaleChange } from './i18n/index.ts'
+import { languagePicker, t, onLocaleChange } from './i18n/index.ts'
 import { difficulties } from '../../server/src/difficulty'
 import { playIntro } from './intro'
 
@@ -7,6 +7,7 @@ export function settings(
   change: (code: string, level: number) => Promise<void>,
 ) {
   const dialog = document.querySelector<HTMLDialogElement>('#settings')!
+  languagePicker(dialog.querySelector<HTMLSelectElement>('#language')!)
   const access = document.getElementById('levelAccess')!
   const storage = 'surge-difficulty'
   const saved = Number(localStorage.getItem(storage))

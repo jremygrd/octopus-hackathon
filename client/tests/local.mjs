@@ -8,7 +8,10 @@ const browser = await chromium.launch({
 const issues = []
 const url = process.env.SURGE_URL || 'http://127.0.0.1:5173/'
 const page = async (target = url) => {
-  const p = await browser.newPage({ locale: 'fr-FR', viewport: { width: 1360, height: 840 } })
+  const p = await browser.newPage({
+    locale: 'fr-FR',
+    viewport: { width: 1360, height: 840 },
+  })
   p.setDefaultTimeout(11000)
   p.on('pageerror', (e) => {
     issues.push(e)
@@ -28,6 +31,28 @@ const shot = async (p, id) => {
   if (process.env.SURGE_SCREENSHOTS)
     await p.screenshot({ path: '/private/tmp/surge-' + id + '.png' })
 }
+async function checkGoal(page) {
+  const panel = await page.locator('#hud > #goal').boundingBox()
+  assert.ok(panel && page.viewportSize().width - panel.x - panel.width <= 16)
+  assert.ok(await page.isVisible('#goal #detail'))
+  for (const selector of [
+    '#top',
+    '#controls',
+    '#army',
+    '#radar',
+    '#production',
+  ]) {
+    const box = await page.locator(selector).boundingBox()
+    if (!box) continue
+    assert.ok(
+      panel.x >= box.x + box.width ||
+        panel.x + panel.width <= box.x ||
+        panel.y >= box.y + box.height ||
+        panel.y + panel.height <= box.y,
+      'La consigne recouvre ' + selector,
+    )
+  }
+}
 try {
   const a = await page()
   await shot(a, 'home')
@@ -42,7 +67,13 @@ try {
   assert.doesNotMatch(await a.innerText('#rankingList'), /indisponible/i)
   await shot(a, 'ranks')
   await a.keyboard.press('Escape')
+  assert.equal(await a.locator('#lobby #language').count(), 0)
   await a.click('#lobbySettings')
+  await a.selectOption('#settings #language', 'en')
+  assert.equal(await a.textContent('#setup h2'), 'Choose your faction')
+  assert.equal(await a.textContent('label[for=language]'), 'Language')
+  await a.selectOption('#settings #language', 'fr')
+  assert.equal(await a.textContent('#setup h2'), 'Choisis ta faction')
   assert.match(await a.innerText('#levels [aria-pressed=true]'), /facile/i)
   await a.click('#levels button:last-child')
   await shot(a, 'settings')
@@ -60,6 +91,14 @@ try {
     assert.ok(box, selector)
     return [box.x + box.width / 2, box.y + box.height / 2]
   }
+  const cursor = async (action, surface = '#terrain') => {
+    const selector = surface + '[data-cursor="' + action + '"]'
+    await a.waitForSelector(selector)
+    const style = await a
+      .locator(selector)
+      .evaluate((el) => getComputedStyle(el).cursor)
+    assert.match(style, /^url\("data:image\/svg\+xml,/)
+  }
   const task = async (tip) =>
     a.waitForSelector('#app[data-tip="' + tip + '"]', { timeout: 24000 })
   const clickEntity = async (selector, button = 'left') =>
@@ -75,6 +114,7 @@ try {
       py = oy + (y * s * 2) / Math.sqrt(13)
     await a.mouse.move(px, py)
     await a.waitForSelector('.footprint:not(.blocked):visible')
+    await cursor('build')
     await shot(a, 'blueprint')
     await a.mouse.click(px, py)
   }
@@ -83,8 +123,10 @@ try {
   await a.waitForTimeout(1200)
   assert.equal(await a.innerText('#clock'), '00:00')
   assert.equal(await a.locator('.order:visible').count(), 0)
+  await checkGoal(a)
   await shot(a, 'intro')
   await a.setViewportSize({ width: 390, height: 844 })
+  await checkGoal(a)
   await shot(a, 'intro-mobile')
   await a.setViewportSize({ width: 1360, height: 840 })
   await a.click('#hud .exit')
@@ -97,11 +139,15 @@ try {
   await a.waitForSelector('#guide[open]')
   await shot(a, 'memo')
   await a.click('#guideClose')
+  await a.mouse.move(...(await center(workerSolo)))
+  await cursor('select')
+  assert.match(await a.innerText('.contact'), /Sélectionner/i)
   await clickEntity(workerSolo)
   await task('mine')
   await a.mouse.move(...(await center('.deposit:visible')))
   await a.waitForSelector('.contact:visible')
   assert.match(await a.innerText('.contact'), /Miner/i)
+  await cursor('mine')
   await shot(a, 'lesson-mine')
   await clickEntity('.deposit:visible', 'right')
   await task('metal')
@@ -110,6 +156,7 @@ try {
   await task('place')
   await a.mouse.move(...(await center('.entity[data-kind=hq]:not(.enemy)')))
   await a.waitForSelector('.footprint.blocked:visible')
+  await cursor('blocked')
   await shot(a, 'invalid')
   await placeSolo(-13, -22)
   await task('site')
@@ -121,6 +168,8 @@ try {
   await task('army')
   await a.keyboard.press('F2')
   await task('enemy')
+  await a.mouse.move(...(await center(targetSolo)))
+  await cursor('attack')
   await clickEntity(targetSolo, 'right')
   await a.waitForFunction(
     () => Number(document.querySelector('.entity.enemy')?.dataset.hp) < 35,
@@ -134,6 +183,7 @@ try {
   await task('worker')
   await clickEntity(workerSolo)
   await task('plant')
+  await checkGoal(a)
   await a.keyboard.press('2')
   await placeSolo(-14, -22)
   await task('tower')
@@ -146,6 +196,8 @@ try {
   await task('army')
   await a.keyboard.press('F2')
   await a.keyboard.press('a')
+  await a.mouse.move(...(await center('#terrain')))
+  await cursor('attack')
   await clickEntity(targetSolo)
   await a.waitForSelector('#result:visible', { timeout: 21000 })
   assert.match(await a.innerText('#win'), /Victoire/i)
@@ -214,7 +266,13 @@ try {
       .evaluateAll((buttons) => buttons.map((button) => button.dataset.icon))
   assert.deepEqual(await visibleOrders(), ['factory', 'plant', 'tower'])
   await a.keyboard.press('Escape')
-  assert.deepEqual(await visibleOrders(), [])
+  const hqOrders = ['factory', 'plant', 'tower', 'worker']
+  assert.deepEqual(await visibleOrders(), hqOrders)
+  assert.match(await a.innerText('#action'), /QG/i)
+  await shot(a, 'hq-default')
+  await a.keyboard.press('Escape')
+  await a.waitForSelector('#abandon[open]')
+  await a.keyboard.press('Escape')
   await a.mouse.click(
     ...(await center('.entity[data-kind=worker][data-mode=idle]')),
   )
@@ -391,13 +449,14 @@ try {
     await a.getAttribute('.order:first-child img', 'src'),
     await a.getAttribute('#queueSlots img', 'src'),
   )
+  await checkGoal(a)
   await shot(a, 'production')
   await a.mouse.click(...(await center(base)))
   await a.waitForFunction(() =>
     document.querySelector('#action').textContent.includes('QG'),
   )
-  assert.deepEqual(await visibleOrders(), ['worker'])
-  await a.click('.order:first-child', { clickCount: 2 })
+  assert.deepEqual(await visibleOrders(), hqOrders)
+  await a.click('.order[data-icon=worker]', { clickCount: 2 })
   await a.waitForFunction(
     () => document.querySelectorAll('.productionRow').length === 2,
   )
@@ -409,6 +468,7 @@ try {
   await a.waitForSelector('#queueDetail:visible')
   await shot(a, 'parallel')
   await a.setViewportSize({ width: 390, height: 844 })
+  await checkGoal(a)
   await shot(a, 'queue-mobile')
   await a.setViewportSize({ width: 1360, height: 840 })
   await a.waitForFunction(
@@ -419,6 +479,42 @@ try {
   await a.waitForSelector('#production', { state: 'hidden' })
   await a.waitForSelector('#queueDetail', { state: 'hidden' })
   console.log('Production simultanée, suivi hors sélection et sorties vérifiés')
+  const workers = own + '[data-kind=worker]'
+  const available = workers + ':is([data-mode=idle],[data-mode=hold])'
+  const idleCount = await a.locator(available).count()
+  assert.ok(idleCount >= 2)
+  assert.equal(await a.innerText('#idle b'), String(idleCount))
+  await a.click('#idle')
+  await a.locator(available + '.chosen').nth(idleCount - 1).waitFor()
+  assert.equal(await a.locator('.entity.chosen').count(), idleCount)
+  await a.keyboard.press('s')
+  const stopped = workers + '[data-mode=hold]'
+  await a.locator(stopped).nth(idleCount - 1).waitFor()
+  await a.keyboard.press('Escape')
+  await a.waitForSelector('.entity.chosen', { state: 'hidden' })
+  await a.keyboard.press('o')
+  await a.locator(stopped + '.chosen').nth(idleCount - 1).waitFor()
+  assert.equal(await a.locator('.entity.chosen').count(), idleCount)
+  assert.equal(await a.locator(workers + '[data-mode=mine]').count(), 2)
+  console.log('Sélection collective au clic et avec O, mineurs préservés')
+  if (process.env.SURGE_FINISH) {
+    // Une escouade de quatre éclaireurs peut être repoussée par la défense du QG.
+    await a.keyboard.press('Space')
+    await a.waitForTimeout(500)
+    await clickEntity(factory)
+    await a.waitForSelector('.order[data-icon=scout]:visible')
+    for (let i = 0; i < 5; i++) {
+      await a.click('.order[data-icon=scout][aria-disabled=false]', {
+        timeout: 30000,
+      })
+      await a.waitForTimeout(300)
+    }
+    await a.waitForFunction(
+      (s) => document.querySelectorAll(s).length === 9,
+      scout,
+      { timeout: 32000 },
+    )
+  }
   await a.keyboard.press('F2')
   const tx = mx + (size * 152.42) / 512,
     ty = my + (size * 88) / 512
@@ -433,6 +529,7 @@ try {
     [base, 0],
   )
   assert.equal(await a.locator(target).count(), 0)
+  await cursor('attack', '#minimap')
   await a.mouse.click(tx, ty, { button: 'right' })
   await a.waitForSelector(target, { timeout: 42000 })
   await a.mouse.click(tx, ty, { button: 'right' })
@@ -455,7 +552,16 @@ try {
     await a.waitForTimeout(500)
     await clickEntity(factory)
     await a.click('.order[data-icon=scout]', { clickCount: 5 })
-    await b.waitForSelector(target, { state: 'detached', timeout: 85000 })
+    await b.waitForSelector('#result:visible', { timeout: 85000 })
+    assert.match(await b.innerText('#win'), /K.O./i)
+    assert.ok(await c.isVisible('#hud'))
+    await b.waitForSelector('#rankingSummary .mine')
+    assert.equal(
+      await b.innerText('#rankingSummary .mine td:nth-child(4)'),
+      '1',
+    )
+    await shot(b, 'knockout')
+    console.log('KO immédiat et défaite enregistrée avant la fin du match')
     await a.keyboard.press('F2')
     const north = my - (size * 176) / 512
     await a.mouse.click(mx, north, { button: 'right' })

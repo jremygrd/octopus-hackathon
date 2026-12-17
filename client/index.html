@@ -87,7 +87,7 @@
           </button>
         </div>
         <div id="setup">
-          <h2 data-i18n="lobby.setupTitle">Bureau des concessions</h2>
+          <h2 data-i18n="lobby.setupTitle">Choisis ta faction</h2>
           <p data-i18n="lobby.setupIntro">Choisis ta compagnie ou laisse tourner la roue.</p>
           <div id="dial">
             <div id="wheel"><b>EDF</b><b>Total</b><b>Octopus</b></div>
@@ -95,7 +95,6 @@
             <div class="needle"></div>
           </div>
           <div id="choices" class="trio"></div>
-          <div class="recommend" data-i18n="lobby.recommend">★ Octopus · Recommandé pour débuter</div>
           <button id="spin" class="link">⟳　Tirer au sort</button>
           <label for="nick" data-i18n="lobby.nick">Indicatif</label>
           <input
@@ -262,7 +261,7 @@
               data-i18n-title="hud.quit"
               data-i18n-aria-label="hud.quit"
             >
-              ↪
+              <span data-i18n="hud.quitShort">Quitter</span>
             </button>
           </div>
         </div>
@@ -298,7 +297,7 @@
             <dt>4 · 5 · R</dt>
             <dd data-i18n="guide.trainKeysDo">Éclaireur, blindé, ouvrier au QG</dd>
             <dt>O · F2</dt>
-            <dd data-i18n="guide.selectKeysDo">Ouvrier inactif · toute l’armée</dd>
+            <dd data-i18n="guide.selectKeysDo">Tous les ouvriers inactifs · toute l’armée</dd>
             <dt data-i18n="guide.advanceKey">A puis clic</dt>
             <dd data-i18n="guide.advanceKeyDo">Avancer en combattant</dd>
             <dt>P · S</dt>
@@ -329,11 +328,11 @@
         </dialog>
         <button
           id="idle"
-          title="Sélectionner un ouvrier inactif (O)"
+          title="Sélectionner tous les ouvriers inactifs (O)"
           data-i18n-title="idle.tip"
           hidden
         >
-          <img alt="" /><span data-i18n="idle.label">Ouvrier inactif</span><b></b><kbd>O</kbd>
+          <img alt="" /><span data-i18n="idle.label">Ouvriers inactifs</span><b></b><kbd>O</kbd>
         </button>
         <button
           id="army"
@@ -369,6 +368,11 @@
           </button>
           <div id="productionList"></div>
         </section>
+        <aside id="goal" aria-live="polite" aria-labelledby="goalLabel">
+          <span id="goalLabel"></span>
+          <strong id="hint"></strong>
+          <small id="detail"></small>
+        </aside>
         <div id="controls">
           <div id="pilot">
             <div id="scanner"><img id="portrait" alt="" /></div>
@@ -390,16 +394,16 @@
             <div id="throughput"><span></span><b></b></div>
             <ol id="queueSlots"></ol>
           </section>
-          <div id="goal" aria-live="polite">
-            <label>Détruis les QG adverses</label><strong id="hint"></strong
-            ><small id="detail"></small>
-          </div>
         </div>
       </section>
       <output id="message" role="status" hidden></output>
     </main>
     <dialog id="settings" class="panel" aria-labelledby="settingsTitle">
       <h2 id="settingsTitle" data-i18n="settings.title">Réglages</h2>
+      <div id="languageSetting">
+        <label for="language" data-i18n="page.language">Langue</label>
+        <select id="language"></select>
+      </div>
       <fieldset>
         <legend data-i18n="settings.difficulty">Niveau de l’IA</legend>
         <div id="levels"></div>

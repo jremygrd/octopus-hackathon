@@ -54,7 +54,8 @@ sim ↔ renderer interface.
 - The arena view filters units by player visibility. Clients subscribe by room code.
 - Players call join, launch, command and leave. A scheduled clock advances the simulation.
 - The room host can call setDifficulty. The private roomConfig row holds the host and shared AI level. The arena view includes the level and whether the viewer is host.
-- The standings view exposes global results without account identities. The clock records completed games and leave records forfeits. See [ADR 0007](decisions/0007-room-settings-and-standings.md).
+- Presence is tracked per connection and room. After disconnect, resume restores a seat for 15 seconds. The last active connection stops the clock immediately. See [ADR 0008](decisions/0008-room-presence.md).
+- The standings view exposes global results without account identities. The clock records eliminations and wins, while departures record forfeits only for live pilots. See [ADR 0007](decisions/0007-room-settings-and-standings.md).
 - Public HTTP surface (nginx): `POST /v1/identity/websocket-token`, `GET /v1/database/<db>/subscribe` (websocket). Everything else under `/v1/` is 403.
 
 ## Conventions

@@ -11,7 +11,7 @@ import {
 import { generate } from '../../server/src/map.ts'
 import { perspective } from '../../server/src/vision.ts'
 import { objective, shortage, shortcuts } from '../src/guidance.ts'
-import { intent, radarHit } from '../src/commands.ts'
+import { buildersFor, intent, radarHit } from '../src/commands.ts'
 import { trainingMatch, lessonStep } from '../src/tutorial.ts'
 
 test('Les ordres et raccourcis restent associés aux mêmes actions', () => {
@@ -145,4 +145,19 @@ test('La première mission exige une vraie sélection et une livraison avant de 
     assert.equal(focus([w]), 'factory')
     assert.equal(m.players[team].metal, stats.factory.metal + stats.scout.metal)
   }
+})
+
+test('Le QG confie la pose à un seul ouvrier disponible et préserve le minage', () => {
+  const m = initial('LOCAL', 101, generate(101))
+  const own = m.entities.filter((e) => e.team === 2)
+  const crew = own.filter((e) => e.kind === 'worker')
+  const idle = crew.find((e) => e.mode === 'idle')!
+  const hq = own.find((e) => e.kind === 'hq')!
+  const miner = crew.find((e) => e.mode === 'mine')!
+  assert.deepEqual(buildersFor(m, 2, [], miner), [idle])
+  idle.mode = 'build'
+  assert.deepEqual(buildersFor(m, 2, [hq], miner), [idle])
+  assert.deepEqual(buildersFor(m, 2, crew, miner), crew)
+  m.entities = m.entities.filter((e) => e.team !== 2 || e.kind !== 'worker')
+  assert.deepEqual(buildersFor(m, 2, [], hq), [])
 })

@@ -10,11 +10,13 @@ import CommandReducer from "../command_reducer";
 import JoinReducer from "../join_reducer";
 import LaunchReducer from "../launch_reducer";
 import LeaveReducer from "../leave_reducer";
+import ResumeReducer from "../resume_reducer";
 import SetDifficultyReducer from "../set_difficulty_reducer";
 
 export type CommandParams = __Infer<typeof CommandReducer>;
 export type JoinParams = __Infer<typeof JoinReducer>;
 export type LaunchParams = __Infer<typeof LaunchReducer>;
 export type LeaveParams = __Infer<typeof LeaveReducer>;
+export type ResumeParams = __Infer<typeof ResumeReducer>;
 export type SetDifficultyParams = __Infer<typeof SetDifficultyReducer>;
 

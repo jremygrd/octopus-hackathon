@@ -26,13 +26,14 @@ import {
   mobile,
   combatUnit,
   costTime,
+  type Entity,
   type Order,
   type Board,
   type Match,
 } from '../../server/src/game'
 import { gear, showKit, titles } from './loadout'
 import { construction, productionPanel, incomeMeter } from './production'
-import { perspective } from '../../server/src/vision'
+import { knockout, perspective } from '../../server/src/vision'
 import { trainingMatch, lessonStep, type LessonStep } from './tutorial'
 import { objective, shortcuts, shortage } from './guidance'
 import { world } from './world'
@@ -41,7 +42,6 @@ import {
   applyTranslations,
   faction,
   fromServer,
-  languagePicker,
   number,
   onLocaleChange,
   t,
@@ -136,7 +136,6 @@ function startLesson(n: number) {
     if (practice.phase === 'done') clearInterval(practiceTimer)
   }, 1000 / ticks)
 }
-$('connection').append(languagePicker())
 $('sector').textContent = t('page.sector', { n: 101 })
 // Changer de langue réécrit les textes du HTML ; le reste est recalculé ici.
 onLocaleChange(() => {
@@ -242,6 +241,16 @@ function state() {
     match?.phase === 'playing',
   )
 }
+async function resumeRoom(room: string) {
+  try {
+    await conn.reducers.resume({ code: room })
+    if (code === room) watch(room)
+  } catch (error) {
+    if (code !== room || !online) return
+    reset()
+    report(error)
+  }
+}
 function watch(room: string) {
   sub?.unsubscribe()
   code = room
@@ -292,13 +301,14 @@ const conn = DbConnection.builder()
     pilot.remember(token)
     online = true
     state()
-    if (code) watch(code)
+    if (code) resumeRoom(code)
   })
   .onAutomaticReconnect((_, identity, token) => {
     owner = identity.toHexString()
     pilot.remember(token)
     online = true
     state()
+    if (code) resumeRoom(code)
   })
   .onConnectError(() => {
     online = false
@@ -323,6 +333,7 @@ function sync() {
   if (!row || !board) return reset()
   local = row.players.findIndex((p) => p.owner === owner)
   if (local < 0) return reset()
+  if (match?.phase === 'done') return
   options.update(row)
   match = { ...row, board }
   if (rolling) return
@@ -339,8 +350,7 @@ async function enter(create: boolean) {
         .padStart(5, '0')
         .slice(-5)
     : input('code').value
-  if (!/^[A-Z0-9]{5}$/.test(room))
-    return notify(t('notify.needCode'))
+  if (!/^[A-Z0-9]{5}$/.test(room)) return notify(t('notify.needCode'))
   const choice = selected
   rolling = true
   state()
@@ -403,7 +413,7 @@ $('copy').onclick = async () => {
   }
 }
 async function leave() {
-  if (practice) return reset()
+  if (practice || !online) return reset()
   button('leave').disabled = true
   try {
     await conn.reducers.leave({ code })
@@ -450,21 +460,23 @@ const orders = Array.from({ length: 5 }, () => {
     '<kbd></kbd><span class="duration"></span><img alt=""><i aria-hidden="true"></i><b></b><small></small>'
   return b
 })
-function selectWorker(idleOnly: boolean) {
+function isIdleWorker(e: Entity) {
+  return e.kind === 'worker' && (e.mode === 'idle' || e.mode === 'hold')
+}
+function selectWorkers(action: 'allIdle' | 'builder') {
   const workers =
     match?.entities.filter((e) => e.team === local && e.kind === 'worker') ?? []
-  const idle = workers.filter((e) => e.mode === 'idle' || e.mode === 'hold')
-  const last = idle.findIndex((e) => e.id === view.current()[0]?.id)
-  const worker = idle.length
-    ? idle[(last + 1) % idle.length]
-    : !idleOnly
-      ? workers[0]
-      : undefined
+  const idle = workers.filter(isIdleWorker)
+  if (action === 'allIdle' && idle.length > 1) {
+    view.select(idle.map((e) => e.id))
+    return
+  }
+  const worker = idle[0] ?? (action === 'builder' ? workers[0] : undefined)
   if (worker) view.locate(worker.id)
   else
     notify(t(workers.length ? 'notify.noIdleWorker' : 'notify.recruitWorker'))
 }
-$('idle').onclick = () => selectWorker(true)
+$('idle').onclick = () => selectWorkers('allIdle')
 $('army').onclick = () => army()
 let reasonTimer = 0
 let reasonSource: HTMLButtonElement | undefined
@@ -500,7 +512,7 @@ reason.onpointerenter = () => clearTimeout(reasonTimer)
 reason.onpointerleave = delayHide
 $('chooseBuilder').onclick = () => {
   hideReason()
-  selectWorker(false)
+  selectWorkers('builder')
 }
 orders.forEach((b) => {
   b.onpointerenter = b.onfocus = () => showReason(b)
@@ -524,7 +536,7 @@ window.addEventListener('keydown', (e) => {
     : k.toUpperCase()
   if (/^[1-5R]$/.test(shortcut))
     orders.find((b) => !b.hidden && b.dataset.key === shortcut)?.click()
-  if (k === 'o') selectWorker(true)
+  if (k === 'o') selectWorkers('allIdle')
   if (k === ' ') {
     e.preventDefault()
     view.home()
@@ -532,7 +544,11 @@ window.addEventListener('keydown', (e) => {
   if (k === 'escape') {
     if (view.mode) view.setMode('')
     else if (!reason.hidden) hideReason()
-    else view.select([])
+    else if (view.current().length) view.select([])
+    else {
+      e.preventDefault()
+      document.querySelector<HTMLButtonElement>('#timebar .exit')!.click()
+    }
   }
   if (k === 'a' && view.current().some(combatUnit)) view.setMode('advance')
   if (k === 's' && view.current().some(mobile)) view.command('stop')
@@ -612,6 +628,10 @@ function render(m: Match) {
       m.winner < 0
         ? t('result.allDestroyed')
         : t('result.lastStanding', { n: Math.floor(m.step / ticks) })
+    if (m.winner === knockout) {
+      $('win').textContent = t('result.ko')
+      $('scores').textContent = t('goal.hqDestroyed')
+    }
     if (practice && m.phase === 'done' && m.winner === local) {
       $('win').textContent = t('result.victory')
       $('scores').textContent = t(
@@ -659,23 +679,22 @@ function controls() {
   const own = m.entities.filter((e) => e.team === local),
     p = m.players[local]
   const units = own.filter(mobile),
-    group = view.current(),
+    selected = view.current(),
+    group =
+      !practice && !selected.length
+        ? own.filter((e) => e.kind === 'hq')
+        : selected,
     u = group[0],
     mode = view.mode
   const items = gear(local)
   const title = titles(local)
   production(own, u, title, paint)
-  const idle = units.filter(
-    (e) => e.kind === 'worker' && ['idle', 'hold'].includes(e.mode),
-  )
+  const idle = units.filter(isIdleWorker)
   $('idle').hidden = !!practice || !idle.length
   if (!$('idle').hidden) {
     paint($('idle').querySelector('img')!, 'worker')
     $('idle').querySelector('b')!.textContent = String(idle.length)
-    $('idle').setAttribute(
-      'aria-label',
-      t('idle.aria', { n: idle.length }),
-    )
+    $('idle').setAttribute('aria-label', t('idle.aria', { n: idle.length }))
   }
   // Sans clavier, F2 n'existe pas : un bouton tactile sélectionne l'armée.
   const troops = units.filter(combatUnit).length
@@ -688,7 +707,6 @@ function controls() {
   if (practice) {
     instruction = lessonStep(m, local, lesson, group, mode)
     $('app').dataset.tip = instruction.focus
-    $('goal').hidden = false
     $('queueDetail').hidden = true
   }
   const portrait = $('portrait') as HTMLImageElement
@@ -713,6 +731,7 @@ function controls() {
     hold: t('state.hold'),
     move: t('state.move'),
     attack: t('state.attack'),
+    defend: t('state.defend'),
     advance: t('state.advance'),
     patrol: t('state.patrol'),
     mine: t(u?.cargo ? 'state.mineReturn' : 'state.mine'),
@@ -798,13 +817,15 @@ function controls() {
       : t('order.priceMetal', { metal: s.metal })
     const missing = shortage(kind, p, local, own)
     const limit =
-      train && full
-        ? t('order.populationLimit')
-        : train && u.queue.length >= queueLimit
-          ? t('order.queueFull')
-          : !train && own.length - units.length >= 16
-            ? t('order.buildingLimit')
-            : ''
+      !train && !units.some((e) => e.kind === 'worker')
+        ? t('goal.recruit')
+        : train && full
+          ? t('order.populationLimit')
+          : train && u.queue.length >= queueLimit
+            ? t('order.queueFull')
+            : !train && own.length - units.length >= 16
+              ? t('order.buildingLimit')
+              : ''
     add(
       kind,
       title[kind],
@@ -815,19 +836,24 @@ function controls() {
         time: s.time,
         price,
       }),
-      () => (train ? view.command('train', kind) : view.setMode(kind)),
+      () =>
+        train
+          ? view.command('train', kind, undefined, 0, [u.id])
+          : view.setMode(kind),
       mode === kind ? '' : limit || missing,
       mode === kind,
       !limit && !!missing && units.some((e) => e.kind === 'worker'),
     )
   }
   if (u && u.mode !== 'site') {
-    if (u.kind === 'hq') product('worker', items[0].info)
     if (u.kind === 'factory') {
       product('scout', t('order.scoutTip'))
       product('tank', items[2].info)
     }
-    if (group.some((e) => e.kind === 'worker')) {
+    if (
+      (!practice && u.kind === 'hq') ||
+      group.some((e) => e.kind === 'worker')
+    ) {
       product('factory', t('order.factoryTip'))
       product(
         'plant',
@@ -838,6 +864,7 @@ function controls() {
       )
       product('tower', items[1].info)
     }
+    if (u.kind === 'hq') product('worker', items[0].info)
     const soldiers = group.filter(combatUnit)
     if (soldiers.length && !practice) {
       add(
@@ -849,12 +876,8 @@ function controls() {
         '',
         soldiers.every((e) => e.mode === 'patrol'),
       )
-      add(
-        'stop',
-        t('order.stop'),
-        t('order.stopSub'),
-        t('order.stopTip'),
-        () => view.command('stop'),
+      add('stop', t('order.stop'), t('order.stopSub'), t('order.stopTip'), () =>
+        view.command('stop'),
       )
     }
   }
@@ -870,12 +893,13 @@ function controls() {
   const [hint, detail] = instruction
     ? [instruction.title, instruction.detail]
     : objective(m, local, own, u, mode, title)
-  $('goal').querySelector('label')!.textContent = instruction
+  const label = instruction
     ? t('goal.mission', {
         n: lesson,
         state: t(instruction.run ? 'goal.running' : 'goal.paused'),
       })
     : t('goal.label')
+  if ($('goalLabel').textContent !== label) $('goalLabel').textContent = label
   if ($('hint').textContent !== hint) $('hint').textContent = hint
   if ($('detail').textContent !== detail) $('detail').textContent = detail
 }

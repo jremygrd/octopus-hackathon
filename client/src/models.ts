@@ -104,6 +104,80 @@ function beam(g: T.Group, c: number, a: number[], b: number[], r: number) {
     7,
   ).quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir.normalize())
 }
+// Les pièces mobiles sont rattachées après la fusion du bâti.
+type Mechanism = {
+  node: T.Object3D
+  animate: (phase: number) => void
+}
+
+function pumpjack(g: T.Group, x: number, z: number): Mechanism {
+  const support = group(g, x, 0, z)
+  for (const sign of [-1, 1])
+    beam(support, steel, [sign * 3, 0, 0], [0, 8, 0], 0.58)
+  drum(support, black, 5, 1, 0, 0.95, 2)
+  const node = new T.Group()
+  node.position.set(x, 8, z)
+  const arm = group(node)
+  box(arm, colors[1], 0, 0, 0, 11, 1.5, 1.6)
+  box(arm, steel, 4.9, -0.5, 0, 1.9, 4.3, 1.9)
+  box(arm, steel, -4.7, -0.6, 0, 2.4, 2.4, 2)
+  drum(arm, gold, 0, 0, 0, 0.7, 2).rotation.x = Math.PI / 2
+  bake(arm)
+  const rod = group(node, 5, 0, 0)
+  drum(rod, steel, 0, -0.5, 0, 0.26, 1)
+  bake(rod)
+  function animate(phase: number) {
+    const angle = 0.4 * Math.cos(phase * 4 * Math.PI)
+    arm.rotation.z = angle
+    // La tige verticale coulisse dans le puits, sous la tête du balancier.
+    rod.position.y = 5 * Math.tan(angle) - 0.75
+    rod.scale.y = 7 + rod.position.y
+  }
+  animate(0)
+  return { node, animate }
+}
+
+// Les deux panaches partagent une seule géométrie et un seul appel de rendu.
+const reactorAngle = 0.48
+export function steam() {
+  const count = 18
+  const geometry = new T.IcosahedronGeometry(1)
+  const tint = new T.InstancedBufferAttribute(new Float32Array(count * 4), 4)
+  geometry.setAttribute('color', tint)
+  const node = new T.InstancedMesh(
+    geometry,
+    new T.MeshLambertMaterial({
+      transparent: true,
+      depthWrite: false,
+      vertexColors: true,
+      flatShading: true,
+    }),
+    count,
+  )
+  node.frustumCulled = false
+  const puff = new T.Object3D()
+  function animate(phase: number) {
+    for (let j = 0; j < count; j++) {
+      const x = j % 2 ? 5 : -5
+      const age = (phase + j / count) % 1
+      const sway = Math.sin(j * 17 + 5 * age)
+      puff.position.set(
+        x * Math.cos(reactorAngle) + age * (age * 12 + 2.3 * sway),
+        17.8 + age * 23,
+        -x * Math.sin(reactorAngle) + age * Math.cos(j * 3) * 2,
+      )
+      const r = 1.5 + age * (4.8 + sway)
+      puff.scale.set(r * 1.15, r, r)
+      puff.rotation.set(j, age * 2, j + age)
+      puff.updateMatrix()
+      node.setMatrixAt(j, puff.matrix)
+      tint.setXYZW(j, 0.8, 0.9, 1, 0.74 * (1 - age) ** 1.5)
+    }
+    node.instanceMatrix.needsUpdate = tint.needsUpdate = true
+  }
+  return { node, animate }
+}
+
 function rotor(g: T.Group, x: number, z: number, s: number) {
   const mast = group(g, x, 0, z)
   mast.scale.setScalar(s)
@@ -122,13 +196,18 @@ function rotor(g: T.Group, x: number, z: number, s: number) {
   bake(hub)
   hub.position.set(x, 19 * s, z + s)
   hub.scale.setScalar(s)
-  return hub
+  return {
+    node: hub,
+    animate(phase: number) {
+      hub.rotation.z = phase * Math.PI * 2
+    },
+  }
 }
 export function base(g: T.Group, i: number, plants: number, armed: boolean) {
   const c = colors[i],
     body = group(g),
-    fans: T.Group[] = []
-  body.rotation.y = i === 1 ? -0.53 : 0.48
+    parts: Mechanism[] = []
+  body.rotation.y = i === 1 ? -0.53 : reactorAngle
   drum(body, steel, 0, 0.6, 0, 11, 1.2, 11, 10)
   if (i === 2) {
     drum(body, c, 0, 4, 0, 10, 6, 10)
@@ -147,7 +226,7 @@ export function base(g: T.Group, i: number, plants: number, armed: boolean) {
       box(arm, glass, 0, 9.6, 9.45, 3, 0.38, 0.4)
     }
     for (let j = 0; j < plants; j++)
-      fans.push(rotor(g, -13 + 10 * j, -10 - j * 2, 1.05 - 0.13 * j))
+      parts.push(rotor(g, -13 + 10 * j, -10 - j * 2, 1.05 - 0.13 * j))
   } else if (i === 0) {
     for (const x of [-5, 5]) {
       drum(body, c, x, 3, 0, 5.4, 6, 4)
@@ -172,14 +251,8 @@ export function base(g: T.Group, i: number, plants: number, armed: boolean) {
       beam(body, steel, [x, 13, z], [x, 15, z], 0.5)
       beam(body, steel, [x, 15, z], [0, 15, -5], 0.5)
     }
-    for (let j = 0; j < plants; j++) {
-      const pump = group(g, 13 + j * 4, 0, -6 + j * 5)
-      for (const sign of [-1, 1])
-        beam(pump, steel, [sign * 3, 0, 0], [0, 8, 0], 0.58)
-      box(pump, c, 0, 8, 0, 11, 1.5, 1.6).rotation.z = 0.22
-      box(pump, steel, 4.9, 8, 0, 2, 4, 1.8)
-      box(pump, steel, -5, 3.4, 0, 0.5, 7, 0.5)
-    }
+    for (let j = 0; j < plants; j++)
+      parts.push(pumpjack(g, 14 + j * 4, -6 + j * 5))
   }
   box(body, c, 0, 3, 8, 9, 6, 5)
   box(body, black, 0, 2.4, 10.6, 6, 4.8, 0.5)
@@ -190,8 +263,8 @@ export function base(g: T.Group, i: number, plants: number, armed: boolean) {
       for (let y = 2; y < 8; y += 1.3) drum(g, c, x, y, 7, 2.1, 0.65)
     }
   bake(g)
-  for (const fan of fans) g.add(fan)
-  return fans
+  for (const part of parts) g.add(part.node)
+  return parts
 }
 export function drone(g: T.Group, i: number) {
   const c = colors[i]
@@ -221,7 +294,7 @@ export function drone(g: T.Group, i: number) {
 
 export function structure(g: T.Group, i: number, kind: string) {
   const c = colors[i],
-    fans: T.Group[] = []
+    parts: Mechanism[] = []
   if (kind === 'factory') {
     box(g, steel, 0, 0.5, 0, 13, 1, 11)
     box(g, c, 0, 3.8, -1, 12, 6, 8)
@@ -250,25 +323,21 @@ export function structure(g: T.Group, i: number, kind: string) {
     if (i === 2) beam(g, c, [0, 9, 0], [0, 13, 0], 0.4)
   } else {
     drum(g, steel, 0, 0.55, 0, 5, 1, 5, 8)
-    if (i === 2) fans.push(rotor(g, 0, 0, 0.75))
+    if (i === 2) parts.push(rotor(g, 0, 0, 0.75))
     else if (i === 0) {
       for (const x of [-2, 2]) {
         drum(g, c, x, 5, 0, 2, 8)
         for (let j = 2; j <= 8; j += 2) drum(g, glass, x, j, 0, 2.1, 0.75)
         drum(g, steel, x, 9, 0, 2.2, 1)
       }
-    } else {
-      for (const sign of [-1, 1])
-        beam(g, steel, [sign * 3, 0, 0], [0, 8, 0], 0.58)
-      box(g, c, 0, 8, 0, 11, 1.5, 1.6).rotation.z = 0.22
-      box(g, steel, 4.9, 8, 0, 2, 4, 1.8)
-      box(g, steel, -5, 3.4, 0, 0.5, 7, 0.5)
-    }
+    } else parts.push(pumpjack(g, 0, 0))
   }
   bake(g)
-  for (const fan of fans) g.add(fan)
-  return fans
+  for (const part of parts) g.add(part.node)
+  return parts
 }
+const rigScale = 0.74
+export const mineLampHeight = 15.5 * rigScale
 function rig(g: T.Group) {
   drum(g, steel, 0, 0.7, 0, 7, 1.4, 7, 8)
   drum(g, black, 0, 1.6, 0, 5, 0.6, 4, 8)
@@ -283,6 +352,8 @@ function rig(g: T.Group) {
   drum(g, gold, 0, 6, 0, 1.1, 10)
   box(g, gold, 0, 12, 0, 6, 1.6, 6)
   box(g, steel, 0, 13, 0, 4, 1, 4)
+  drum(g, black, 0, 14.1, 0, 1.65, 1.2, 1.4, 8)
+  drum(g, 0x874223, 0, 15.45, 0, 1.1, 1.5, 0.95, 8)
   box(g, rust, 4, 2, 2, 4, 3, 4)
   for (let i = 0; i < 5; i++)
     piece(
@@ -435,7 +506,7 @@ export function planet(g: T.Group, m: Board, seed: number) {
   m.nodes.slice(3).forEach((p) => {
     const site = group(g, p.x, 0, p.y)
     rig(site)
-    site.scale.setScalar(0.74)
+    site.scale.setScalar(rigScale)
   })
   bake(g)
 }
@@ -446,11 +517,11 @@ export function model(
   team: number,
   kind: string,
   preview = false,
-): T.Group[] {
+): Mechanism[] {
   if (kind === 'hq') {
-    const fans = base(g, team, preview ? 1 : 0, false)
+    const parts = base(g, team, preview ? 1 : 0, false)
     g.scale.setScalar(preview ? 1 : 0.82)
-    return fans
+    return parts
   }
   if (kind === 'worker') {
     drone(g, team)

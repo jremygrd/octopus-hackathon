@@ -135,7 +135,7 @@ function site(i: number) {
   g.position.copy(p)
   g.rotation.y = Math.atan2(p.x, p.z) // façade vers l'extérieur, face à la caméra
   g.add(hq)
-  const fans = model(hq, i, 'hq', true)
+  const parts = model(hq, i, 'hq', true)
   const glow = new T.MeshBasicMaterial({ color: 0 })
   const ring = new T.Mesh(
     new T.TorusGeometry(15, 0.3, 8, 48).rotateX(Math.PI / 2),
@@ -175,7 +175,7 @@ function site(i: number) {
     line.visible = false
     return line
   })
-  return { g, hq, fans, color, glow, beam, light, arcs, p }
+  return { g, hq, parts, color, glow, beam, light, arcs, p }
 }
 
 function desert(sites: ReturnType<typeof site>[]) {
@@ -336,7 +336,7 @@ export function playIntro(replay = false) {
       const local = t - (SPACE + i * SHOT),
         on = span(local, IGNITE, IGNITE + 0.12)
       s.hq.position.y = -24 * (1 - span(local, 0, IGNITE)) ** 3
-      for (const fan of s.fans) fan.rotation.z = wall * 3
+      for (const part of s.parts) part.animate(wall * 0.5)
       s.glow.color
         .copy(s.color)
         .multiplyScalar(

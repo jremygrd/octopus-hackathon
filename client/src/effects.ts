@@ -35,6 +35,23 @@ export function effects(scene: T.Scene, overlay: HTMLElement) {
   paint.fillStyle = radial
   paint.fillRect(0, 0, 64, 64)
   const glow = new T.CanvasTexture(halo)
+  // Un feu par filon, avec le même halo et les mêmes matériaux pour toute la carte.
+  const lens = new T.MeshBasicMaterial()
+  const amber = new T.SpriteMaterial({
+    map: glow,
+    color: 0xff9a12,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+  })
+  function mineLight() {
+    const light = new T.Mesh(new T.CylinderGeometry(0.77, 0.88, 1.24, 8), lens)
+    const flare = new T.Sprite(amber)
+    flare.scale.setScalar(7)
+    flare.position.set(0, 0.45, 0.8)
+    light.add(flare)
+    light.visible = false
+    return light
+  }
   const lights: { sprite: T.Sprite; born: number; life: number }[] = []
   function flash(
     p: Point,
@@ -181,6 +198,9 @@ export function effects(scene: T.Scene, overlay: HTMLElement) {
     labels.length = waves.length = sparks.length = debris.count = 0
   }
   function animate(now: number, screen: (p: Point, h: number) => Point) {
+    const blink = reduced.matches ? 1 : (0.5 + 0.5 * Math.cos(now * 0.009)) ** 2
+    lens.color.setRGB(1, 0.14 + 0.72 * blink, 0.015 + 0.16 * blink)
+    amber.opacity = blink
     for (let i = lights.length - 1; i >= 0; i--) {
       const l = lights[i],
         t = Math.max(0, (now - l.born) / l.life)
@@ -238,5 +258,5 @@ export function effects(scene: T.Scene, overlay: HTMLElement) {
       el.style.opacity = String(Math.min(1, (1 - t) * 3))
     }
   }
-  return { flash, burst, spray, pulse, caption, clear, animate }
+  return { flash, burst, spray, pulse, caption, clear, animate, mineLight }
 }

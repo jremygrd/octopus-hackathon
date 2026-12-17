@@ -38,6 +38,7 @@ import CommandReducer from "./command_reducer";
 import JoinReducer from "./join_reducer";
 import LaunchReducer from "./launch_reducer";
 import LeaveReducer from "./leave_reducer";
+import ResumeReducer from "./resume_reducer";
 import SetDifficultyReducer from "./set_difficulty_reducer";
 
 // Import all procedure arg schemas
@@ -84,6 +85,7 @@ const reducersSchema = __reducers(
   __reducerSchema("join", JoinReducer),
   __reducerSchema("launch", LaunchReducer),
   __reducerSchema("leave", LeaveReducer),
+  __reducerSchema("resume", ResumeReducer),
   __reducerSchema("set_difficulty", SetDifficultyReducer),
 );
 

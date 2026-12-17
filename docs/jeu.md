@@ -1,14 +1,14 @@
 ## Jouer à Surge
 
 - **Intro** · La cinématique d’ouverture se joue une fois par onglet. **Échap** ou **Passer** la coupe. Pour la revoir à tout moment, ouvre **Réglages** dans le lobby ou via la roue dentée à côté du chronomètre, puis choisis **Revoir la cinématique**. La mission solo se met en pause pendant la lecture. Une partie multijoueur continue. `?intro` dans l’adresse la relance aussi.
-- **Réglages** · L’hôte choisit le niveau des pilotes IA du salon avant ou pendant la partie. Le premier assaut part à 90 secondes en Facile (par défaut), 60 en Normal ou 40 en Difficile. Les attaques suivantes partent toutes les 30, 20 ou 12 secondes si des troupes sont disponibles. La préférence est mémorisée sur le navigateur.
+- **Réglages** · L’hôte choisit le niveau des pilotes IA du salon avant ou pendant la partie. En Facile (par défaut), chaque IA dispose de deux véhicules de combat au maximum. Elle peut lancer un assaut à partir de 3 min, puis toutes les 75 s, et produire un seul blindé à la fois à partir de 5 min. En Normal, le premier assaut part à 100 s, puis toutes les 35 s. En Difficile, il part à 60 s, puis toutes les 20 s. Chaque assaut dépend des troupes disponibles. La préférence est mémorisée sur le navigateur.
 - **Classement global** · Clique sur le trophée dans le lobby. Après une partie, le podium et ton rang apparaissent automatiquement. Tous les salons du serveur comptent, même face à des IA. Seuls les pilotes humains sont classés, par victoires puis par taux de victoire. Les ex æquo partagent le même rang. Un abandon confirmé ou un match nul compte comme une partie sans victoire. Les missions du tutoriel sont exclues.
 - **Profil** · Le serveur conserve les résultats par identité et affiche le dernier indicatif utilisé en partie. Le premier onglet retrouve cette identité sur le même navigateur si le stockage local et les verrous Web sont disponibles. Les autres onglets indépendants utilisent des profils temporaires. Effacer les données du site fait perdre l’accès au profil.
-- **Tutoriel** · Les deux missions solo avancent quand tu effectues l’action demandée dans le panneau en bas à droite. Le temps s’arrête pendant la lecture. Récolte du métal, construis une usine, produis un éclaireur et détruis un QG affaibli. La seconde mission introduit la ressource de ta compagnie, la tour et le blindé.
+- **Tutoriel** · Les deux missions solo avancent quand tu effectues l’action demandée dans le panneau de mission à droite de la carte. Le temps s’arrête pendant la lecture. Récolte du métal, construis une usine, produis un éclaireur et détruis un QG affaibli. La seconde mission introduit la ressource de ta compagnie, la tour et le blindé.
 - **Aide en partie** · Le bouton **?** affiche un aide-mémoire des commandes. Il suspend la mission solo. Une partie multijoueur continue pendant sa lecture.
 - **Salon** · Choisis une compagnie ou le tirage au sort, puis crée un salon. Invite les autres joueurs par lien ou par code avant le lancement. Les places libres deviennent des pilotes IA. Une personne peut aussi contrôler les trois factions dans trois nouveaux onglets indépendants. Dupliquer un onglet peut copier sa session.
 
-En partie classique, tu as 320 de métal, un QG, trois ouvriers et un éclaireur. Deux ouvriers récoltent déjà. Le troisième est sélectionné. Choisis **Usine** et clique sur le sable quand la silhouette est verte. Une silhouette rouge indique la raison du blocage : ressources, bord de carte, unité ou bâtiment trop proche. En mission, la pose est limitée aux abords du QG. Chaque clic valide paie et réserve un nouvel emplacement. Termine la pose en série avec un clic droit ou Échap. Les chantiers déjà posés restent en place.
+En partie classique, tu as 320 de métal, un QG, trois ouvriers et un éclaireur. Deux ouvriers récoltent déjà. Au départ et dès que tu désélectionnes tes unités, le panneau du QG propose trois bâtiments et le recrutement d’un ouvrier. Le QG choisit automatiquement un constructeur disponible. Choisis **Usine** et clique sur le sable quand la silhouette est verte. Une silhouette rouge indique la raison du blocage : ressources, bord de carte, unité ou bâtiment trop proche. En mission, la pose est limitée aux abords du QG. Chaque clic valide paie et réserve un nouvel emplacement. Termine la pose en série avec un clic droit ou Échap. Les chantiers déjà posés restent en place.
 
 Pour accélérer un chantier, sélectionne plusieurs ouvriers avant la pose ou envoie-les dessus avec le clic droit. Chaque ouvrier sur place ajoute une unité de travail par pas de simulation. Une usine demande ainsi 8 secondes avec un ouvrier et 4 avec deux, hors trajet. Le compteur au-dessus du chantier donne la vitesse et le temps restant estimé.
 
@@ -16,7 +16,9 @@ Les ouvriers libres rejoignent les chantiers de leur compagnie, en commençant p
 
 Une fois l’usine prête, sélectionne-la et clique sur **Éclaireur**. Pour produire des blindés, fais d’abord construire une centrale, une raffinerie ou une éolienne. Un clic droit au sol avec l’usine ou le QG sélectionné définit le point de ralliement des prochaines unités.
 
-Pour défendre ta base, sélectionne des véhicules ou utilise **F2**, puis **Patrouille** ou **P**. Les unités se répartissent autour du QG et suivent le périmètre indiqué en pointillés. Elles ouvrent le feu sur les ennemis à portée et reprennent leur ronde après le combat. Un ordre de déplacement, d’attaque ou d’arrêt prend le relais.
+Quand un bâtiment ou un ouvrier près du QG subit des tirs, les véhicules disponibles et les patrouilles vont intercepter l’attaquant. Les unités déjà en mission ou au combat poursuivent leur tâche. Un contre-ordre reste prioritaire. Les patrouilles reprennent leur ronde quand la menace disparaît.
+
+Pour organiser une patrouille, sélectionne des véhicules ou utilise **F2**, puis **Patrouille** ou **P**. Les unités se répartissent autour du QG et suivent le périmètre indiqué en pointillés. Elles ouvrent le feu sur les ennemis à portée et reprennent leur ronde après le combat. Un ordre de déplacement, d’attaque ou d’arrêt prend le relais.
 
 ### Commandes
 
@@ -36,11 +38,11 @@ Pour défendre ta base, sélectionne des véhicules ou utilise **F2**, puis **Pa
 | P | Faire patrouiller la sélection autour du QG, sans mobiliser les ouvriers |
 | S | Interrompre les ordres des unités sélectionnées |
 | F2 | Sélectionner les éclaireurs et blindés |
-| O | Sélectionner et centrer un ouvrier inactif |
-| 1 · 2 · 3 | Usine, installation énergétique, défense avec un ouvrier |
+| O | Sélectionner tous les ouvriers inactifs ou à l’arrêt |
+| 1 · 2 · 3 | Usine, installation énergétique, défense depuis le QG ou avec un ouvrier |
 | 4 · 5 | Produire un éclaireur ou un blindé avec une usine |
 | R | Recruter un ouvrier au QG |
-| Échap | Annuler le placement ou l’assaut, puis désélectionner |
+| Échap | Annuler le placement ou l’assaut, désélectionner, puis ouvrir la confirmation de sortie |
 | Molette | Zoomer sur le curseur |
 | Glisser avec le bouton droit ou central, flèches, ou souris au bord de l’écran | Déplacer la caméra une fois le plateau agrandi |
 | Clic gauche ou glisser sur la mini-carte | Déplacer la caméra vers une zone |
@@ -49,9 +51,9 @@ Pour défendre ta base, sélectionne des véhicules ou utilise **F2**, puis **Pa
 
 Le bouton haut-parleur à côté du chronomètre active les sons de tir, d’explosion, d’extraction et de livraison. Ils sont désactivés à l’ouverture du jeu. Le faisceau doré indique l’extraction. Le cristal au-dessus d’un drone représente sa cargaison. Le gain s’affiche à la livraison au QG.
 
-Un nouvel ordre remplace le précédent immédiatement. Les véhicules à l’arrêt tirent automatiquement à portée. Le centre du plateau est un terrain ordinaire. Chaque perte de QG élimine la compagnie et ses forces. En cas de destruction simultanée de tous les QG restants, la partie se termine à égalité.
+Un nouvel ordre remplace le précédent immédiatement. Les véhicules à l’arrêt tirent automatiquement à portée. Le centre du plateau est un terrain ordinaire. Chaque perte de QG élimine la compagnie et ses forces. L’écran de défaite et le classement s’affichent aussitôt, même si deux adversaires sont encore en jeu. En cas de destruction simultanée de tous les QG restants, la partie se termine à égalité.
 
-Recharger le même onglet conserve le joueur. Confirmer l’abandon en multijoueur passe la main à une IA. Fermer l’onglet sans quitter laisse les unités en place. Les salons abandonnés sans départ explicite ne sont pas purgés automatiquement.
+Clique sur **Quitter** puis confirme. Quand le dernier joueur quitte le salon, le serveur le supprime immédiatement. Si tu fermes l’onglet ou perds la connexion, tu as 15 secondes pour revenir dans le même onglet. Sans humain connecté en jeu, l’horloge s’arrête immédiatement. Au-delà du délai, ton départ est traité comme un abandon si tu jouais encore. Une IA prend la relève si d’autres joueurs continuent.
 
 ## Économie et production
 

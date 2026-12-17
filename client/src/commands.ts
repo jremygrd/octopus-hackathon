@@ -10,6 +10,33 @@ import { dist } from '../../server/src/navigation.ts'
 import { visible } from '../../server/src/vision.ts'
 import { t } from './i18n/index.ts'
 
+// Un groupe explicite conserve tous ses ouvriers. Le QG délègue à un seul
+// ouvrier, en laissant les mineurs en place tant qu'un chantier est en cours.
+export function buildersFor(
+  m: Match,
+  team: number,
+  selected: Entity[],
+  point: Point,
+) {
+  if (selected.length && selected[0].kind !== 'hq')
+    return selected.filter((e) => e.kind === 'worker' && e.team === team)
+  const priority: Record<string, number> = {
+    idle: 0,
+    build: 1,
+    mine: 2,
+    hold: 3,
+  }
+  const workers = m.entities.filter(
+    (e) => e.team === team && e.kind === 'worker',
+  )
+  workers.sort(
+    (a, b) =>
+      (priority[a.mode] ?? 4) - (priority[b.mode] ?? 4) ||
+      dist(a, point) - dist(b, point),
+  )
+  return workers.slice(0, 1)
+}
+
 export type Hit = { unit?: Entity; mine: number; base?: Point }
 
 // Le secteur de départ est public. Une cible précise exige un contact visible.
@@ -67,7 +94,8 @@ export function intent(group: Entity[], hit: Hit, advance: boolean) {
   if (group.some((e) => e.kind === 'worker')) {
     if (unit?.mode === 'site')
       return { kind: 'resume', target: unit.id, label: t('action.build') }
-    if (hit.mine >= 0) return { kind: 'mine', target: hit.mine, label: t('action.mine') }
+    if (hit.mine >= 0)
+      return { kind: 'mine', target: hit.mine, label: t('action.mine') }
   }
   return { kind: 'move', label: t('action.move') }
 }

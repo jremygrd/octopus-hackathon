@@ -21,8 +21,8 @@ function game(seed = 102) {
   m.phase = 'playing'
   return m
 }
-const run = (m: Match, n: number) => {
-  for (let i = 0; i < n; i++) step(m)
+const run = (m: Match, n: number, level = 0) => {
+  for (let i = 0; i < n; i++) step(m, level)
 }
 const pick = (m: Match, kind: string, team = 0) =>
   m.entities.find((u) => u.kind === kind && u.team === team)!
@@ -216,16 +216,21 @@ test('Perdre son QG retire la faction, le dernier survivant gagne', () => {
       false,
     )
     assert.equal(m.phase, j === 1 ? 'playing' : 'done')
+    assert.equal(perspective(m, j).phase, 'done')
+    if (j === 1) {
+      assert.equal(perspective(m, j).winner, -2)
+      assert.equal(perspective(m, 2).phase, 'playing')
+    }
   }
   assert.equal(m.winner, 0)
   assert.ok(issue(m, u, 'move'))
 })
-test('Les IA construisent, produisent et terminent une partie sans objectif central', () => {
+test('Les IA difficiles construisent, produisent et terminent une partie sans objectif central', () => {
   const m = game(101)
   m.players.forEach((p) => (p.owner = 'bot'))
-  run(m, 35 * ticks)
+  run(m, 35 * ticks, 2)
   assert.ok(m.entities.some((e) => e.kind === 'tank'))
-  run(m, 250 * ticks)
+  run(m, 250 * ticks, 2)
   assert.equal(m.phase, 'done')
   assert.ok(m.winner >= 0)
 })
@@ -331,6 +336,31 @@ test('Les ouvriers libres se répartissent, renforcent et remplacent un construc
   assert.ok(!m.entities.includes(b))
 })
 
+test('Une extraction adverse ne se voit que si le filon et le mineur sont visibles', () => {
+  const m = game()
+  const w = pick(m, 'worker')
+  const scout = pick(m, 'scout', 1)
+  m.board.nodes[6] = { x: 0, y: 0 }
+  Object.assign(w, { x: 7, y: 0, mode: 'mine', target: 3, work: 12 })
+  const contact = () => perspective(m, 1).entities.find((e) => e.id === w.id)!
+  Object.assign(scout, { x: 65, y: 0 })
+  assert.equal(contact().work, 0)
+  assert.equal(contact().target, 0)
+  scout.x = 50
+  assert.equal(contact().target, 3)
+  assert.equal(contact().work, 1)
+  assert.equal(perspective(m, 0).entities.find((e) => e.id === w.id)!.work, 12)
+  scout.x = -56
+  assert.equal(contact(), undefined)
+  scout.x = 50
+  m.mines[3] = 0
+  assert.equal(contact().work, 0)
+  m.mines[3] = 20
+  w.work = 0
+  assert.equal(contact().work, 0)
+  assert.equal(contact().target, 0)
+})
+
 test('Un chantier hors de vue reste masqué pendant les projections de construction', () => {
   const m = game()
   m.board.rocks = []
@@ -432,11 +462,11 @@ test('Un assaut groupé vers un secteur adverse détruit son QG', () => {
   assert.equal(m.players[1].alive, false)
 })
 
-test('L’IA attaque à 90, 60 ou 40 secondes selon le niveau, facile par défaut', () => {
+test('L’IA attaque à 180, 100 ou 60 secondes selon le niveau, facile par défaut', () => {
   for (const [level, first, wave] of [
-    [undefined, 90, 3],
-    [1, 60, 5],
-    [2, 40, 8],
+    [undefined, 180, 2],
+    [1, 100, 4],
+    [2, 60, 6],
   ] as const) {
     const m = game(101)
     m.players[0].owner = 'bot'
@@ -450,7 +480,108 @@ test('L’IA attaque à 90, 60 ou 40 secondes selon le niveau, facile par défau
     assert.ok(attackers().length > 0 && attackers().length <= wave)
     assert.equal(
       m.entities.filter((e) => e.team === 0 && e.kind === 'worker').length,
-      level === 2 ? 5 : 3,
+      level === 2 ? 4 : 3,
     )
   }
+})
+
+test('En facile, les deux éclaireurs au front empêchent la production de renforts', () => {
+  const m = game(101)
+  m.players[0].owner = 'bot'
+  run(m, 180 * ticks)
+  const wave = m.entities.filter((e) => e.team === 0 && e.mode === 'advance')
+  assert.deepEqual(wave.map((e) => e.kind), ['scout', 'scout'])
+  const factory = pick(m, 'factory')
+  // Au départ de la vague, puis au prochain créneau de recrutement.
+  assert.deepEqual(factory.queue, [])
+  run(m, 30 * ticks)
+  assert.ok(wave.every((u) => m.entities.includes(u)))
+  assert.deepEqual(factory.queue, [])
+  // Après la perte de la vague, le remplaçant attend le prochain assaut.
+  m.entities = m.entities.filter((e) => !wave.includes(e))
+  run(m, 45 * ticks - 1)
+  const scout = pick(m, 'scout')
+  assert.equal(scout.mode, 'idle')
+  step(m)
+  assert.equal(scout.mode, 'advance')
+})
+
+test('En facile, les blindés arrivent après cinq minutes et restent limités à un par IA', () => {
+  const m = game(101)
+  m.players[0].owner = 'bot'
+  run(m, 60 * ticks)
+  const factory = pick(m, 'factory')
+  const removeScouts = () => {
+    m.entities = m.entities.filter((u) => u.team !== 0 || u.kind !== 'scout')
+  }
+  removeScouts()
+  m.step = 270 * ticks - 1
+  step(m)
+  assert.deepEqual(factory.queue, ['scout'])
+  run(m, 4 * ticks)
+  removeScouts()
+  run(m, 26 * ticks)
+  assert.deepEqual(factory.queue, ['tank'])
+  run(m, 30 * ticks)
+  assert.ok(pick(m, 'tank'))
+  assert.deepEqual(factory.queue, ['scout'])
+})
+
+test('Une salve sur la base rappelle les défenseurs, les ordres du joueur restent prioritaires', () => {
+  const m = game(101)
+  const hq = pick(m, 'hq')
+  const enemy = pick(m, 'scout', 1)
+  const guard = pick(m, 'scout')
+  const tank = {
+    ...guard,
+    kind: 'tank',
+    id: m.nextId++,
+    x: hq.x + 46,
+    y: hq.y + 17,
+  }
+  const escort = { ...guard, id: m.nextId++, x: hq.x - 43, y: hq.y + 10 }
+  m.entities.push(tank, escort)
+  m.board.rocks = []
+  Object.assign(guard, { x: hq.x + 47, y: hq.y })
+  Object.assign(enemy, { x: hq.x - 20, y: hq.y })
+  issue(m, enemy, 'attack', { target: hq.id })
+  issue(m, escort, 'advance', { x: 0, y: 0 })
+  issue(m, tank, 'patrol')
+  step(m)
+  assert.equal(guard.mode, 'defend')
+  assert.equal(guard.target, enemy.id)
+  assert.equal(tank.mode, 'defend')
+  assert.equal(escort.mode, 'advance')
+  const d = dist(enemy, guard)
+  run(m, 5)
+  assert.ok(dist(enemy, guard) < d)
+  issue(m, guard, 'stop')
+  const pos = { x: guard.x, y: guard.y }
+  run(m, 2 * ticks)
+  assert.equal(dist(guard, pos), 0)
+  assert.equal(guard.mode, 'hold')
+  issue(m, guard, 'move', { x: 0, y: 0 })
+  run(m, ticks)
+  assert.equal(guard.mode, 'move')
+  Object.assign(enemy, { x: 0, y: 0, mode: 'idle' })
+  step(m)
+  assert.equal(tank.mode, 'patrol')
+})
+
+test('Un avant-poste isolé ne détourne pas les défenseurs du QG', () => {
+  const m = game(101)
+  const scout = pick(m, 'scout')
+  const rival = pick(m, 'scout', 1)
+  const factory = {
+    ...pick(m, 'hq'),
+    id: m.nextId++,
+    kind: 'factory',
+    x: 0,
+    y: 0,
+  }
+  m.entities.push(factory)
+  Object.assign(rival, { x: 18, y: 0 })
+  step(m)
+  assert.ok(factory.hp < 950)
+  assert.equal(scout.mode, 'idle')
 })

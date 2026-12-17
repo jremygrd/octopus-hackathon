@@ -111,16 +111,11 @@ export function onLocaleChange(listener: (locale: Locale) => void) {
 }
 
 /** Liste déroulante des langues, liée à setLocale. */
-export function languagePicker() {
-  const select = document.createElement('select')
-  select.id = 'language'
-  select.setAttribute('data-i18n-aria-label', 'page.language')
-  select.setAttribute('data-i18n-title', 'page.language')
+export function languagePicker(select: HTMLSelectElement) {
   for (const [code, { label }] of Object.entries(locales))
     select.add(new Option(label, code, false, code === current))
   select.onchange = () => {
     if (isLocale(select.value)) setLocale(select.value)
   }
   onLocaleChange((next) => (select.value = next))
-  return select
 }
