@@ -40,7 +40,12 @@
         <div id="loadout" aria-live="polite"></div>
       </section>
       <aside id="lobby">
-        <div id="connection"><i></i><span>Connexion au réseau…</span></div>
+        <div id="connection">
+          <i></i><span>Connexion au réseau…</span
+          ><button id="learn" title="S’entraîner en solo sans créer de salon">
+            Tutoriel　▷
+          </button>
+        </div>
         <div id="setup">
           <h2>Bureau des concessions</h2>
           <p>Choisis ta compagnie ou laisse tourner la roue.</p>
@@ -116,6 +121,15 @@
           <div id="timebar">
             <b id="clock"></b>
             <button
+              id="help"
+              aria-controls="guide"
+              aria-expanded="false"
+              aria-label="Tutoriel"
+              title="Tutoriel · La partie continue"
+            >
+              ?
+            </button>
+            <button
               id="sound"
               title="Activer les sons"
               aria-label="Effets sonores"
@@ -145,6 +159,20 @@
             </button>
           </div>
         </div>
+        <aside id="guide" aria-labelledby="guideTitle" hidden>
+          <div class="guideHeader">
+            <span id="guideCount"></span
+            ><button id="guideClose" aria-label="Masquer le tutoriel">×</button>
+          </div>
+          <div aria-live="polite">
+            <h2 id="guideTitle"></h2>
+            <p id="guideText"></p>
+          </div>
+          <div class="guideActions">
+            <button id="guidePrev">← Retour</button>
+            <button id="guideNext">Suivant →</button>
+          </div>
+        </aside>
         <section id="production" aria-label="Production des unités" hidden>
           <button
             id="productionToggle"

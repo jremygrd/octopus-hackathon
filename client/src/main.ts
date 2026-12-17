@@ -7,6 +7,8 @@ import { display } from './portraits'
 import { DbConnection, tables, type SubscriptionHandle } from './module_bindings'
 import {
   initial,
+  order,
+  step,
   plantOutput,
   stats,
   names,
@@ -23,8 +25,10 @@ import {
   type Board,
   type Match,
 } from '../../server/src/game'
-import { gear, showKit } from './loadout'
+import { gear, showKit, titles } from './loadout'
 import { productionPanel, incomeMeter } from './production'
+import { perspective } from '../../server/src/vision'
+import { trainingMatch, tutorial } from './tutorial'
 import { world } from './world'
 
 declare const __DEMO_BOARD__: Board
@@ -71,6 +75,37 @@ const view = world(
 )
 const production = productionPanel(view.locate)
 const record = incomeMeter()
+const guide = tutorial()
+let practice: Match | undefined,
+  practiceTimer = 0
+
+function renderPractice() {
+  if (!practice) return
+  // Le rendu compare deux instantanés pour les effets de combat et de récolte.
+  match = {
+    ...structuredClone(perspective(practice, local)),
+    board: practice.board,
+  }
+  render(match)
+}
+$('learn').onclick = () => {
+  if (code || rolling || practice) return
+  local = selected === 3 ? Math.floor(Math.random() * names.length) : selected
+  practice = trainingMatch(demo, local)
+  renderPractice()
+  guide.open(local, true)
+  practiceTimer = window.setInterval(() => {
+    if (!practice) return
+    step(practice)
+    renderPractice()
+    if (practice.phase === 'done') clearInterval(practiceTimer)
+  }, 1000 / ticks)
+}
+$('help').onclick = () => {
+  if (guide.started) guide.toggle()
+  else guide.open(local, !!practice)
+}
+
 function paint(image: HTMLImageElement, kind: string) {
   display(image, view.portrait(local, kind))
 }
@@ -139,6 +174,7 @@ function state() {
     ? 'Réseau connecté'
     : 'Réseau indisponible'
   button('create').disabled = button('join').disabled = !online || rolling
+  button('learn').disabled = !!code || rolling
   button('start').disabled = !online
   $('setup').inert = rolling
 }
@@ -162,6 +198,10 @@ function watch(room: string) {
     ])
 }
 function reset() {
+  clearInterval(practiceTimer)
+  practice = undefined
+  guide.reset()
+  $('message').hidden = true
   ready = false
   sub?.unsubscribe()
   sub = undefined
@@ -170,7 +210,7 @@ function reset() {
   code = ''
   sessionStorage.removeItem(key + '/room')
   $('sector').textContent = 'SECTEUR 101'
-  $('app').classList.remove('playing')
+  $('app').classList.remove('playing', 'practice')
   $('hud').hidden = $('waiting').hidden = $('result').hidden = true
   $('lobby').hidden = $('setup').hidden = false
   preview()
@@ -294,6 +334,7 @@ $('copy').onclick = async () => {
 document.querySelectorAll<HTMLButtonElement>('.exit').forEach(
   (b) =>
     (b.onclick = async () => {
+      if (practice) return reset()
       if (
         match?.phase === 'playing' &&
         !confirm(
@@ -310,10 +351,16 @@ document.querySelectorAll<HTMLButtonElement>('.exit').forEach(
     }),
 )
 function send(o: Order) {
+  if (practice) {
+    const error = order(practice, local, o)
+    if (error) notify(error)
+    else renderPractice()
+    return
+  }
   if (!online || !ready || match?.phase !== 'playing') return
   conn.reducers.command({ code, ...o }).catch(report)
 }
-const orders = Array.from({ length: 6 }, (_, i) => {
+const orders = Array.from({ length: 5 }, (_, i) => {
   const b = child('orders', 'button', 'order') as HTMLButtonElement
   b.innerHTML =
     '<kbd>' +
@@ -331,12 +378,16 @@ window.addEventListener('keydown', (e) => {
   )
     return
   const k = e.key.toLowerCase()
-  if (/^[1-6]$/.test(k)) orders[Number(k) - 1].click()
+  if (/^[1-9]$/.test(k)) orders[Number(k) - 1]?.click()
   if (k === ' ') {
     e.preventDefault()
     view.home()
   }
-  if (k === 'escape') view.mode ? view.setMode('') : view.select([])
+  if (k === 'escape') {
+    if (view.mode) view.setMode('')
+    else if (guide.visible) guide.hide()
+    else view.select([])
+  }
   if (k === 'a' && view.current().some(mobile)) view.setMode('advance')
   if (k === 's' && view.current().some(mobile)) view.command('stop')
   if (k === 'f2') {
@@ -361,7 +412,9 @@ const seats = names.map((name, i) => {
 function render(m: Match) {
   const p = m.players[local],
     play = m.phase === 'playing'
+  if (!play) guide.reset()
   $('app').classList.toggle('playing', play)
+  $('app').classList.toggle('practice', !!practice)
   $('lobby').hidden = play
   $('setup').hidden = true
   $('hud').hidden = !play
@@ -442,15 +495,7 @@ function controls() {
     u = group[0],
     mode = view.mode
   const items = gear(local)
-  const title: Record<string, string> = {
-    hq: 'QG',
-    worker: items[0].name,
-    plant: plants[local],
-    tower: items[1].name,
-    factory: 'Usine',
-    scout: 'Éclaireur',
-    tank: items[2].name,
-  }
+  const title = titles(local)
   production(own, u, title, paint)
   const portrait = $('portrait') as HTMLImageElement
   portrait.hidden = !u
@@ -526,9 +571,10 @@ function controls() {
   ) {
     const b = orders[count++]
     b.hidden = false
-    b.disabled = disabled || !online
+    b.disabled = disabled || (!online && !practice)
     b.onclick = fn
     b.title = tip || label
+    b.setAttribute('aria-label', label + ' · ' + sub)
     b.classList.toggle('active', active)
     b.querySelector('.duration')!.textContent = ''
     const img = b.querySelector('img')!
@@ -545,6 +591,7 @@ function controls() {
     const price = s.energy
       ? s.metal + ' M · ' + s.energy + ' ' + products[local]
       : s.metal + ' métal'
+    const action = (train ? 'Produire ' : 'Construire ') + title[kind]
     add(
       title[kind],
       price,
@@ -555,18 +602,23 @@ function controls() {
         ? 'Limite de population atteinte'
         : train && u.queue.length >= queueLimit
           ? 'File pleine'
-          : tip + ' · ' + s.time + ' s · ' + price,
+          : action + ' · ' + tip + ' · ' + s.time + ' s · ' + price,
       mode === kind,
     )
-    orders[count - 1].querySelector('.duration')!.textContent = s.time + ' s'
+    const button = orders[count - 1]
+    button.setAttribute(
+      'aria-label',
+      action + ' · ' + price + ' · ' + s.time + ' s',
+    )
+    button.querySelector('.duration')!.textContent = s.time + ' s'
   }
   const workers = group.some((u) => u.kind === 'worker')
   if (!own.length)
     hint('Partie en cours', 'Les autres compagnies continuent le combat.')
   else if (!u)
     hint(
-      'Sélectionne une unité',
-      'Maj + clic pour en ajouter. Clic droit pour donner un ordre.',
+      'Clique sur la carte',
+      'Choisis un ouvrier pour construire ou un bâtiment pour produire des unités.',
     )
   else if (u.mode === 'site')
     hint(
@@ -626,28 +678,6 @@ function controls() {
       'Cette ressource alimente tes blindés et tes défenses.',
     )
   else hint('Défense automatique', items[1].info)
-  if (own.length) {
-    add(
-      'Armée',
-      'F2',
-      'army',
-      army,
-      !units.some((e) => e.kind !== 'worker'),
-      'Sélectionner toutes les unités de combat',
-    )
-    if (count < 6) {
-      const worker =
-        units.find((e) => e.kind === 'worker' && e.mode === 'idle') ??
-        units.find((e) => e.kind === 'worker')
-      add(
-        'Ouvrier',
-        'Sélection',
-        'worker',
-        () => view.select([worker!.id]),
-        !worker,
-      )
-    }
-  }
   if (mode)
     hint(
       mode === 'advance' ? 'Choisis une cible' : 'Place le bâtiment',

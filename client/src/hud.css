@@ -413,6 +413,12 @@
   font-size: 16px;
   clip-path: var(--cut);
 }
+/* Séparer les ordres de terrain des bâtiments proposés par l’ouvrier. */
+@media (min-width: 621px) {
+  .order + .order[data-icon='assault'] {
+    margin-left: clamp(8px, 1.2vw, 22px);
+  }
+}
 .order:before {
   content: '';
   position: absolute;
@@ -1095,5 +1101,190 @@
   #production {
     width: 186px;
     top: 50px;
+  }
+}
+
+#markers .contact {
+  transform: none;
+  z-index: 4;
+  width: 240px;
+  padding: 8px 12px;
+  color: #e9f4f9;
+  background: linear-gradient(115deg, #203b4bf7, #091824f7);
+  border-left: 3px solid var(--team, var(--gold));
+  box-shadow:
+    inset 0 1px #98bdd078,
+    0 3px 12px #09172544;
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - 9px),
+    calc(100% - 9px) 100%,
+    0 100%
+  );
+}
+.contact b {
+  color: var(--team, var(--gold));
+  font: 700 17px/1.1 var(--title);
+  text-transform: uppercase;
+}
+.contact small {
+  display: block;
+  margin-top: 3px;
+  font:
+    500 13px/1.2 Barlow,
+    sans-serif;
+}
+
+#learn {
+  margin-left: auto;
+  color: var(--gold);
+  border: 1px solid #bf9858;
+  font-size: 15px;
+  padding: 6px 12px;
+  min-height: 34px;
+  background: linear-gradient(#405568, #1a2e3c);
+}
+#learn:hover {
+  background: #47677a;
+}
+#lobby:has(#setup[hidden]) #learn {
+  display: none;
+}
+#timebar #help {
+  color: var(--cyan);
+  font-size: 21px;
+}
+#timebar #help[aria-expanded='true'] {
+  border-color: var(--cyan);
+  box-shadow: inset 0 0 12px #61e9e749;
+}
+.practice #clock {
+  color: var(--gold);
+}
+.practice #clock:before {
+  content: 'Solo';
+  display: block;
+  text-align: center;
+  font-size: 11px;
+}
+#guide {
+  position: absolute;
+  top: calc(var(--rail) + 10px);
+  right: 14px;
+  width: min(315px, calc(100vw - 24px));
+  pointer-events: auto;
+  background: var(--glass);
+  border: 1px solid #789dad;
+  clip-path: var(--cut);
+  box-shadow:
+    inset 0 3px var(--cyan),
+    inset 0 -3px #344f62;
+  padding: 9px 16px 14px;
+  z-index: 4;
+}
+.guideHeader,
+.guideActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.guideHeader {
+  color: var(--cyan);
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.11em;
+}
+#guide h2 {
+  font-size: 23px;
+  margin: 3px 0 7px;
+}
+#guide p {
+  font:
+    500 15px/1.35 Barlow,
+    sans-serif;
+  color: #dcebf1;
+}
+#guide button {
+  padding: 6px 12px;
+  font-size: 15px;
+  min-height: 33px;
+}
+#guide #guideClose {
+  font-size: 24px;
+  padding: 0 6px;
+}
+#guideClose,
+#guidePrev {
+  background: transparent;
+}
+#guide .guideActions {
+  margin-top: 13px;
+  border-top: 1px solid #80bac945;
+  padding-top: 10px;
+}
+#guide #guideNext {
+  background: linear-gradient(#a1fff1, #5cc8c7);
+  color: #112633;
+  clip-path: var(--cut);
+  text-shadow: none;
+  min-width: 106px;
+}
+#guide button:enabled:hover {
+  filter: brightness(1.2);
+  text-decoration: underline;
+}
+#guide button:disabled {
+  opacity: 0.45;
+}
+[data-tip='teams'] #teams span,
+[data-tip='stock'] #stock,
+[data-tip='orders'] #orders,
+[data-tip='production'] #orders,
+[data-tip='production'] #productionToggle,
+[data-tip='radar'] #radar,
+[data-tip='mine'] .deposit,
+[data-tip='attack'].practice .entity.enemy i {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+  box-shadow:
+    0 0 12px #ffbd52aa,
+    inset 0 0 14px #ffcb5845;
+}
+[data-tip='attack'].practice .entity.enemy i {
+  display: block !important;
+  outline-offset: 3px;
+}
+@media (max-width: 620px), (max-height: 550px) {
+  #guide {
+    right: 8px;
+    top: calc(var(--rail) + 4px);
+    padding: 5px 12px 9px;
+    width: min(290px, calc(100vw - 16px));
+  }
+  #guide h2 {
+    font-size: 19px;
+    margin: 0 0 3px;
+  }
+  #guide p {
+    font-size: 13px;
+    line-height: 1.22;
+  }
+  #guide .guideActions {
+    margin-top: 6px;
+    padding-top: 5px;
+  }
+  #guide button {
+    min-height: 28px;
+    padding-block: 4px;
+  }
+}
+@media (max-width: 620px) {
+  [data-tip='production'] #guide {
+    top: auto;
+    bottom: calc(var(--console) + 6px);
+    right: auto;
+    left: 8px;
+    width: calc(100vw - 150px);
   }
 }

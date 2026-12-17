@@ -1,5 +1,7 @@
 ## Jouer à Surge
 
+- **Tutoriel** · Depuis le lobby, clique sur **Tutoriel** pour t’entraîner en solo avec la compagnie choisie. Les sept étapes mettent en évidence les zones du HUD. Essaie les commandes sur le terrain, puis attaque l’ouvrier adverse près de ton QG. **Jouer librement** masque le guide et te laisse poursuivre l’entraînement. La croix à côté du son te ramène au lobby.
+- **Aide en partie** · Le bouton **?** affiche ou masque les consignes à l’étape en cours. La partie continue pendant leur lecture.
 - **Salon** · Choisis une compagnie ou le tirage au sort, puis crée un salon. Invite les autres joueurs par lien ou par code avant le lancement. Les places libres deviennent des pilotes IA. Une personne peut aussi contrôler les trois factions dans trois nouveaux onglets indépendants. Dupliquer un onglet peut copier sa session.
 
 Au départ, tu as 320 de métal, un QG, trois ouvriers et un éclaireur. Deux ouvriers récoltent déjà. Le troisième est sélectionné. Choisis **Usine**, puis clique sur le sable à un endroit où l’aperçu est vert. L’ouvrier doit atteindre le chantier et y travailler. Pour reprendre un chantier interrompu, sélectionne un ouvrier et fais un clic droit sur le chantier.
@@ -10,6 +12,7 @@ Une fois l’usine prête, sélectionne-la et clique sur **Éclaireur**. Pour pr
 
 | Geste | Effet |
 | --- | --- |
+| Survol | Voir le nom, la compagnie, le rôle et la vie d’un contact visible, ou le métal restant sur un filon |
 | Clic gauche | Sélectionner une unité ou un bâtiment allié |
 | Glisser avec le bouton gauche | Sélectionner les unités dans le rectangle |
 | Maj + clic ou rectangle | Modifier la sélection |
@@ -20,7 +23,7 @@ Une fois l’usine prête, sélectionne-la et clique sur **Éclaireur**. Pour pr
 | A puis clic gauche | Avancer et engager les ennemis à portée |
 | S | Interrompre les ordres des unités sélectionnées |
 | F2 | Sélectionner les éclaireurs et blindés |
-| 1 à 6 | Activer le bouton correspondant dans la barre de commandes |
+| 1 à 5 | Activer la commande numérotée de la sélection actuelle |
 | Échap | Annuler le placement ou l’assaut, puis désélectionner |
 | Molette | Zoomer sur le curseur |
 | Glisser avec le bouton droit ou central, ou flèches | Déplacer la caméra une fois le plateau agrandi |
@@ -46,6 +49,16 @@ Les six filons sont accessibles à tous. Chacun des trois petits filons de dépa
 | Défense | 100 métal + 30 de faction | 6 s | Tir automatique et protection de proximité |
 | Éclaireur à l’usine | 55 métal | 4 s | Reconnaissance et raid |
 | Blindé à l’usine | 90 métal + 35 de faction | 7 s | Assaut lourd |
+
+### Suivre la production
+
+Les portraits du HUD sont rendus à partir des modèles Three.js de ta faction. En haut de l’écran, le métal par seconde correspond aux livraisons effectivement reçues sur les dix dernières secondes observées. Les dépenses ne réduisent pas ce chiffre. Après rechargement, la moyenne se reconstruit à partir des nouvelles livraisons. Le débit de la ressource de faction additionne les installations opérationnelles. Les histogrammes montrent les dix dernières secondes, avec une échelle propre à chaque ressource.
+
+Le temps affiché sur chaque bouton est la durée de fabrication seule. Le panneau **Production** affiche les unités en cours, le temps restant et le nombre de commandes par bâtiment. Clique sur une ligne pour sélectionner le bâtiment et le retrouver sur la carte. Tu peux replier le panneau en cliquant sur son titre.
+
+La jauge mesure l’avancement de l’unité en cours. La cadence indique combien d’unités identiques le bâtiment pourrait produire en une minute en continu. Un éclaireur en 4 secondes correspond à 15 unités/min, un blindé en 7 secondes à environ 8,6 unités/min.
+
+Pour le bâtiment sélectionné, chaque case en bas indique le délai avant la sortie de cette unité, attente comprise. Par exemple, si un éclaireur termine dans 2 s et qu’un blindé le suit, le blindé sera prêt dans 9 s. Si la sortie est bloquée, déplace les unités stationnées près du bâtiment pour permettre le déploiement.
 
 Chaque compagnie peut déployer 32 unités et 16 bâtiments, QG compris. Les unités en file comptent pour la limite. Un bâtiment peut avoir cinq commandes en attente, production en cours comprise.
 

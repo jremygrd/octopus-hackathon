@@ -1,5 +1,5 @@
 import { equipment } from '../../server/src/equipment'
-import { names } from '../../server/src/game'
+import { names, plants, products, plantOutput } from '../../server/src/game'
 
 import type { Portrait } from './portraits'
 export function gear(i: number) {
@@ -29,6 +29,31 @@ export function gear(i: number) {
     { name: k.vehicle, info: stats },
   ]
 }
+export function titles(team: number): Record<string, string> {
+  const kit = equipment[team]
+  return {
+    hq: 'QG',
+    worker: kit.drone,
+    plant: plants[team],
+    tower: kit.defense,
+    factory: 'Usine',
+    scout: 'Éclaireur',
+    tank: kit.vehicle,
+  }
+}
+
+export function roles(team: number): Record<string, string> {
+  return {
+    hq: 'Quartier général · forme les ouvriers',
+    worker: 'Ouvrier · mine et construit',
+    plant: '+' + plantOutput + ' ' + products[team] + ' par seconde',
+    tower: 'Tour de défense automatique',
+    factory: 'Produit des véhicules de combat',
+    scout: 'Véhicule léger de reconnaissance',
+    tank: 'Blindé · attaque les bases et les unités',
+  }
+}
+
 export function showKit(i: number, portrait: Portrait) {
   const panel = document.getElementById('loadout')!
   if (i === 3) {

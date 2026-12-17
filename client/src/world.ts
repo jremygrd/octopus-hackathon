@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { mapScale, extent } from '../../server/src/navigation'
 import { visible } from '../../server/src/vision'
+import { titles, roles } from './loadout'
+import { motion } from './motion'
 import { schedule } from './production'
 import { sounds } from './sound'
 import { effects } from './effects'
@@ -8,6 +10,7 @@ import { radar } from './radar'
 import { colors, group, planet, model } from './models'
 import { portraits } from './portraits'
 import {
+  names,
   maxHp,
   mobile,
   stats,
@@ -17,9 +20,7 @@ import {
   type Entity,
   type Match,
   type Order,
-  ticks,
 } from '../../server/src/game'
-import { Motion } from './motion'
 
 export function world(
   canvas: HTMLCanvasElement,
@@ -29,7 +30,8 @@ export function world(
   notify: (message: string) => void,
 ) {
   const gl = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
-  gl.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  gl.shadowMap.autoUpdate = false
+  let shadowTime = -Infinity
   gl.shadowMap.enabled = true
   gl.shadowMap.type = T.PCFSoftShadowMap
   const scene = new T.Scene(),
@@ -74,6 +76,8 @@ export function world(
     mode = '',
     zoom = 1
   const pan = { x: 0, y: 0 }
+  let viewportWidth = 0,
+    viewportHeight = 0
   function fit() {
     const w = canvas.clientWidth,
       h = canvas.clientHeight
@@ -84,7 +88,19 @@ export function world(
     camera.top = ((width / 2) * h) / w
     camera.bottom = -camera.top
     camera.updateProjectionMatrix()
-    gl.setSize(w, h, false)
+    if (w !== viewportWidth || h !== viewportHeight) {
+      viewportWidth = w
+      viewportHeight = h
+      gl.setDrawingBufferSize(
+        w,
+        h,
+        Math.min(
+          window.devicePixelRatio,
+          2,
+          Math.max(1, Math.sqrt(2500000 / (w * h))),
+        ),
+      )
+    }
   }
   function focus(p: Point) {
     pan.x = p.x
@@ -127,6 +143,60 @@ export function world(
     flag = tag('flag')
   marquee.hidden = ping.hidden = flag.hidden = true
   const deposits: HTMLElement[] = []
+  const tooltip = tag('contact')
+  tooltip.setAttribute('role', 'tooltip')
+  tooltip.hidden = true
+  const heading = document.createElement('b'),
+    detail = document.createElement('small')
+  tooltip.append(heading, detail)
+  const units = names.map((name, i) => ({
+    name,
+    titles: titles(i),
+    roles: roles(i),
+  }))
+  let contact = ''
+  function showContact(p?: Point, unit?: Entity, mine = -1) {
+    if (!p || (!unit && mine < 0)) {
+      if (!tooltip.hidden) tooltip.hidden = true
+      contact = ''
+      return
+    }
+    const key = unit
+      ? [unit.id, unit.hp, unit.mode].join()
+      : 'mine' + m.mines[mine]
+    if (key !== contact) {
+      contact = key
+      tooltip.hidden = false
+      tooltip.className = 'contact'
+      if (unit) {
+        const faction = units[unit.team]
+        tooltip.classList.add('c' + unit.team)
+        heading.textContent =
+          faction.titles[unit.kind] +
+          ' · ' +
+          faction.name +
+          (unit.team === local ? '' : ' · Ennemi')
+        detail.textContent =
+          (unit.mode === 'site'
+            ? 'Chantier en cours'
+            : faction.roles[unit.kind]) +
+          ' · ' +
+          unit.hp +
+          '/' +
+          maxHp(unit) +
+          ' PV'
+      } else {
+        heading.textContent = 'Filon de métal · ' + (m.mines[mine] || 'Épuisé')
+        detail.textContent = m.mines[mine]
+          ? 'Avec un ouvrier, clic droit pour miner'
+          : 'Cherche un autre filon'
+      }
+    }
+    position(tooltip, {
+      x: Math.max(4, Math.min(viewportWidth - 244, p.x + 16)),
+      y: p.y > 88 ? p.y - 84 : p.y + 16,
+    })
+  }
   function ring(parent: T.Object3D, r: number, color: number, fill = false) {
     const obj = new T.Mesh(
       new T.RingGeometry(fill ? 0 : r - 0.55, r, 48),
@@ -153,6 +223,7 @@ export function world(
     const size = body.scale.y
     const halo = ring(root, stats[e.kind].r + 1.25, 0x26ffba)
     const label = tag('entity c' + i)
+    label.classList.toggle('enemy', playing && i !== local)
     label.dataset.id = String(e.id)
     label.dataset.team = String(i)
     label.dataset.kind = e.kind
@@ -184,7 +255,8 @@ export function world(
     scene.add(beam)
     return {
       root,
-      motion: new Motion(e.x, e.y, 1000 / ticks),
+      height: mobile(e) ? 0 : new T.Box3().setFromObject(body).max.y,
+      motion: motion(e),
       body,
       halo,
       label,
@@ -222,6 +294,8 @@ export function world(
     local = team
     playing = m.phase === 'playing'
     if (fresh) {
+      shadowTime = -Infinity
+      cursor = down = panStart = undefined
       fx.clear()
       for (const id of actors.keys()) remove(id)
       deposits.splice(0).forEach((d) => d.remove())
@@ -325,8 +399,15 @@ export function world(
           : production.jobs[0].seconds + ' s'
         a.training.style.setProperty('--done', 100 * production.progress + '%')
       }
+      if (
+        mobile(e) &&
+        (e.x !== last.x ||
+          e.y !== last.y ||
+          (last.path.length && !e.path.length))
+      ) {
+        a.motion.receive(last, e, a.root.position, now)
+      }
       a.e = e
-      a.motion.push(e.x, e.y, now)
       a.label.hidden = !playing
       a.label.dataset.mode = e.mode
       a.label.dataset.hp = String(e.hp)
@@ -394,17 +475,17 @@ export function world(
     mode = mode === s ? '' : s
     changed()
   }
-  const scale = () => canvas.clientWidth / (camera.right - camera.left)
+  const scale = () => viewportWidth / (camera.right - camera.left)
   const tilt = 2 / Math.sqrt(13)
   const screen = (p: Point, height = 0) => ({
-    x: canvas.clientWidth / 2 + (p.x - pan.x) * scale(),
+    x: viewportWidth / 2 + (p.x - pan.x) * scale(),
     y:
-      canvas.clientHeight / 2 +
+      viewportHeight / 2 +
       ((p.y - pan.y) * tilt - (height * 3) / Math.sqrt(13)) * scale(),
   })
   const groundAt = (p: Point) => ({
-    x: (p.x - canvas.clientWidth / 2) / scale() + pan.x,
-    y: (p.y - canvas.clientHeight / 2) / scale() / tilt + pan.y,
+    x: (p.x - viewportWidth / 2) / scale() + pan.x,
+    y: (p.y - viewportHeight / 2) / scale() / tilt + pan.y,
   })
   function position(el: HTMLElement, p: Point) {
     el.style.left = p.x + 'px'
@@ -414,9 +495,20 @@ export function world(
     let best = Infinity,
       unit: Entity | undefined,
       mine = -1
-    for (const { e, screen: s } of actors.values()) {
+    for (const { e, screen: s, height, body, size } of actors.values()) {
       const r = Math.max(10, scale() * (stats[e.kind].r + 0.8))
-      const d = Math.hypot(s.x - p.x, s.y - p.y)
+      // Inclure les superstructures hautes, notamment les pales des éoliennes.
+      const rise =
+        Math.max(
+          0,
+          (height * body.scale.y) / size - (e.kind === 'hq' ? 6 : 4),
+        ) *
+        0.83 *
+        scale()
+      const d = Math.hypot(
+        s.x - p.x,
+        s.y - p.y - Math.max(0, Math.min(s.y - p.y, rise - r * 0.6)),
+      )
       if (d < r && d < best) {
         unit = e
         best = d
@@ -428,11 +520,7 @@ export function world(
         dx = Math.abs(s.x - p.x),
         dy = Math.abs(s.y - p.y)
       const d = Math.hypot(dx, dy)
-      if (
-        dx < deposits[i].offsetWidth / 2 &&
-        Math.abs(screen(m.board.nodes[i + 3], 12).y - p.y) <
-          deposits[i].offsetHeight / 2
-      )
+      if (dx < 24 && Math.abs(screen(m.board.nodes[i + 3], 12).y - p.y) < 10)
         return { mine: i, unit: undefined }
       if (d < Math.max(10, scale() * 5.5) && d < best) {
         mine = i
@@ -626,7 +714,9 @@ export function world(
     }
     if (playing) chart.draw(pan, camera.right * 2, (2 * camera.top) / tilt)
     camera.position.set(pan.x, 400, 600 + pan.y)
-    const hovering = playing && cursor ? hitTest(cursor).unit : undefined
+    const hit = playing && cursor && !down ? hitTest(cursor) : undefined
+    const hovering = hit?.unit
+    showContact(!mode && hit ? cursor : undefined, hovering, hit?.mine)
     canvas.style.cursor = panStart
       ? 'grabbing'
       : mode
@@ -644,17 +734,16 @@ export function world(
     overlay.classList.toggle('distant', scale() < 3)
     flag.hidden = true
     for (const a of actors.values()) {
-      const { e, root, body, bar, label, motion } = a,
-        v = root.position,
+      const { e, root, body, bar, label } = a,
         selected = ids.includes(e.id)
+      const v = root.position
       if (mobile(e)) {
-        // Constant speed between server ticks instead of easing, which stopped units at every tick.
-        motion.at(now)
-        const dx = motion.targetX - motion.x,
-          dz = motion.targetY - motion.y
-        if (Math.hypot(dx, dz) > 0.1) body.rotation.y = Math.atan2(dx, dz)
-        root.position.x = motion.x
-        root.position.z = motion.y
+        const p = a.motion.sample(e, e.path[0], now)
+        const dx = p.x - v.x,
+          dz = p.y - v.z
+        if (dx * dx + dz * dz > 0.00001) body.rotation.y = Math.atan2(dx, dz)
+        v.x = p.x
+        v.z = p.y
       }
       if (e.kind === 'worker')
         body.position.y = 2.4 + Math.sin(now * 0.004 + e.id) * 0.34
@@ -721,6 +810,11 @@ export function world(
     if (playing)
       deposits.forEach((d, i) => position(d, screen(m.board.nodes[i + 3], 12)))
     fx.animate(now, screen)
+    // Les ombres des véhicules n’ont pas besoin d’une passe complète à chaque image.
+    if (now - shadowTime >= 1000 / 15) {
+      shadowTime = now
+      gl.shadowMap.needsUpdate = true
+    }
     gl.render(scene, camera)
   }
   requestAnimationFrame(frame)
