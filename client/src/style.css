@@ -1,0 +1,50 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #1d2a1f;
+  font-family: system-ui, sans-serif;
+}
+
+#game {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+}
+
+#hud {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  padding: 10px 14px;
+  max-width: 320px;
+  color: #f4efe1;
+  background: rgb(20 18 12 / 75%);
+  border: 1px solid #8a7444;
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+#hud h1 {
+  margin: 0 0 6px;
+  font-size: 18px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+#hud p {
+  margin: 4px 0;
+  font-size: 13px;
+}
+
+#hud .help {
+  opacity: 0.7;
+}
+
+#selection {
+  position: fixed;
+  border: 1px solid #f4efe1;
+  background: rgb(244 239 225 / 15%);
+  pointer-events: none;
+}

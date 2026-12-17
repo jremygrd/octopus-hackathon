@@ -1,0 +1,11 @@
+{
+  "map": { "size": 32 },
+  "startingUnits": [
+    { "kind": "villager", "count": 3 },
+    { "kind": "soldier", "count": 1 }
+  ],
+  "units": {
+    "villager": { "speed": 2.5, "size": 0.35 },
+    "soldier": { "speed": 3.0, "size": 0.45 }
+  }
+}

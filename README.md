@@ -1,6 +1,6 @@
 # octopus-hackathon
 
-An isometric, Age-of-Empires-style real-time strategy game built for the Octopus hackathon.
+**Surge**: an isometric, Age-of-Empires-style real-time strategy game built for the Octopus hackathon.
 <!-- TODO(owner): pitch, screenshots, demo date. -->
 
 ## Start here
@@ -17,6 +17,7 @@ An isometric, Age-of-Empires-style real-time strategy game built for the Octopus
 
 ```sh
 scripts/setup.sh
+docker compose up --build   # → http://localhost:8080
 ```
 
 Stack, run and test commands are listed in [AGENTS.md](AGENTS.md#commands) (single source of truth).

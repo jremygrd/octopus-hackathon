@@ -5,13 +5,26 @@
 
 ## Overview
 
-_TBD — what the system does in 3-5 lines._
+Browser RTS. Players open the web page, get an anonymous SpacetimeDB identity (token kept in localStorage),
+receive starting units and give move orders. All game state and rules live in the SpacetimeDB module;
+clients subscribe to public tables and render them with Three.js. Everything runs in Docker
+([ADR 0002](decisions/0002-threejs-client-spacetimedb-server.md)).
+
+```
+browser ──HTTP/WS──▶ web (nginx) ──/v1 subscribe + websocket-token──▶ spacetimedb
+                         └── static client (Three.js)                   ▲
+                                              publisher (one-shot) ─────┘ publishes server/ module
+```
 
 ## Components
 
 | Component | Responsibility | Owner / area | Path |
 | --- | --- | --- | --- |
-| _TBD_ | | | |
+| Client | Render, camera, selection/move input, reducer calls | Rendering, Input & UI | `client/src/` |
+| Module | Tables, reducers, 10 Hz `tick` simulation | Simulation core | `server/src/` |
+| Content | Unit kinds, speeds, map size, starting units | Content / data | `content/` |
+| Bindings | Generated TS client API for the module (don't edit) | — | `client/src/module_bindings/` |
+| Runtime | `docker-compose.yml`: `spacetimedb`, `publisher`, `web` | — | `docker/`, `*/Dockerfile` |
 
 ## Game modules (proposed split — confirm in an ADR once the engine is chosen)
 
@@ -37,7 +50,11 @@ sim ↔ renderer interface.
 
 ## Data & interfaces
 
-_TBD — data model, external APIs, contracts between components._
+- Grid ↔ world: grid `(x, y)` is world `(x, 0, y)`; map is `content.map.size` tiles square, coordinates are floats.
+- `player(identity PK, name, color, online)`, `unit(id PK, owner, kind, x, y, targetX, targetY)` — both public.
+- Reducers: `moveUnit(unitId, x, y)` (owner only, clamped to map), `setName(name)`. Lifecycle: connect spawns
+  starting units, disconnect removes them.
+- Public HTTP surface (nginx): `POST /v1/identity/websocket-token`, `GET /v1/database/<db>/subscribe` (websocket). Everything else under `/v1/` is 403.
 
 ## Conventions
 
