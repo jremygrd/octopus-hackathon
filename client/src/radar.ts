@@ -52,18 +52,40 @@ export function radar(
       y: span * ((e.clientY - box.top) / box.height - 0.5),
     }
   }
+  const order = (p: Point) => {
+    if (inside(p, 0)) move(p, Math.max(17, (7 * span) / canvas.clientWidth))
+  }
+  // Au doigt, l'appui long remplace le clic droit : il envoie la sélection.
+  let hold = 0,
+    held: Point | undefined
+  const release = () => {
+    clearTimeout(hold)
+    held = undefined
+  }
   canvas.oncontextmenu = (e) => e.preventDefault()
   canvas.onpointerdown = (e) => {
     const p = point(e)
     if (e.button === 0) {
       canvas.setPointerCapture(e.pointerId)
       center(p)
-    } else if (e.button === 2 && inside(p, 0))
-      move(p, Math.max(17, (7 * span) / canvas.clientWidth))
+      if (e.pointerType === 'touch') {
+        release()
+        held = p
+        hold = window.setTimeout(() => {
+          if (!held) return
+          navigator.vibrate?.(12)
+          order(held)
+        }, 450)
+      }
+    } else if (e.button === 2) order(p)
   }
   canvas.onpointermove = (e) => {
-    if (canvas.hasPointerCapture(e.pointerId)) center(point(e))
+    if (!canvas.hasPointerCapture(e.pointerId)) return
+    const p = point(e)
+    if (held && Math.hypot(p.x - held.x, p.y - held.y) > span * 0.03) release()
+    center(p)
   }
+  canvas.onpointerup = canvas.onpointercancel = release
   const back = document.createElement('canvas')
   back.width = back.height = span
   const map = back.getContext('2d')!

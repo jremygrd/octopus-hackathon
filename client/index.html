@@ -234,7 +234,23 @@
         </div>
         <dialog id="guide" aria-labelledby="guideTitle">
           <h2 id="guideTitle" data-i18n="guide.title">Commandes</h2>
-          <dl>
+          <dl class="touch">
+            <dt data-i18n="guide.tap">Toucher</dt>
+            <dd data-i18n="guide.tapDo">Sélectionner une unité · toucher le sol ou une cible pour donner l’ordre</dd>
+            <dt data-i18n="guide.doubleTap">Double toucher</dt>
+            <dd data-i18n="guide.doubleTapDo">Toutes tes unités du même type</dd>
+            <dt data-i18n="guide.longPress">Appui long</dt>
+            <dd data-i18n="guide.longPressDo">Puis glisser pour sélectionner un groupe</dd>
+            <dt data-i18n="guide.oneFinger">Un doigt</dt>
+            <dd data-i18n="guide.oneFingerDo">Glisser pour déplacer la caméra</dd>
+            <dt data-i18n="guide.twoFingers">Deux doigts</dt>
+            <dd data-i18n="guide.twoFingersDo">Pincer pour zoomer</dd>
+            <dt data-i18n="guide.placement">Placement</dt>
+            <dd data-i18n="guide.placementDo">Glisser l’aperçu puis lever le doigt · retoucher l’ordre pour annuler</dd>
+            <dt data-i18n="guide.minimap">Mini-carte</dt>
+            <dd data-i18n="guide.minimapDo">Toucher pour déplacer la caméra · appui long pour y envoyer la sélection</dd>
+          </dl>
+          <dl class="mouse">
             <dt data-i18n="guide.leftClick">Clic gauche</dt>
             <dd data-i18n="guide.leftClickDo">Sélectionner · glisser pour grouper</dd>
             <dt data-i18n="guide.shiftClick">Maj + clic</dt>
@@ -284,6 +300,14 @@
           hidden
         >
           <img alt="" /><span data-i18n="idle.label">Ouvrier inactif</span><b></b><kbd>O</kbd>
+        </button>
+        <button
+          id="army"
+          title="Sélectionner toute l’armée (F2)"
+          data-i18n-title="army.tip"
+          hidden
+        >
+          <img alt="" /><span data-i18n="army.label">Armée</span><b></b>
         </button>
         <aside id="reason" hidden>
           <span></span

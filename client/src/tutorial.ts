@@ -7,6 +7,7 @@ import {
   type Match,
 } from '../../server/src/game.ts'
 import { faction, t } from './i18n/index.ts'
+import { tap } from './touch.ts'
 
 // Missions locales courtes. Le plateau de démonstration et les règles multijoueur restent intacts.
 export function trainingMatch(demo: Board, team: number, lesson: number) {
@@ -93,7 +94,7 @@ export function lessonStep(
     return {
       focus: 'mine',
       title: t('lesson.mine'),
-      detail: t('lesson.mineDo'),
+      detail: t(tap('lesson.mineDo', 'lesson.mineDoTouch')),
       order: 'mine',
     }
   }
@@ -188,12 +189,14 @@ export function lessonStep(
     return {
       focus: 'army',
       title: t('lesson.selectVehicle'),
-      detail: t('lesson.selectVehicleDo', { name }),
+      detail: t(tap('lesson.selectVehicleDo', 'lesson.selectVehicleDoTouch'), {
+        name,
+      }),
     }
   return {
     focus: 'enemy',
     title: t('lesson.destroyHq'),
-    detail: t('lesson.destroyHqDo'),
+    detail: t(tap('lesson.destroyHqDo', 'lesson.destroyHqDoTouch')),
     order: 'attack',
   }
 }
