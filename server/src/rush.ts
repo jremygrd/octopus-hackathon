@@ -303,6 +303,12 @@ export function perspectiveRace(m: Race, id: string) {
     ),
   }
 }
+// Simulate every tick but publish every `publishEvery` ticks, the briefing included.
+export function publishes(m: Race) {
+  return (
+    m.phase !== 'live' || (m.tick + (m.countdown ?? 0)) % c.publishEvery === 0
+  )
+}
 export function race(random: () => number, siege = false): Race {
   const m: Race = {
     batterySeconds: 0,

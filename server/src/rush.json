@@ -1,5 +1,6 @@
 {
   "hz": 20,
+  "publishEvery": 2,
   "slots": 30,
   "clearSeconds": 18,
   "closingSeconds": 105,

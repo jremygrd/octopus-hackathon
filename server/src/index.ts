@@ -5,6 +5,7 @@ import {
   SenderError,
   type ReducerCtx,
   type InferSchema,
+  type ViewCtx,
 } from 'spacetimedb/server'
 import { ScheduleAt } from 'spacetimedb'
 import { knockout, perspective } from './vision.ts'
@@ -110,6 +111,7 @@ import {
   enter,
   layout,
   perspectiveRace,
+  publishes,
   race,
   type Race,
 } from './rush.ts'
@@ -117,6 +119,21 @@ import { encodeFrame } from './rushFrame.ts'
 const rushState = table(
   {},
   { code: t.string().primaryKey(), state: t.string() },
+)
+// Last published state. The rush views read this, so subscribers refresh every
+// `publishEvery` ticks instead of on every simulation tick.
+const rushSnapshot = table(
+  {},
+  { code: t.string().primaryKey(), state: t.string() },
+)
+// Lets the rush views look up the viewer's rooms instead of scanning them all.
+const rushSeat = table(
+  {},
+  {
+    key: t.string().primaryKey(),
+    owner: t.string().index('btree'),
+    code: t.string().index('btree'),
+  },
 )
 const drive = table(
   {},
@@ -140,6 +157,8 @@ const pulse = table(
 )
 const db = schema({
   rushState,
+  rushSnapshot,
+  rushSeat,
   drive,
   pulse,
   simulation,
@@ -170,13 +189,22 @@ export const standings = db.view(
   },
 )
 // Keep the original view available to already-open game clients.
+// Published snapshots of the rooms the viewer sits in.
+function seated(ctx: ViewCtx<InferSchema<typeof db>>, id: string) {
+  const rows = []
+  for (const seat of ctx.db.rushSeat.owner.filter(id)) {
+    const row = ctx.db.rushSnapshot.code.find(seat.code)
+    if (row) rows.push(row)
+  }
+  return rows
+}
 export const rush = db.view(
   { name: 'rush', public: true },
   t.array(rushState.rowType),
   (ctx) => {
     const id = ctx.sender.toHexString()
     const rows = []
-    for (const row of ctx.db.rushState.iter()) {
+    for (const row of seated(ctx, id)) {
       const view = perspectiveRace(JSON.parse(row.state), id)
       if (view) rows.push({ code: row.code, state: JSON.stringify(view) })
     }
@@ -189,8 +217,7 @@ export const rushFrame = db.view(
   (ctx) => {
     const id = ctx.sender.toHexString()
     const rows = []
-    for (const row of ctx.db.rushState.iter()) {
-      if (!row.state.includes(id)) continue
+    for (const row of seated(ctx, id)) {
       const view = perspectiveRace(JSON.parse(row.state), id)
       if (view) rows.push({ code: row.code, state: encodeFrame(view, id) })
     }
@@ -496,8 +523,29 @@ function readRace(ctx: Ctx, code: string): Race {
   if (!row) throw new SenderError('Salon introuvable')
   return JSON.parse(row.state)
 }
-function writeRace(ctx: Ctx, code: string, m: Race) {
-  ctx.db.rushState.code.update({ code, state: JSON.stringify(m) })
+function writeRace(ctx: Ctx, code: string, m: Race, publish = true) {
+  const state = JSON.stringify(m)
+  ctx.db.rushState.code.update({ code, state })
+  if (!publish) return
+  const fresh = !ctx.db.rushSnapshot.code.find(code)
+  if (fresh) ctx.db.rushSnapshot.insert({ code, state })
+  else ctx.db.rushSnapshot.code.update({ code, state })
+  // Seats change only in the lobby. Rooms that predate seats get them here.
+  if (fresh || m.phase === 'ready') seatPilots(ctx, code, m)
+}
+function seatPilots(ctx: Ctx, code: string, m: Race) {
+  const ids = new Set(m.pilots.map((p) => p.id))
+  for (const seat of ctx.db.rushSeat.code.filter(code))
+    if (!ids.has(seat.owner)) ctx.db.rushSeat.key.delete(seat.key)
+  for (const owner of ids)
+    if (!ctx.db.rushSeat.key.find(code + owner))
+      ctx.db.rushSeat.insert({ key: code + owner, owner, code })
+}
+function dropRace(ctx: Ctx, code: string) {
+  ctx.db.rushState.code.delete(code)
+  ctx.db.rushSnapshot.code.delete(code)
+  for (const seat of ctx.db.rushSeat.code.filter(code))
+    ctx.db.rushSeat.key.delete(seat.key)
 }
 function expiry(ctx: Ctx, code: string, seconds: number) {
   ctx.db.pulse.insert({
@@ -584,10 +632,11 @@ export const rushLeave = db.reducer({ code: t.string() }, (ctx, { code }) => {
       if (!m.pilots.some((p) => p.side === i)) core.hp = 0
   layout(m)
   ctx.db.drive.key.delete(code + id)
+  ctx.db.rushSeat.key.delete(code + id)
   if (m.pilots.length) writeRace(ctx, code, m)
   else {
     clearTimers(ctx, code)
-    ctx.db.rushState.code.delete(code)
+    dropRace(ctx, code)
   }
 })
 export const rushUltimate = db.reducer(
@@ -639,7 +688,7 @@ export const rushTick = db.reducer(
     if (event.expire || (m.siege && m.idle >= 120 * c.hz)) {
       if (!event.expire) ctx.db.pulse.scheduledId.delete(event.scheduledId)
       for (const p of m.pilots) ctx.db.drive.key.delete(code + p.id)
-      ctx.db.rushState.code.delete(code)
+      dropRace(ctx, code)
       return
     }
     const inputs = new Map()
@@ -649,7 +698,7 @@ export const rushTick = db.reducer(
         inputs.set(p.id, d)
     }
     advance(m, inputs, () => ctx.random())
-    writeRace(ctx, code, m)
+    writeRace(ctx, code, m, publishes(m))
     if (m.phase === 'done') {
       ctx.db.pulse.scheduledId.delete(event.scheduledId)
       expiry(ctx, code, 300)
