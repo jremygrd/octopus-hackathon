@@ -128,7 +128,7 @@ test('Chantier payé une fois, interrompu et repris par un autre ouvrier', () =>
   assert.equal(issue(m, w, 'build', { value: 'plant' }), '')
   const site = pick(m, 'plant')
   assert.equal(m.players[0].metal, 240)
-  for (let n = 0; n < 100 && !site.work; n++) step(m)
+  for (let n = 0; n < 20 * ticks && !site.work; n++) step(m)
   assert.ok(site.work > 0)
   issue(m, w, 'stop')
   const progress = site.work

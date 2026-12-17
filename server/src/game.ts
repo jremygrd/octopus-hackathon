@@ -45,7 +45,7 @@ export type Match = {
   step: number
   winner: number
 }
-export const ticks = 5
+export const ticks = 10
 export const plantOutput = 6
 export const names = ['EDF', 'Total', 'Octopus']
 export const products = ['Uranium', 'Pétrole', 'Vent']
@@ -305,12 +305,24 @@ function walk(e: Entity, p: Point, walls: Disk[]) {
   if (f === 1) e.path.shift()
   return e.path.length > 0
 }
-function approach(e: Entity, p: Point, r: number, walls: Disk[]) {
+function approach(
+  e: Entity,
+  p: Point,
+  r: number,
+  walls: Disk[],
+  crowd: Entity[] = [],
+) {
   const d = dist(e, p)
   if (d <= r) return true
   const k = (r - 0.6) / d
-  walk(e, { x: p.x + (e.x - p.x) * k, y: p.y + (e.y - p.y) * k }, walls)
-  return false
+  const spot = { x: p.x + (e.x - p.x) * k, y: p.y + (e.y - p.y) * k }
+  walk(e, spot, walls)
+  // Une autre unité garée sur la place visée repousse celle-ci à chaque tick (écartement en fin de
+  // step) : sans cette tolérance, elle attend à vie juste hors de portée.
+  return (
+    dist(e, p) <= r + 3 &&
+    crowd.some((u) => u !== e && mobile(u) && dist(u, spot) < 4.6)
+  )
 }
 function worker(m: Match, e: Entity, h: Entity, walls: Disk[]) {
   if (e.mode === 'build') {
@@ -319,7 +331,7 @@ function worker(m: Match, e: Entity, h: Entity, walls: Disk[]) {
       assign(e, 'idle')
       return
     }
-    if (!approach(e, site, stats[site.kind].r + 4, walls)) return
+    if (!approach(e, site, stats[site.kind].r + 4, walls, m.entities)) return
     const total = costTime(site.kind),
       extra = maxHp(site) - Math.ceil(0.2 * maxHp(site))
     site.hp +=
@@ -331,7 +343,7 @@ function worker(m: Match, e: Entity, h: Entity, walls: Disk[]) {
       assign(e, 'idle')
     }
   } else if (e.cargo) {
-    if (!approach(e, h, 14, walls)) return
+    if (!approach(e, h, 14, walls, m.entities)) return
     m.players[e.team].metal += e.cargo
     e.cargo = 0
     e.path = []
@@ -340,7 +352,7 @@ function worker(m: Match, e: Entity, h: Entity, walls: Disk[]) {
       assign(e, 'idle')
       return
     }
-    if (!approach(e, e.dest, 7, walls)) return
+    if (!approach(e, e.dest, 7, walls, m.entities)) return
     if (++e.work >= ticks * 2) {
       e.cargo = Math.min(m.mines[e.target], 20)
       m.mines[e.target] -= e.cargo
