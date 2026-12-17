@@ -3,7 +3,7 @@ import type { Messages } from './fr'
 export const ja: Messages = {
   // Page et lobby
   'page.title': 'Surge · Unplug your enemies',
-  'page.brand': '敵の電源を断て',
+  'page.brand': 'Unplug your enemies',
   'page.sector': 'セクター {n}',
   'page.terrain': 'Surge 砂漠高原',
   'page.minimap': '戦術ミニマップ',
