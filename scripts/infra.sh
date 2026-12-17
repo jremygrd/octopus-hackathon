@@ -1,13 +1,40 @@
 #!/usr/bin/env bash
-# Creates or updates the AWS stack (infra/stack.yml). Run by a human with admin-ish AWS credentials,
-# once at the start and again whenever infra/stack.yml changes. App deploys go through scripts/deploy.sh.
+# Creates or updates the AWS infrastructure. Run by a human with AWS admin credentials *and an MFA session*
+# (aws login), once at the start and whenever infra/* changes. App deploys go through scripts/deploy.sh.
 #   AWS_PROFILE=… scripts/infra.sh
+# Stacks: octopus-hackathon (host, ECR, deploy role, main environment) in eu-west-3,
+#         octopus-hackathon-env-<name> per extra environment (CloudFront + DNS) in eu-west-3,
+#         octopus-hackathon-cert[-<name>] (TLS certificates, must be in us-east-1).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 STACK="${STACK:-octopus-hackathon}"
 export AWS_REGION="${AWS_REGION:-eu-west-3}"
-DOMAIN="${DOMAIN:-surge.unergie.com}"   # DOMAIN= (empty) to skip the custom domain
 ZONE="${ZONE:-unergie.com}"
+
+envs() { grep -v '^#' infra/environments.tsv | grep -v '^\s*$'; }
+
+zone_id="$(aws route53 list-hosted-zones-by-name --dns-name "$ZONE." \
+  --query "HostedZones[?Name=='$ZONE.' && Config.PrivateZone==\`false\`].Id | [0]" --output text)"
+zone_id="${zone_id#/hostedzone/}"
+
+# TLS certificate for a domain, in us-east-1 (CloudFront requirement). Waits for DNS validation.
+cert() { # <stack-name> <domain>
+  aws cloudformation deploy --region us-east-1 --stack-name "$1" --template-file infra/cert.yml \
+    --no-fail-on-empty-changeset --tags project=octopus-hackathon \
+    --parameter-overrides "DomainName=$2" "HostedZoneId=$zone_id" >&2
+  aws cloudformation describe-stacks --region us-east-1 --stack-name "$1" \
+    --query "Stacks[0].Outputs[?OutputKey=='CertificateArn'].OutputValue" --output text
+}
+
+# ---------- main stack (first line of environments.tsv) ----------
+read -r _ _ _ _ main_domain < <(envs | head -1)
+# GitHub OIDC subjects allowed to deploy: one per branch, in both formats. This repo uses GitHub's immutable
+# subject (gh api repos/$REPO/actions/oidc/customization/sub); update REPO_IMMUTABLE if the repo moves.
+REPO="${REPO:-jremygrd/octopus-hackathon}"
+REPO_IMMUTABLE="${REPO_IMMUTABLE:-jremygrd@73878811/octopus-hackathon@1500443336}"
+subjects="$(envs | cut -f1 | while read -r b; do
+  printf 'repo:%s:ref:refs/heads/%s\nrepo:%s:ref:refs/heads/%s\n' "$REPO" "$b" "$REPO_IMMUTABLE" "$b"
+done | paste -sd, -)"
 
 prefix_list="$(aws ec2 describe-managed-prefix-lists \
   --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing \
@@ -23,19 +50,7 @@ if [[ -z "$managed" || "$managed" == "None" ]]; then
     tr '\t' '\n' | grep 'token.actions.githubusercontent.com$' || true)"
 fi
 
-cert_arn="" zone_id=""
-if [[ -n "$DOMAIN" ]]; then
-  zone_id="$(aws route53 list-hosted-zones-by-name --dns-name "$ZONE." \
-    --query "HostedZones[?Name=='$ZONE.' && Config.PrivateZone==\`false\`].Id | [0]" --output text)"
-  zone_id="${zone_id#/hostedzone/}"
-  # CloudFront only accepts certificates from us-east-1. Waits until DNS validation succeeds.
-  aws cloudformation deploy --region us-east-1 --stack-name "$STACK-cert" --template-file infra/cert.yml \
-    --no-fail-on-empty-changeset --tags project=octopus-hackathon \
-    --parameter-overrides "DomainName=$DOMAIN" "HostedZoneId=$zone_id"
-  cert_arn="$(aws cloudformation describe-stacks --region us-east-1 --stack-name "$STACK-cert" \
-    --query "Stacks[0].Outputs[?OutputKey=='CertificateArn'].OutputValue" --output text)"
-fi
-
+main_cert="$(cert "$STACK-cert" "$main_domain")"
 aws cloudformation deploy \
   --stack-name "$STACK" \
   --template-file infra/stack.yml \
@@ -43,7 +58,22 @@ aws cloudformation deploy \
   --no-fail-on-empty-changeset \
   --tags project=octopus-hackathon \
   --parameter-overrides "CloudFrontPrefixListId=$prefix_list" "GitHubOidcProviderArn=$oidc" \
-    "DomainName=$DOMAIN" "HostedZoneId=$zone_id" "CertificateArn=$cert_arn"
+    "DomainName=$main_domain" "HostedZoneId=$zone_id" "CertificateArn=$main_cert" "DeploySubjects=$subjects"
+
+origin="$(aws cloudformation describe-stacks --stack-name "$STACK" \
+  --query "Stacks[0].Outputs[?OutputKey=='OriginDomain'].OutputValue" --output text)"
+
+# ---------- extra environments ----------
+envs | tail -n +2 | while read -r branch _project web_port _stdb_port domain; do
+  name="${branch#surge-}"
+  echo "→ environment $branch ($domain → :$web_port)" >&2
+  env_cert="$(cert "$STACK-cert-$name" "$domain")"
+  aws cloudformation deploy --stack-name "$STACK-env-$name" --template-file infra/env.yml \
+    --no-fail-on-empty-changeset --tags project=octopus-hackathon \
+    --parameter-overrides "DomainName=$domain" "HostedZoneId=$zone_id" "CertificateArn=$env_cert" \
+      "OriginDomain=$origin" "OriginPort=$web_port"
+done
 
 aws cloudformation describe-stacks --stack-name "$STACK" \
   --query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' --output table
+envs | cut -f5 | sed 's#^#  https://#'

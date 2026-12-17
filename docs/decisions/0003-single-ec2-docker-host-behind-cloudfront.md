@@ -1,6 +1,6 @@
 # 0003. Host the game on one EC2 Docker host behind CloudFront, deployed on every merge
 
-- Status: proposed
+- Status: proposed (extended by [0004](0004-per-person-environment-branches.md))
 - Date: 2026-12-17
 - Deciders: @jremygrd
 

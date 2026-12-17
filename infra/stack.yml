@@ -5,19 +5,14 @@ Description: >-
   See docs/deploy.md.
 
 Parameters:
-  GitHubRepo:
-    Type: String
-    Default: jremygrd/octopus-hackathon
-    Description: owner/name allowed to deploy (main branch only)
-  GitHubRepoImmutable:
-    Type: String
-    Default: jremygrd@73878811/octopus-hackathon@1500443336
+  DeploySubjects:
+    Type: CommaDelimitedList
     Description: >-
-      Same repo in GitHub's immutable OIDC subject format (owner@ownerId/name@repoId), used when the repo has
-      "use_immutable_subject" (gh api repos/OWNER/REPO/actions/oidc/customization/sub)
+      GitHub OIDC subjects allowed to deploy, one per deploy branch and format (plain and immutable
+      repo:owner@id/name@id). Built by scripts/infra.sh from infra/environments.tsv.
   InstanceType:
     Type: String
-    Default: t3.small
+    Default: t3.medium # 3 environments = 3 SpacetimeDB instances on one host
   AmiId:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
@@ -45,7 +40,7 @@ Parameters:
     Description: ACM certificate for DomainName, in us-east-1 (infra/cert.yml)
   EcrLifecyclePolicy:
     Type: String
-    Default: '{"rules":[{"rulePriority":1,"description":"keep last 15","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":15},"action":{"type":"expire"}}]}'
+    Default: '{"rules":[{"rulePriority":1,"description":"keep last 40","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":40},"action":{"type":"expire"}}]}'
 
 Conditions:
   CreateOidcProvider: !Equals [!Ref GitHubOidcProviderArn, '']
@@ -85,10 +80,11 @@ Resources:
   OriginSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupDescription: HTTP from CloudFront only; no SSH (use SSM Session Manager)
+      GroupDescription: HTTP from CloudFront only (one port per environment); no SSH (use SSM Session Manager)
       VpcId: !Ref Vpc
       SecurityGroupIngress:
-        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, SourcePrefixListId: !Ref CloudFrontPrefixListId }
+        # One rule for all environment ports: each prefix-list rule counts ~55 entries against the 60-rule quota.
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 8099, SourcePrefixListId: !Ref CloudFrontPrefixListId }
 
   # ---------- Container registry ----------
   WebRepo:
@@ -181,7 +177,7 @@ Resources:
         Origins:
           - Id: host
             # Public DNS of the Elastic IP: ec2-1-2-3-4.<region>.compute.amazonaws.com
-            DomainName: !Join ['', ['ec2-', !Join ['-', !Split ['.', !Ref HostIp]], '.', !Ref AWS::Region, '.compute.amazonaws.com']]
+            DomainName: !Join ['', ['ec2-', !Join ['-', !Split ['.', !Ref HostIp]], '.', !Ref AWS::Region, '.compute.amazonaws.com']] # = output OriginDomain
             CustomOriginConfig: { HTTPPort: 80, OriginProtocolPolicy: http-only, OriginReadTimeout: 60 }
         DefaultCacheBehavior: # index.html, /v1 API + websocket: never cached, all headers forwarded
           TargetOriginId: host
@@ -214,7 +210,7 @@ Resources:
       Type: AAAA
       AliasTarget: { DNSName: !GetAtt Cdn.DomainName, HostedZoneId: Z2FDTNDATAQYW2 }
 
-  # ---------- GitHub Actions deploy (OIDC, main branch only) ----------
+  # ---------- GitHub Actions deploy (OIDC, deploy branches only) ----------
   GitHubOidc:
     Type: AWS::IAM::OIDCProvider
     Condition: CreateOidcProvider
@@ -235,9 +231,7 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub:
-                  - !Sub 'repo:${GitHubRepo}:ref:refs/heads/main'
-                  - !Sub 'repo:${GitHubRepoImmutable}:ref:refs/heads/main'
+                token.actions.githubusercontent.com:sub: !Ref DeploySubjects
       Policies:
         - PolicyName: deploy
           PolicyDocument:
@@ -269,6 +263,8 @@ Outputs:
     Value: !Sub 'https://${Cdn.DomainName}'
   InstanceId:
     Value: !Ref Host
+  OriginDomain:
+    Value: !Join ['', ['ec2-', !Join ['-', !Split ['.', !Ref HostIp]], '.', !Ref AWS::Region, '.compute.amazonaws.com']]
   Registry:
     Value: !Sub '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/octopus'
   DeployRoleArn:

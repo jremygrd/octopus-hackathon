@@ -1,0 +1,7 @@
+# One line per public environment, all on the same EC2 host (docs/deploy.md).
+# A push to <branch> deploys it. Ports are host ports: web is reached by CloudFront, spacetimedb stays on 127.0.0.1.
+# After adding a line: scripts/infra.sh (creates its certificate, CloudFront and DNS), then push the branch.
+# branch	project	web_port	stdb_port	domain
+main	octopus	80	3000	surge.unergie.com
+surge-louis	surge-louis	8081	3001	surge-louis.unergie.com
+surge-jeremy	surge-jeremy	8082	3002	surge-jeremy.unergie.com

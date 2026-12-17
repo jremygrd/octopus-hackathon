@@ -8,7 +8,7 @@ services:
     build: { context: ., dockerfile: docker/spacetimedb/Dockerfile }
     image: ${REGISTRY:-octopus}/spacetimedb:${TAG:-dev}
     restart: unless-stopped
-    ports: ["127.0.0.1:3000:3000"] # host-only: handy for the CLI, never public
+    ports: ["127.0.0.1:${STDB_PORT:-3000}:3000"] # host-only: handy for the CLI, never public
     volumes:
       - stdb-data:/data
       - stdb-keys:/home/spacetime/.config/spacetime # identity signing keys: keep, or every client token breaks
