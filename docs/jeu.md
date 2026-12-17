@@ -26,7 +26,7 @@ Une fois l’usine prête, sélectionne-la et clique sur **Éclaireur**. Pour pr
 | 1 à 5 | Activer la commande numérotée de la sélection actuelle |
 | Échap | Annuler le placement ou l’assaut, puis désélectionner |
 | Molette | Zoomer sur le curseur |
-| Glisser avec le bouton droit ou central, ou flèches | Déplacer la caméra une fois le plateau agrandi |
+| Glisser avec le bouton droit ou central, flèches, ou souris au bord de l’écran | Déplacer la caméra une fois le plateau agrandi |
 | Clic gauche ou glisser sur la mini-carte | Déplacer la caméra vers une zone |
 | Clic droit sur la mini-carte | Envoyer la sélection sur place ou fixer le ralliement |
 | Espace ou bouton QG | Revenir à la vue de départ sur le QG |
