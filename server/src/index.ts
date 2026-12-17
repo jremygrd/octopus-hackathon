@@ -1,121 +1,197 @@
-// SpacetimeDB module: the authoritative game simulation.
-// Clients only call reducers and render the public tables; no game logic lives in the client.
-import { ScheduleAt } from 'spacetimedb';
-import { schema, table, t, SenderError } from 'spacetimedb/server';
-import content from '../../content/units.json';
+import {
+  schema,
+  table,
+  t,
+  SenderError,
+  type ReducerCtx,
+  type InferSchema,
+} from 'spacetimedb/server'
+import { ScheduleAt } from 'spacetimedb'
+import { perspective } from './vision.ts'
+import { generate } from './map.ts'
+import { empty, step, order, initial, ticks } from './game.ts'
 
-const TICK_MICROS = 100_000n; // 10 simulation ticks per second
-const TICK_SECONDS = Number(TICK_MICROS) / 1_000_000;
-const MAP_SIZE = content.map.size;
-const PALETTE = [0xe6194b, 0x3cb44b, 0xffe119, 0x4363d8, 0xf58231, 0x911eb4, 0x42d4f4, 0xf032e6];
-
-type UnitKind = keyof typeof content.units;
-
-const player = table(
-  { name: 'player', public: true },
+const Point = t.object('Point', { x: t.f64(), y: t.f64() })
+const Rock = t.object('Rock', { x: t.f64(), y: t.f64(), r: t.f64() })
+const Crew = t.object('Crew', {
+  alive: t.bool(),
+  owner: t.string(),
+  name: t.string(),
+  metal: t.f64(),
+  energy: t.u32(),
+})
+const Entity = t.object('Entity', {
+  id: t.u32(),
+  team: t.u8(),
+  kind: t.string(),
+  x: t.f64(),
+  y: t.f64(),
+  hp: t.u16(),
+  mode: t.string(),
+  target: t.u32(),
+  dest: Point,
+  path: t.array(Point),
+  cargo: t.u16(),
+  work: t.u32(),
+  queue: t.array(t.string()),
+  cool: t.u8(),
+  shot: t.u32(),
+})
+const board = table(
+  { public: true },
   {
-    identity: t.identity().primaryKey(),
-    name: t.string(),
-    color: t.u32(),
-    online: t.bool(),
-  }
-);
+    code: t.string().primaryKey(),
+    nodes: t.array(Point),
 
-const unit = table(
-  { name: 'unit', public: true },
+    rocks: t.array(Rock),
+  },
+)
+const simulation = table(
+  {},
   {
-    id: t.u64().primaryKey().autoInc(),
-    owner: t.identity().index('btree'),
-    kind: t.string(),
-    x: t.f32(),
-    y: t.f32(),
-    targetX: t.f32(),
-    targetY: t.f32(),
-  }
-);
-
-const tickTimer = table(
-  { name: 'tick_timer' },
+    code: t.string().primaryKey(),
+    seed: t.u32(),
+    players: t.array(Crew),
+    entities: t.array(Entity),
+    nextId: t.u32(),
+    mines: t.array(t.u32()),
+    phase: t.string(),
+    step: t.u32(),
+    winner: t.i8(),
+  },
+)
+const timer = table(
+  {},
   {
     scheduledId: t.u64().primaryKey().autoInc(),
     scheduledAt: t.scheduleAt(),
-  }
-);
-
-const spacetimedb = schema({ player, unit, tickTimer });
-export default spacetimedb;
-
-function clampToMap(v: number): number {
-  return Math.min(MAP_SIZE - 0.5, Math.max(0.5, v));
+    code: t.string(),
+  },
+)
+const db = schema({ simulation, board, timer })
+export default db
+export const arena = db.view(
+  { name: 'arena', public: true },
+  t.array(simulation.rowType),
+  (ctx) => {
+    const owner = ctx.sender.toHexString()
+    const rows = []
+    for (const row of ctx.db.simulation.iter()) {
+      const team = row.players.findIndex((p) => p.owner === owner)
+      if (team < 0) continue
+      const board = ctx.db.board.code.find(row.code)
+      if (board) rows.push(perspective({ ...row, board }, team))
+    }
+    return rows
+  },
+)
+type Ctx = ReducerCtx<InferSchema<typeof db>>
+function lookup(ctx: Ctx, code: string) {
+  const row = ctx.db.simulation.code.find(code)
+  const board = ctx.db.board.code.find(code)
+  if (!row || !board) throw new SenderError('Salon introuvable')
+  return { ...row, board }
 }
-
-export const init = spacetimedb.init(ctx => {
-  ctx.db.tickTimer.insert({ scheduledId: 0n, scheduledAt: ScheduleAt.interval(TICK_MICROS) });
-});
-
-export const onConnect = spacetimedb.clientConnected(ctx => {
-  const existing = ctx.db.player.identity.find(ctx.sender);
-  if (existing) {
-    ctx.db.player.identity.update({ ...existing, online: true });
-  } else {
-    ctx.db.player.insert({
-      identity: ctx.sender,
-      name: `Player ${ctx.sender.toHexString().slice(0, 6)}`,
-      color: PALETTE[ctx.random.integerInRange(0, PALETTE.length - 1)],
-      online: true,
-    });
-  }
-
-  if ([...ctx.db.unit.owner.filter(ctx.sender)].length > 0) return;
-  const cx = ctx.random.integerInRange(3, MAP_SIZE - 4);
-  const cy = ctx.random.integerInRange(3, MAP_SIZE - 4);
-  for (const { kind, count } of content.startingUnits) {
-    for (let i = 0; i < count; i++) {
-      const x = clampToMap(cx + ctx.random() * 2 - 1);
-      const y = clampToMap(cy + ctx.random() * 2 - 1);
-      ctx.db.unit.insert({ id: 0n, owner: ctx.sender, kind, x, y, targetX: x, targetY: y });
+function save(ctx: Ctx, { board, ...row }: ReturnType<typeof lookup>) {
+  ctx.db.simulation.code.update(row)
+}
+function seat(ctx: Ctx, m: ReturnType<typeof lookup>) {
+  const p = m.players.find((p) => p.owner === ctx.sender.toHexString())
+  if (!p) throw new SenderError('Rejoins une faction')
+  return p
+}
+export const join = db.reducer(
+  { code: t.string(), name: t.string(), choice: t.u8(), create: t.bool() },
+  (ctx, { code, name, choice, create }) => {
+    if (!/^[A-Z0-9]{5}$/.test(code) || !name.trim() || name.length > 18)
+      throw new SenderError('Vérifie ton pseudo et le code')
+    if (create) {
+      if (ctx.db.simulation.code.find(code))
+        throw new SenderError('Code déjà pris')
+      const seed = Math.floor(ctx.random() * 1000000)
+      const map = generate(seed)
+      ctx.db.board.insert({ code, ...map })
+      const { board, ...row } = initial(code, seed, map)
+      ctx.db.simulation.insert(row)
     }
-  }
-});
-
-export const onDisconnect = spacetimedb.clientDisconnected(ctx => {
-  const existing = ctx.db.player.identity.find(ctx.sender);
-  if (existing) ctx.db.player.identity.update({ ...existing, online: false });
-  for (const u of [...ctx.db.unit.owner.filter(ctx.sender)]) ctx.db.unit.id.delete(u.id);
-});
-
-export const setName = spacetimedb.reducer({ name: t.string() }, (ctx, { name }) => {
-  const trimmed = name.trim().slice(0, 24);
-  if (!trimmed) throw new SenderError('name must not be empty');
-  const existing = ctx.db.player.identity.find(ctx.sender);
-  if (!existing) throw new SenderError('unknown player');
-  ctx.db.player.identity.update({ ...existing, name: trimmed });
-});
-
-export const moveUnit = spacetimedb.reducer(
-  { unitId: t.u64(), x: t.f32(), y: t.f32() },
-  (ctx, { unitId, x, y }) => {
-    const u = ctx.db.unit.id.find(unitId);
-    if (!u) throw new SenderError('unknown unit');
-    if (!u.owner.isEqual(ctx.sender)) throw new SenderError('not your unit');
-    if (!Number.isFinite(x) || !Number.isFinite(y)) throw new SenderError('invalid target');
-    ctx.db.unit.id.update({ ...u, targetX: clampToMap(x), targetY: clampToMap(y) });
-  }
-);
-
-export const tick = spacetimedb.reducer(
-  { onSchedule: tickTimer },
-  { timer: tickTimer.rowType },
-  ctx => {
-    if (!ctx.sender.isEqual(ctx.databaseIdentity)) throw new SenderError('tick is internal');
-    for (const u of [...ctx.db.unit.iter()]) {
-      const dx = u.targetX - u.x;
-      const dy = u.targetY - u.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist < 1e-3) continue;
-      const speed = content.units[u.kind as UnitKind]?.speed ?? 2;
-      const step = Math.min(dist, speed * TICK_SECONDS);
-      ctx.db.unit.id.update({ ...u, x: u.x + (dx / dist) * step, y: u.y + (dy / dist) * step });
+    const m = lookup(ctx, code)
+    const owner = ctx.sender.toHexString()
+    if (m.phase !== 'lobby') throw new SenderError('Partie déjà lancée')
+    const available = m.players
+      .map((_, i) => i)
+      .filter((i) => !m.players[i].owner || m.players[i].owner === owner)
+    if (!available.length) throw new SenderError('Salon complet')
+    const i =
+      choice === 3
+        ? available[Math.floor(ctx.random() * available.length)]
+        : choice
+    if (!available.includes(i)) throw new SenderError('Faction déjà prise')
+    m.players.forEach((p, j) => {
+      if (p.owner === owner) m.players[j] = empty()
+    })
+    m.players[i].owner = owner
+    m.players[i].name = name.trim()
+    save(ctx, m)
+  },
+)
+export const leave = db.reducer({ code: t.string() }, (ctx, { code }) => {
+  const m = lookup(ctx, code),
+    p = seat(ctx, m)
+  p.owner = m.phase === 'playing' ? 'bot' : ''
+  p.name = p.owner ? 'Pilote IA' : ''
+  if (!m.players.some((p) => p.owner && p.owner !== 'bot')) {
+    for (const task of ctx.db.timer.iter())
+      if (task.code === code) ctx.db.timer.scheduledId.delete(task.scheduledId)
+    ctx.db.simulation.code.delete(code)
+    ctx.db.board.code.delete(code)
+  } else save(ctx, m)
+})
+export const launch = db.reducer({ code: t.string() }, (ctx, { code }) => {
+  const m = lookup(ctx, code)
+  seat(ctx, m)
+  if (m.phase !== 'lobby') throw new SenderError('Partie déjà lancée')
+  for (const p of m.players)
+    if (!p.owner) {
+      p.owner = 'bot'
+      p.name = 'Pilote IA'
     }
-  }
-);
+  m.phase = 'playing'
+  save(ctx, m)
+  ctx.db.timer.insert({
+    scheduledId: 0n,
+    scheduledAt: ScheduleAt.interval(BigInt(1000000 / ticks)),
+    code,
+  })
+})
+export const command = db.reducer(
+  {
+    code: t.string(),
+    kind: t.string(),
+    value: t.string(),
+    ids: t.array(t.u32()),
+    target: t.u32(),
+    x: t.f64(),
+    y: t.f64(),
+  },
+  (ctx, args) => {
+    const m = lookup(ctx, args.code)
+    const error = order(m, m.players.indexOf(seat(ctx, m)), args)
+    if (error) throw new SenderError(error)
+    save(ctx, m)
+  },
+)
+export const clock = db.reducer(
+  { onSchedule: timer },
+  { event: timer.rowType },
+  (ctx, { event }) => {
+    if (!ctx.sender.isEqual(ctx.databaseIdentity))
+      throw new SenderError('Horloge réservée au serveur')
+    if (ctx.db.simulation.code.find(event.code)?.phase === 'playing') {
+      const m = lookup(ctx, event.code)
+      step(m)
+      save(ctx, m)
+      if (m.phase === 'playing') return
+    }
+    ctx.db.timer.scheduledId.delete(event.scheduledId)
+  },
+)

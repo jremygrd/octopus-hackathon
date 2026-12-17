@@ -10,28 +10,86 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export const Player = __t.object("Player", {
-  identity: __t.identity(),
-  name: __t.string(),
-  color: __t.u32(),
-  online: __t.bool(),
-});
-export type Player = __Infer<typeof Player>;
+export const Arena = __t.object("Arena", {});
+export type Arena = __Infer<typeof Arena>;
 
-export const TickTimer = __t.object("TickTimer", {
+export const Board = __t.object("Board", {
+  code: __t.string(),
+  get nodes() {
+    return __t.array(Point);
+  },
+  get rocks() {
+    return __t.array(Rock);
+  },
+});
+export type Board = __Infer<typeof Board>;
+
+export const Crew = __t.object("Crew", {
+  alive: __t.bool(),
+  owner: __t.string(),
+  name: __t.string(),
+  metal: __t.f64(),
+  energy: __t.u32(),
+});
+export type Crew = __Infer<typeof Crew>;
+
+export const Entity = __t.object("Entity", {
+  id: __t.u32(),
+  team: __t.u8(),
+  kind: __t.string(),
+  x: __t.f64(),
+  y: __t.f64(),
+  hp: __t.u16(),
+  mode: __t.string(),
+  target: __t.u32(),
+  get dest() {
+    return Point;
+  },
+  get path() {
+    return __t.array(Point);
+  },
+  cargo: __t.u16(),
+  work: __t.u32(),
+  queue: __t.array(__t.string()),
+  cool: __t.u8(),
+  shot: __t.u32(),
+});
+export type Entity = __Infer<typeof Entity>;
+
+export const Point = __t.object("Point", {
+  x: __t.f64(),
+  y: __t.f64(),
+});
+export type Point = __Infer<typeof Point>;
+
+export const Rock = __t.object("Rock", {
+  x: __t.f64(),
+  y: __t.f64(),
+  r: __t.f64(),
+});
+export type Rock = __Infer<typeof Rock>;
+
+export const Simulation = __t.object("Simulation", {
+  code: __t.string(),
+  seed: __t.u32(),
+  get players() {
+    return __t.array(Crew);
+  },
+  get entities() {
+    return __t.array(Entity);
+  },
+  nextId: __t.u32(),
+  mines: __t.array(__t.u32()),
+  phase: __t.string(),
+  step: __t.u32(),
+  winner: __t.i8(),
+});
+export type Simulation = __Infer<typeof Simulation>;
+
+export const Timer = __t.object("Timer", {
   scheduledId: __t.u64(),
   scheduledAt: __t.scheduleAt(),
+  code: __t.string(),
 });
-export type TickTimer = __Infer<typeof TickTimer>;
-
-export const Unit = __t.object("Unit", {
-  id: __t.u64(),
-  owner: __t.identity(),
-  kind: __t.string(),
-  x: __t.f32(),
-  y: __t.f32(),
-  targetX: __t.f32(),
-  targetY: __t.f32(),
-});
-export type Unit = __Infer<typeof Unit>;
+export type Timer = __Infer<typeof Timer>;
 

@@ -1,6 +1,8 @@
 {
   "compilerOptions": {
     "strict": true,
+    "allowImportingTsExtensions": true,
+    "allowJs": true,
     "skipLibCheck": true,
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
@@ -8,10 +10,11 @@
 
     // Required by SpacetimeDB (from `spacetime init --lang typescript`), do not change.
     "target": "ESNext",
-    "lib": ["ES2021", "dom"],
+    "lib": ["ES2022"],
     "module": "ESNext",
     "isolatedModules": true,
     "noEmit": true
   },
-  "include": ["src/**/*", "vitest.config.ts"]
+  "include": ["src/**/*"],
+  "exclude": ["src/**/*.test.ts"]
 }

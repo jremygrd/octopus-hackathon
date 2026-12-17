@@ -5,10 +5,9 @@
 
 ## Overview
 
-Browser RTS. Players open the web page, get an anonymous SpacetimeDB identity (token kept in localStorage),
-receive starting units and give move orders. All game state and rules live in the SpacetimeDB module;
-clients subscribe to public tables and render them with Three.js. Everything runs in Docker
-([ADR 0002](decisions/0002-threejs-client-spacetimedb-server.md)).
+On `surge-louis`, the browser keeps a SpacetimeDB identity per tab in sessionStorage.
+Players create or join a room and choose one of three companies. The server simulates the match
+and exposes a per-player view with fog of war. Three.js renders the result.
 
 ```
 browser ──HTTP/WS──▶ web (nginx) ──/v1 subscribe + websocket-token──▶ spacetimedb
@@ -21,8 +20,9 @@ browser ──HTTP/WS──▶ web (nginx) ──/v1 subscribe + websocket-token
 | Component | Responsibility | Owner / area | Path |
 | --- | --- | --- | --- |
 | Client | Render, camera, selection/move input, reducer calls | Rendering, Input & UI | `client/src/` |
-| Module | Tables, reducers, 10 Hz `tick` simulation | Simulation core | `server/src/` |
-| Content | Unit kinds, speeds, map size, starting units | Content / data | `content/` |
+| Intro | Opening cinematic: overlay with its own renderer and synthesised audio. Once per tab; the lobby **Intro** button, the in-game film button and `?intro` replay it, Esc skips; off under automation and reduced motion | Rendering | `client/src/intro*.{ts,css}` |
+| Module | Tables, reducers, 10 Hz `tick` simulation (`ticks` in `server/src/game.ts`) | Simulation core | `server/src/` |
+| Content | Map generation, equipment and balance | Content / data | `design/terrain.js`, `server/src/{game,equipment}.ts` |
 | Bindings | Generated TS client API for the module (don't edit) | — | `client/src/module_bindings/` |
 | Runtime | `docker-compose.yml`: `spacetimedb`, `publisher`, `web` | — | `docker/`, `*/Dockerfile` |
 
@@ -50,10 +50,9 @@ sim ↔ renderer interface.
 
 ## Data & interfaces
 
-- Grid ↔ world: grid `(x, y)` is world `(x, 0, y)`; map is `content.map.size` tiles square, coordinates are floats.
-- `player(identity PK, name, color, online)`, `unit(id PK, owner, kind, x, y, targetX, targetY)` — both public.
-- Reducers: `moveUnit(unitId, x, y)` (owner only, clamped to map), `setName(name)`. Lifecycle: connect spawns
-  starting units, disconnect removes them.
+- The server stores private simulation and timer rows per room. The board contains terrain and deposits.
+- The arena view filters units by player visibility. Clients subscribe by room code.
+- Players call join, launch, command and leave. A scheduled clock advances the simulation.
 - Public HTTP surface (nginx): `POST /v1/identity/websocket-token`, `GET /v1/database/<db>/subscribe` (websocket). Everything else under `/v1/` is 403.
 
 ## Conventions
@@ -64,5 +63,5 @@ _TBD — naming, folder layout, error handling, logging._
 
 Env variable **names** are listed in `.env.example`. Never document values here.
 
-Single public environment on AWS (EC2 + docker compose behind CloudFront), deployed on every merge to `main`:
-[docs/deploy.md](deploy.md), [ADR 0003](decisions/0003-single-ec2-docker-host-behind-cloudfront.md).
+Pushes to `surge-louis` deploy the game to its dedicated environment.
+See [deployment](deploy.md) and [ADR 0004](decisions/0004-per-person-environment-branches.md).

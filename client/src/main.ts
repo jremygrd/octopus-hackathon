@@ -1,121 +1,819 @@
-// Glue: server rows → scene, mouse input → reducer calls.
-import type { Identity } from 'spacetimedb';
-import { connect } from './net';
-import { IsoScene } from './scene';
-import type { DbConnection } from './module_bindings';
-import type { Unit } from './module_bindings/types';
+import '@fontsource/barlow-condensed/latin-700.css'
+import '@fontsource/barlow-condensed/latin-800-italic.css'
+import '@fontsource/barlow/latin-500.css'
+import './style.css'
+import './hud.css'
+import { display } from './portraits'
+import { DbConnection, tables, type SubscriptionHandle } from './module_bindings'
+import {
+  initial,
+  order,
+  step,
+  plantOutput,
+  stats,
+  names,
+  plants,
+  products,
+  ticks,
+  cap,
+  queueLimit,
+  priceOk,
+  maxHp,
+  mobile,
+  combatUnit,
+  costTime,
+  type Order,
+  type Board,
+  type Match,
+} from '../../server/src/game'
+import { gear, showKit, titles } from './loadout'
+import { construction, productionPanel, incomeMeter } from './production'
+import { perspective } from '../../server/src/vision'
+import { trainingMatch, lessonStep, type LessonStep } from './tutorial'
+import { objective, shortcuts, shortage } from './guidance'
+import { world } from './world'
+import { introOn, playIntro } from './intro'
 
-const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
-const statusEl = document.querySelector<HTMLParagraphElement>('#status')!;
-const playersEl = document.querySelector<HTMLParagraphElement>('#players')!;
-const scene = new IsoScene(canvas);
-const selected = new Set<bigint>();
-
-let conn: DbConnection | null = null;
-let me: Identity | null = null;
-
-function colorOf(c: DbConnection, owner: Identity): number {
-  return c.db.player.identity.find(owner)?.color ?? 0xcccccc;
+declare const __DEMO_BOARD__: Board
+playIntro()
+const $ = (id: string) => document.getElementById(id)!
+const input = (id: string) => $(id) as HTMLInputElement
+const button = (id: string) => $(id) as HTMLButtonElement
+const format = (n: number) => Math.floor(n).toLocaleString('fr-FR')
+function child(parent: string, tag: string, cls: string) {
+  const node = document.createElement(tag)
+  node.className = cls
+  $(parent).append(node)
+  return node
 }
-
-function show(c: DbConnection, u: Unit): void {
-  scene.upsertUnit({
-    id: u.id,
-    kind: u.kind,
-    color: colorOf(c, u.owner),
-    mine: me !== null && u.owner.isEqual(me),
-    x: u.x,
-    y: u.y,
-  });
+let timeout = 0
+function notify(text: string) {
+  $('message').textContent = text
+  $('message').hidden = false
+  clearTimeout(timeout)
+  timeout = window.setTimeout(() => ($('message').hidden = true), 3600)
 }
+const report = (e: unknown) =>
+  notify(e instanceof Error ? e.message : String(e))
+const uri =
+  import.meta.env.VITE_SPACETIME_URI || location.origin.replace(/^http/, 'ws')
+const database = import.meta.env.VITE_DATABASE || 'surge-frontier'
+const key = uri + '/' + database
+let owner = '',
+  online = false,
+  code = sessionStorage.getItem(key + '/room') || ''
+let sub: SubscriptionHandle | undefined,
+  match: Match | undefined,
+  local = -1,
+  ready = false
+let selected = 2,
+  rolling = false,
+  turns = 0
+const demo = __DEMO_BOARD__
+const view = world(
+  $('terrain') as HTMLCanvasElement,
+  $('markers'),
+  send,
+  controls,
+  notify,
+)
+const production = productionPanel(view.locate)
+const record = incomeMeter()
+const help = $('guide') as HTMLDialogElement
+const abandon = $('abandon') as HTMLDialogElement
+let practice: Match | undefined,
+  practiceTimer = 0,
+  lesson = 0
+let instruction: LessonStep | undefined
 
-function refreshPlayers(c: DbConnection): void {
-  const online = [...c.db.player.iter()].filter(p => p.online);
-  playersEl.textContent = `${online.length} joueur(s) en ligne`;
-}
-
-connect({
-  onStatus: text => (statusEl.textContent = text),
-  onReady: (c, identity) => {
-    conn = c;
-    me = identity;
-    for (const u of c.db.unit.iter()) show(c, u);
-    c.db.unit.onInsert((_ctx, u) => show(c, u));
-    c.db.unit.onUpdate((_ctx, _old, u) => show(c, u));
-    c.db.unit.onDelete((_ctx, u) => {
-      selected.delete(u.id);
-      scene.removeUnit(u.id);
-    });
-    c.db.player.onInsert(() => refreshPlayers(c));
-    c.db.player.onUpdate(() => refreshPlayers(c));
-    refreshPlayers(c);
-  },
-});
-
-// --- Input: left drag = box select own units, left click = select one, right click = move ---
-const box = document.createElement('div');
-box.id = 'selection';
-document.body.append(box);
-let dragStart: { x: number; y: number } | null = null;
-
-function myUnits(): Unit[] {
-  if (!conn || !me) return [];
-  return [...conn.db.unit.owner.filter(me)];
-}
-
-canvas.addEventListener('contextmenu', e => e.preventDefault());
-
-canvas.addEventListener('pointerdown', e => {
-  if (e.button === 0) {
-    dragStart = { x: e.clientX, y: e.clientY };
-    return;
+function renderPractice() {
+  if (!practice) return
+  match = {
+    ...structuredClone(perspective(practice, local)),
+    board: practice.board,
   }
-  if (e.button !== 2 || !conn || selected.size === 0) return;
-  const target = scene.pickGround(e.clientX, e.clientY);
-  if (!target) return;
-  const ids = [...selected];
-  ids.forEach((unitId, i) => {
-    // Spread selected units in a small grid around the clicked point.
-    const ox = (i % 3) - 1;
-    const oy = Math.floor(i / 3) - 1;
-    conn!.reducers.moveUnit({ unitId, x: target.x + ox * 0.8, y: target.y + oy * 0.8 });
-  });
-});
-
-window.addEventListener('pointermove', e => {
-  if (!dragStart) return;
-  Object.assign(box.style, {
-    display: 'block',
-    left: `${Math.min(dragStart.x, e.clientX)}px`,
-    top: `${Math.min(dragStart.y, e.clientY)}px`,
-    width: `${Math.abs(e.clientX - dragStart.x)}px`,
-    height: `${Math.abs(e.clientY - dragStart.y)}px`,
-  });
-});
-
-window.addEventListener('pointerup', e => {
-  if (!dragStart || e.button !== 0) return;
-  const x0 = Math.min(dragStart.x, e.clientX);
-  const x1 = Math.max(dragStart.x, e.clientX);
-  const y0 = Math.min(dragStart.y, e.clientY);
-  const y1 = Math.max(dragStart.y, e.clientY);
-  const isClick = x1 - x0 < 5 && y1 - y0 < 5;
-  selected.clear();
-  for (const u of myUnits()) {
-    const p = scene.toScreen(u.x, u.y);
-    const hit = isClick ? Math.hypot(p.x - e.clientX, p.y - e.clientY) < 24 : p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
-    if (hit) selected.add(u.id);
-    if (hit && isClick) break;
-  }
-  scene.setSelected(selected);
-  dragStart = null;
-  box.style.display = 'none';
-});
-
-let last = performance.now();
-function frame(now: number): void {
-  scene.render((now - last) / 1000);
-  last = now;
-  requestAnimationFrame(frame);
+  render(match)
 }
-requestAnimationFrame(frame);
+function startLesson(n: number) {
+  if (code || rolling) return
+  clearInterval(practiceTimer)
+  $('message').hidden = true
+  if (n === 1) local = selected === 3 ? 2 : selected
+  lesson = n
+  practice = trainingMatch(demo, local, n)
+  renderPractice()
+  practiceTimer = window.setInterval(() => {
+    if (
+      !practice ||
+      !instruction?.run ||
+      abandon.open ||
+      help.open ||
+      introOn()
+    )
+      return
+    step(practice)
+    renderPractice()
+    if (practice.phase === 'done') clearInterval(practiceTimer)
+  }, 1000 / ticks)
+}
+$('learn').onclick = () => startLesson(1)
+$('film').onclick = $('replay').onclick = () => playIntro(true)
+$('nextLesson').onclick = () => startLesson(2)
+$('help').onclick = () => {
+  $('helpTime').textContent = practice
+    ? 'Entraînement en pause.'
+    : 'La partie multijoueur continue.'
+  help.showModal()
+  $('help').setAttribute('aria-expanded', 'true')
+}
+help.onclose = () => $('help').setAttribute('aria-expanded', 'false')
+function clearGuidance() {
+  help.close()
+  abandon.close()
+  instruction = undefined
+  delete $('app').dataset.tip
+  delete $('app').dataset.lesson
+  hideReason()
+}
+
+function paint(image: HTMLImageElement, kind: string) {
+  display(image, view.portrait(local, kind))
+}
+function resource(
+  id: string,
+  name: string,
+  value: number,
+  rate: number,
+  history: number[],
+) {
+  const el = $(id)
+  paint(el.querySelector('img')!, id === 'metal' ? 'mine' : 'plant')
+  el.querySelector('label')!.textContent = name
+  el.querySelector('b')!.textContent = format(value)
+  el.querySelector('output')!.textContent =
+    '+' + rate.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + '/s'
+  const chart = el.querySelector('canvas')!,
+    ctx = chart.getContext('2d')!
+  ctx.clearRect(0, 0, chart.width, chart.height)
+  ctx.fillStyle = id === 'metal' ? '#ffcd70' : '#70efec'
+  const peak = Math.max(1, ...history)
+  history.forEach((v, i) => {
+    const h = 2 + Math.round((v / peak) * 25)
+    ctx.globalAlpha = v ? 0.95 : 0.33
+    ctx.fillRect(i * 11, 28 - h, 8, h)
+  })
+}
+function preview() {
+  view.update(initial('', 101, demo), -1)
+}
+preview()
+input('nick').value =
+  localStorage.getItem('surge-name') ||
+  'Pilote ' + Math.floor(100 + Math.random() * 900)
+input('code').value =
+  new URLSearchParams(location.search)
+    .get('salon')
+    ?.slice(0, 5)
+    .toUpperCase() || ''
+input('code').oninput = () => {
+  input('code').value = input('code')
+    .value.toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+}
+const choices = names.map((name, i) => {
+  const b = child('choices', 'button', 'c' + i)
+  b.textContent = name
+  b.onclick = () => choose(i)
+  return b
+})
+function choose(i: number) {
+  selected = i
+  showKit(i, view.portrait)
+  choices.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)))
+  $('spin').setAttribute('aria-pressed', String(i === 3))
+  $('spin').textContent =
+    i === 3 ? '⟳　Tirage à l’entrée du salon' : '⟳　Tirer au sort'
+  if (i !== 3)
+    $('wheel').style.transform = 'rotate(' + (turns * 360 - i * 120) + 'deg)'
+}
+choose(input('code').value ? 3 : selected)
+$('spin').onclick = () => choose(3)
+function state() {
+  $('connection').classList.toggle('ok', online)
+  $('connection').querySelector('span')!.textContent = online
+    ? 'Réseau connecté'
+    : 'Réseau indisponible'
+  button('create').disabled = button('join').disabled = !online || rolling
+  button('learn').disabled = !!code || rolling
+  button('start').disabled = !online
+  $('setup').inert = rolling
+}
+function watch(room: string) {
+  sub?.unsubscribe()
+  code = room
+  sessionStorage.setItem(key + '/room', room)
+  ready = false
+  sub = conn
+    .subscriptionBuilder()
+    .onApplied(() => {
+      if (code === room) {
+        ready = true
+        sync()
+      }
+    })
+    .onError(() => notify('Synchronisation interrompue'))
+    .subscribe([
+      tables.arena.where((r) => r.code.eq(room)),
+      tables.board.where((r) => r.code.eq(room)),
+    ])
+}
+function reset() {
+  clearInterval(practiceTimer)
+  practice = undefined
+  clearGuidance()
+  $('message').hidden = true
+  ready = false
+  sub?.unsubscribe()
+  sub = undefined
+  match = undefined
+  local = -1
+  code = ''
+  sessionStorage.removeItem(key + '/room')
+  $('sector').textContent = 'SECTEUR 101'
+  $('app').classList.remove('playing', 'practice')
+  $('hud').hidden = $('waiting').hidden = $('result').hidden = true
+  $('lobby').hidden = $('setup').hidden = false
+  preview()
+  choose(selected)
+  state()
+}
+const conn = DbConnection.builder()
+  .withUri(uri)
+  .withDatabaseName(database)
+  .withToken(sessionStorage.getItem(key) ?? undefined)
+  .withAutomaticReconnect()
+  .onConnect((_, identity, token) => {
+    owner = identity.toHexString()
+    sessionStorage.setItem(key, token)
+    online = true
+    state()
+    if (code) watch(code)
+  })
+  .onAutomaticReconnect((_, identity, token) => {
+    owner = identity.toHexString()
+    sessionStorage.setItem(key, token)
+    online = true
+    state()
+  })
+  .onConnectError(() => {
+    online = false
+    state()
+    notify(
+      'Connexion impossible. Vérifie le serveur local puis recharge la page.',
+    )
+  })
+  .onDisconnect(() => {
+    online = false
+    ready = false
+    state()
+    notify('Connexion perdue. Reconnexion en cours…')
+  })
+  .build()
+conn.db.arena.onInsert(() => sync())
+conn.db.arena.onUpdate(() => sync())
+conn.db.arena.onDelete(() => sync())
+function sync() {
+  if (!ready || !code) return
+  const row = Array.from(conn.db.arena.iter()).find((r) => r.code === code),
+    board = match?.board ?? conn.db.board.code.find(code)
+  if (!row || !board) return reset()
+  local = row.players.findIndex((p) => p.owner === owner)
+  if (local < 0) return reset()
+  match = { ...row, board }
+  if (rolling) return
+  render(match)
+}
+async function enter(create: boolean) {
+  const name = input('nick').value.trim()
+  if (!name) return notify('Choisis un indicatif')
+  const room = create
+    ? crypto
+        .getRandomValues(new Uint32Array(1))[0]
+        .toString(36)
+        .toUpperCase()
+        .padStart(5, '0')
+        .slice(-5)
+    : input('code').value
+  if (!/^[A-Z0-9]{5}$/.test(room))
+    return notify('Saisis les cinq caractères du code')
+  const choice = selected
+  rolling = true
+  state()
+  try {
+    await conn.reducers.join({ code: room, name, choice, create })
+    localStorage.setItem('surge-name', name)
+    watch(room)
+    if (choice === 3) {
+      // La roue affiche uniquement la place que le serveur a attribuée.
+      await new Promise<void>((resolve) => {
+        const deadline = performance.now() + 4000
+        const reveal = () => {
+          if (local < 0 && performance.now() < deadline)
+            return setTimeout(reveal, 50)
+          resolve()
+        }
+        reveal()
+      })
+      if (local >= 0) {
+        const end = (turns += 5) * 360 - 120 * local
+        const wheel = $('wheel')
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          await wheel.animate(
+            [
+              { transform: wheel.style.transform || 'rotate(0deg)' },
+              { transform: 'rotate(' + (end + 14) + 'deg)', offset: 0.91 },
+              { transform: 'rotate(' + end + 'deg)' },
+            ],
+            { duration: 2450, easing: 'cubic-bezier(.15,.55,.2,1)' },
+          ).finished
+        }
+        choose(local)
+      }
+    }
+  } catch (e) {
+    report(e)
+  } finally {
+    rolling = false
+    state()
+    sync()
+  }
+}
+$('create').onclick = () => enter(true)
+$('join').onclick = () => enter(false)
+$('start').onclick = () => conn.reducers.launch({ code }).catch(report)
+$('copy').onclick = async () => {
+  const url = new URL(location.href)
+  url.searchParams.set('salon', code)
+  try {
+    await navigator.clipboard.writeText(url.href)
+    notify('Lien copié')
+  } catch {
+    notify(url.href)
+  }
+}
+async function leave() {
+  if (practice) return reset()
+  button('leave').disabled = true
+  try {
+    await conn.reducers.leave({ code })
+    reset()
+  } catch (e) {
+    abandon.close()
+    report(e)
+  } finally {
+    button('leave').disabled = false
+  }
+}
+$('stay').onclick = () => abandon.close()
+$('leave').onclick = leave
+document.querySelectorAll<HTMLButtonElement>('.exit').forEach(
+  (b) =>
+    (b.onclick = () => {
+      if (match?.phase !== 'playing') return leave()
+      $('exitInfo').textContent = practice
+        ? 'Tu perdras la progression de cette mission.'
+        : 'Un pilote IA prendra la relève. Tu ne pourras plus reprendre cette partie.'
+      abandon.showModal()
+    }),
+)
+function send(o: Order) {
+  if (practice) {
+    if (
+      !instruction ||
+      instruction.order !== o.kind ||
+      (instruction.product && instruction.product !== o.value)
+    ) {
+      return
+    }
+    const error = order(practice, local, o)
+    if (error) $('detail').textContent = error
+    else renderPractice()
+    return
+  }
+  if (!online || !ready || match?.phase !== 'playing') return
+  conn.reducers.command({ code, ...o }).catch(report)
+}
+const orders = Array.from({ length: 5 }, () => {
+  const b = child('orders', 'button', 'order') as HTMLButtonElement
+  b.innerHTML =
+    '<kbd></kbd><span class="duration"></span><img alt=""><i aria-hidden="true"></i><b></b><small></small>'
+  return b
+})
+function selectWorker(idleOnly: boolean) {
+  const workers =
+    match?.entities.filter((e) => e.team === local && e.kind === 'worker') ?? []
+  const idle = workers.filter((e) => e.mode === 'idle' || e.mode === 'hold')
+  const last = idle.findIndex((e) => e.id === view.current()[0]?.id)
+  const worker = idle.length
+    ? idle[(last + 1) % idle.length]
+    : !idleOnly
+      ? workers[0]
+      : undefined
+  if (worker) view.locate(worker.id)
+  else
+    notify(
+      workers.length ? 'Aucun ouvrier inactif' : 'Recrute un ouvrier au QG',
+    )
+}
+$('idle').onclick = () => selectWorker(true)
+let reasonTimer = 0
+let reasonSource: HTMLButtonElement | undefined
+const reason = $('reason')
+function hideReason() {
+  clearTimeout(reasonTimer)
+  reason.hidden = true
+  reasonSource = undefined
+}
+function delayHide() {
+  clearTimeout(reasonTimer)
+  reasonTimer = window.setTimeout(hideReason, 260)
+}
+function showReason(b: HTMLButtonElement) {
+  if (!b.dataset.reason) return hideReason()
+  clearTimeout(reasonTimer)
+  reasonSource = b
+  reason.querySelector('span')!.textContent = b.dataset.reason
+  $('chooseBuilder').hidden = !b.dataset.builder
+  reason.hidden = false
+  const rect = b.getBoundingClientRect()
+  reason.style.bottom = innerHeight - rect.top + 3 + 'px'
+  reason.style.left =
+    Math.max(
+      6,
+      Math.min(
+        innerWidth - reason.offsetWidth - 6,
+        rect.x + rect.width / 2 - reason.offsetWidth / 2,
+      ),
+    ) + 'px'
+}
+reason.onpointerenter = () => clearTimeout(reasonTimer)
+reason.onpointerleave = delayHide
+$('chooseBuilder').onclick = () => {
+  hideReason()
+  selectWorker(false)
+}
+orders.forEach((b) => {
+  b.onpointerenter = b.onfocus = () => showReason(b)
+  b.onpointerleave = b.onblur = delayHide
+})
+window.addEventListener('keydown', (e) => {
+  if (
+    match?.phase !== 'playing' ||
+    help.open ||
+    abandon.open ||
+    e.repeat ||
+    e.metaKey ||
+    e.ctrlKey ||
+    e.altKey
+  )
+    return
+  const k = e.key.toLowerCase()
+  const shortcut = e.code.startsWith('Digit')
+    ? e.code.slice(-1)
+    : k.toUpperCase()
+  if (/^[1-5R]$/.test(shortcut))
+    orders.find((b) => !b.hidden && b.dataset.key === shortcut)?.click()
+  if (k === 'o') selectWorker(true)
+  if (k === ' ') {
+    e.preventDefault()
+    view.home()
+  }
+  if (k === 'escape') {
+    if (view.mode) view.setMode('')
+    else if (!reason.hidden) hideReason()
+    else view.select([])
+  }
+  if (k === 'a' && view.current().some(combatUnit)) view.setMode('advance')
+  if (k === 's' && view.current().some(mobile)) view.command('stop')
+  if (k === 'p' && view.current().some(combatUnit)) view.command('patrol')
+  if (k === 'f2') {
+    e.preventDefault()
+    army()
+  }
+})
+function army() {
+  if (match)
+    view.select(
+      match.entities
+        .filter((e) => e.team === local && combatUnit(e))
+        .map((e) => e.id),
+    )
+}
+const headers = names.map((n, i) => child('teams', 'span', 'c' + i))
+const seats = names.map((name, i) => {
+  const row = child('seats', 'div', 'seat c' + i)
+  row.innerHTML = '<strong>' + name + '</strong><span></span>'
+  return row
+})
+function render(m: Match) {
+  const p = m.players[local],
+    play = m.phase === 'playing'
+  if (!play) {
+    clearGuidance()
+    $('message').hidden = true
+  }
+  if (practice && play) $('app').dataset.lesson = String(lesson)
+  $('nextLesson').hidden = !(
+    practice &&
+    lesson === 1 &&
+    m.phase === 'done' &&
+    m.winner === local
+  )
+  $('app').classList.toggle('playing', play)
+  $('app').classList.toggle('practice', !!practice)
+  $('lobby').hidden = play
+  $('setup').hidden = true
+  $('hud').hidden = !play
+  $('waiting').hidden = m.phase !== 'lobby'
+  $('result').hidden = m.phase !== 'done'
+  $('sector').textContent = 'SECTEUR ' + m.seed
+  const delivered = view.update(m, local, !!practice)
+  const energy =
+    m.entities.filter(
+      (e) => e.team === local && e.kind === 'plant' && e.mode !== 'site',
+    ).length * plantOutput
+  const rates = record(
+    m.step,
+    delivered,
+    energy,
+    !play || m.code !== $('hud').dataset.room,
+  )
+  $('hud').dataset.room = m.code
+  if (!play) {
+    showKit(local, view.portrait)
+    $('room').textContent = m.code
+    seats.forEach(
+      (s, i) =>
+        (s.lastElementChild!.textContent =
+          (m.players[i].name || 'Disponible') + (i === local ? ' · toi' : '')),
+    )
+    $('win').textContent =
+      m.winner < 0
+        ? 'Égalité'
+        : m.winner === local
+          ? 'Victoire !'
+          : 'Défaite · ' + names[m.winner] + ' gagne'
+    $('scores').textContent =
+      m.winner < 0
+        ? 'Tous les QG ont été détruits.'
+        : 'Dernier QG debout après ' + Math.floor(m.step / ticks) + ' secondes.'
+    if (practice && m.phase === 'done' && m.winner === local) {
+      $('win').textContent = 'Victoire !'
+      $('scores').textContent =
+        lesson === 1
+          ? 'QG détruit. La prochaine mission introduit la ressource de ta faction et les défenses.'
+          : 'Deux missions réussies. Tu peux maintenant créer un salon pour jouer contre des pilotes IA ou tes amis.'
+    }
+    return
+  }
+  const seconds = Math.floor(m.step / ticks)
+  $('clock').textContent = [Math.floor(seconds / 60), seconds % 60]
+    .map((n) => String(n).padStart(2, '0'))
+    .join(':')
+  $('hud').className = 'c' + local
+  resource('metal', 'Métal', p.metal, rates.metal, rates.metalHistory)
+  resource(
+    'energy',
+    products[local],
+    p.energy,
+    rates.energy,
+    rates.energyHistory,
+  )
+  headers.forEach((el, i) => {
+    const h = m.entities.find((e) => e.kind === 'hq' && e.team === i)
+    el.hidden = !!practice && !m.players[i].alive
+    el.textContent =
+      names[i] +
+      ' ' +
+      (h
+        ? Math.floor((100 * h.hp) / maxHp(h)) + ' %'
+        : m.players[i].alive
+          ? '?'
+          : '×')
+    el.style.setProperty(
+      '--remaining',
+      h ? (100 * h.hp) / maxHp(h) + '%' : '0%',
+    )
+    el.classList.toggle('unknown', !h && m.players[i].alive)
+    el.title = m.players[i].name
+  })
+  controls()
+}
+function controls() {
+  const m = match
+  if (!m || m.phase !== 'playing') return
+  const own = m.entities.filter((e) => e.team === local),
+    p = m.players[local]
+  const units = own.filter(mobile),
+    group = view.current(),
+    u = group[0],
+    mode = view.mode
+  const items = gear(local)
+  const title = titles(local)
+  production(own, u, title, paint)
+  const idle = units.filter(
+    (e) => e.kind === 'worker' && ['idle', 'hold'].includes(e.mode),
+  )
+  $('idle').hidden = !!practice || !idle.length
+  if (!$('idle').hidden) {
+    paint($('idle').querySelector('img')!, 'worker')
+    $('idle').querySelector('b')!.textContent = String(idle.length)
+    $('idle').setAttribute(
+      'aria-label',
+      'Sélectionner un ouvrier inactif · ' + idle.length + ' disponibles · O',
+    )
+  }
+  if (practice) {
+    instruction = lessonStep(m, local, lesson, group, mode)
+    $('app').dataset.tip = instruction.focus
+    $('goal').hidden = false
+    $('queueDetail').hidden = true
+  }
+  const portrait = $('portrait') as HTMLImageElement
+  portrait.hidden = !u
+  if (u)
+    paint(
+      portrait,
+      group.length === 1
+        ? u.kind
+        : group.every((e) => e.kind === 'worker')
+          ? 'worker'
+          : 'army',
+    )
+  const hp = group.reduce((n, e) => n + e.hp, 0),
+    max = group.reduce((n, e) => n + maxHp(e), 0)
+  $('integrity').hidden = !max
+  $('integrity').style.setProperty('--hp', (max ? (100 * hp) / max : 0) + '%')
+  const reserved = own.reduce((n, e) => n + e.queue.length, 0)
+  const full = units.length + reserved >= cap
+  const states: Record<string, string> = {
+    idle: 'Disponible',
+    hold: 'À l’arrêt',
+    move: 'En route',
+    attack: 'Attaque ciblée',
+    advance: 'Assaut',
+    patrol: 'En patrouille',
+    mine: u?.cargo ? 'Retour au QG' : 'Extraction',
+    build: u?.work ? 'Construction' : 'Vers le chantier',
+    site: 'Chantier',
+  }
+  $('company').textContent =
+    names[local] +
+    ' · ' +
+    units.length +
+    (reserved ? ' + ' + reserved : '') +
+    '/' +
+    cap +
+    ' unités'
+  $('action').textContent = !own.length
+    ? 'QG détruit'
+    : !u
+      ? 'Aucune sélection'
+      : group.length > 1
+        ? group.length + ' unités'
+        : title[u.kind] +
+          ' · ' +
+          (u.queue.length ? 'En production' : states[u.mode])
+  $('health').textContent = !u
+    ? practice
+      ? ''
+      : 'Clic gauche ou rectangle de sélection'
+    : u.mode === 'site'
+      ? Math.floor((100 * u.work) / costTime(u.kind)) +
+        ' % · ' +
+        construction(u, own).label
+      : hp +
+        ' / ' +
+        max +
+        ' PV' +
+        (group.length === 1 && u.kind === 'worker'
+          ? ' · Ouvrier · ' + u.cargo + ' métal'
+          : '')
+  let count = 0
+  function add(
+    icon: string,
+    label: string,
+    sub: string,
+    tip: string,
+    fn: () => void,
+    blocked = '',
+    active = false,
+    canSelectWorker = false,
+  ) {
+    const b = orders[count++]
+    const key = shortcuts[icon]
+    const message = !online && !practice ? 'Connexion interrompue' : blocked
+    b.hidden = false
+    b.dataset.icon = icon
+    b.dataset.key = key
+    b.dataset.reason = message
+    b.dataset.builder = canSelectWorker ? 'yes' : ''
+    b.setAttribute('aria-disabled', String(!!message))
+    b.setAttribute('aria-label', [label, sub, message || tip, key].join(' · '))
+    b.classList.toggle('active', active)
+    b.title = message ? '' : tip
+    b.onclick = message
+      ? () => showReason(b)
+      : () => {
+          hideReason()
+          fn()
+        }
+    b.querySelector('kbd')!.textContent = key
+    b.querySelector('.duration')!.textContent = stats[icon]
+      ? stats[icon].time + ' s'
+      : ''
+    const img = b.querySelector('img')!
+    img.hidden = icon === 'stop'
+    if (!img.hidden) paint(img, icon === 'patrol' ? 'hq' : icon)
+    b.querySelector('b')!.textContent = label
+    b.querySelector('small')!.textContent = sub
+  }
+  function product(kind: string, tip: string) {
+    if (instruction && instruction.product !== kind) return
+    const s = stats[kind],
+      train = !!s.speed
+    const price = s.energy
+      ? s.metal + ' M · ' + s.energy + ' ' + products[local]
+      : s.metal + ' métal'
+    const missing = shortage(kind, p, local, own)
+    const limit =
+      train && full
+        ? 'Limite de population atteinte'
+        : train && u.queue.length >= queueLimit
+          ? 'File pleine'
+          : !train && own.length - units.length >= 16
+            ? 'Limite de 16 bâtiments atteinte'
+            : ''
+    add(
+      kind,
+      title[kind],
+      price,
+      (train ? 'Produire ' : 'Construire ') +
+        title[kind] +
+        ' · ' +
+        tip +
+        ' · ' +
+        s.time +
+        ' s · ' +
+        price,
+      () => (train ? view.command('train', kind) : view.setMode(kind)),
+      mode === kind ? '' : limit || missing,
+      mode === kind,
+      !limit && !!missing && units.some((e) => e.kind === 'worker'),
+    )
+  }
+  if (u && u.mode !== 'site') {
+    if (u.kind === 'hq') product('worker', items[0].info)
+    if (u.kind === 'factory') {
+      product('scout', 'Véhicule léger et rapide')
+      product('tank', items[2].info)
+    }
+    if (group.some((e) => e.kind === 'worker')) {
+      product('factory', 'Produit des éclaireurs et des blindés')
+      product('plant', '+' + plantOutput + ' ' + products[local] + '/s')
+      product('tower', items[1].info)
+    }
+    const soldiers = group.filter(combatUnit)
+    if (soldiers.length && !practice) {
+      add(
+        'patrol',
+        'Patrouille',
+        'Autour du QG',
+        'Défendre le périmètre du QG',
+        () => view.command('patrol'),
+        '',
+        soldiers.every((e) => e.mode === 'patrol'),
+      )
+      add('stop', 'Stop', 'Arrêter', 'Interrompre les ordres', () =>
+        view.command('stop'),
+      )
+    }
+  }
+  for (const b of orders.slice(count)) {
+    b.hidden = true
+    b.onclick = null
+    b.classList.remove('active')
+  }
+  if (reasonSource && (reasonSource.hidden || !reasonSource.dataset.reason))
+    hideReason()
+  else if (reasonSource)
+    reason.querySelector('span')!.textContent = reasonSource.dataset.reason!
+  const [hint, detail] = instruction
+    ? [instruction.title, instruction.detail]
+    : objective(m, local, own, u, mode, title)
+  $('goal').querySelector('label')!.textContent = instruction
+    ? 'Mission ' + lesson + ' · ' + (instruction.run ? 'En cours' : 'Pause')
+    : 'Détruis les QG adverses'
+  if ($('hint').textContent !== hint) $('hint').textContent = hint
+  if ($('detail').textContent !== detail) $('detail').textContent = detail
+}

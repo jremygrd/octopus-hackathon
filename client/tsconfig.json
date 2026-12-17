@@ -6,6 +6,8 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["vite/client"],
     "strict": true,
+    "allowImportingTsExtensions": true,
+    "allowJs": true,
     "skipLibCheck": true,
     "isolatedModules": true,
     "resolveJsonModule": true,

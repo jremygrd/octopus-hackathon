@@ -6,9 +6,13 @@
 import { type Infer as __Infer } from "spacetimedb";
 
 // Import all reducer arg schemas
-import MoveUnitReducer from "../move_unit_reducer";
-import SetNameReducer from "../set_name_reducer";
+import CommandReducer from "../command_reducer";
+import JoinReducer from "../join_reducer";
+import LaunchReducer from "../launch_reducer";
+import LeaveReducer from "../leave_reducer";
 
-export type MoveUnitParams = __Infer<typeof MoveUnitReducer>;
-export type SetNameParams = __Infer<typeof SetNameReducer>;
+export type CommandParams = __Infer<typeof CommandReducer>;
+export type JoinParams = __Infer<typeof JoinReducer>;
+export type LaunchParams = __Infer<typeof LaunchReducer>;
+export type LeaveParams = __Infer<typeof LeaveReducer>;
 

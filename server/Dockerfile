@@ -1,5 +1,5 @@
 # One-shot "publisher" image: builds the SpacetimeDB module and publishes it to the server.
-# Build context = repo root (the module reads ../content/*.json).
+# Build context = repo root (the module uses the shared terrain generator).
 ARG SPACETIME_VERSION=v2.18.0
 FROM clockworklabs/spacetime:${SPACETIME_VERSION} AS stdb
 
@@ -10,7 +10,7 @@ RUN ln -s /opt/spacetime/spacetimedb-cli /usr/local/bin/spacetime
 WORKDIR /app/server
 COPY server/package.json server/package-lock.json ./
 RUN npm ci --no-audit --no-fund
-COPY content /app/content
+COPY design/package.json design/terrain.js /app/design/
 COPY server/tsconfig.json ./
 COPY server/src ./src
 COPY server/publish.sh /usr/local/bin/publish

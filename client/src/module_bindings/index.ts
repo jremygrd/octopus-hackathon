@@ -34,50 +34,47 @@ import {
 } from "spacetimedb";
 
 // Import all reducer arg schemas
-import MoveUnitReducer from "./move_unit_reducer";
-import SetNameReducer from "./set_name_reducer";
+import CommandReducer from "./command_reducer";
+import JoinReducer from "./join_reducer";
+import LaunchReducer from "./launch_reducer";
+import LeaveReducer from "./leave_reducer";
 
 // Import all procedure arg schemas
 
 // Import all table schema definitions
-import PlayerRow from "./player_table";
-import UnitRow from "./unit_table";
+import ArenaRow from "./arena_table";
+import BoardRow from "./board_table";
 
 /** Type-only namespace exports for generated type groups. */
 
 /** The schema information for all tables in this module. This is defined the same was as the tables would have been defined in the server. */
 const tablesSchema = __schema({
-  player: __table({
-    name: 'player',
+  board: __table({
+    name: 'board',
     indexes: [
-      { accessor: 'identity', name: 'player_identity_idx_btree', algorithm: 'btree', columns: [
-        'identity',
+      { accessor: 'code', name: 'board_code_idx_btree', algorithm: 'btree', columns: [
+        'code',
       ] },
     ],
     constraints: [
-      { name: 'player_identity_key', constraint: 'unique', columns: ['identity'] },
+      { name: 'board_code_key', constraint: 'unique', columns: ['code'] },
     ],
-  }, PlayerRow),
-  unit: __table({
-    name: 'unit',
+  }, BoardRow),
+  arena: __table({
+    name: 'arena',
     indexes: [
-      { accessor: 'id', name: 'unit_id_idx_btree', algorithm: 'btree', columns: [
-        'id',
-      ] },
-      { accessor: 'owner', name: 'unit_owner_idx_btree', algorithm: 'btree', columns: [
-        'owner',
-      ] },
     ],
     constraints: [
-      { name: 'unit_id_key', constraint: 'unique', columns: ['id'] },
     ],
-  }, UnitRow),
+  }, ArenaRow),
 });
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
-  __reducerSchema("move_unit", MoveUnitReducer),
-  __reducerSchema("set_name", SetNameReducer),
+  __reducerSchema("command", CommandReducer),
+  __reducerSchema("join", JoinReducer),
+  __reducerSchema("launch", LaunchReducer),
+  __reducerSchema("leave", LeaveReducer),
 );
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */
