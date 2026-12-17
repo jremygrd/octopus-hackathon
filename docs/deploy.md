@@ -1,6 +1,6 @@
 # Deploy
 
-One public environment on AWS (`unergie-int`, eu-west-3). Why it looks like this: [ADR 0003](decisions/0003-single-ec2-docker-host-behind-cloudfront.md).
+One public environment on AWS (`unergie-prod`, eu-west-3). Why it looks like this: [ADR 0003](decisions/0003-single-ec2-docker-host-behind-cloudfront.md).
 
 ```
 player ─HTTPS/WSS─▶ CloudFront ─HTTP :80─▶ EC2 (docker compose: web/nginx → spacetimedb)
@@ -17,9 +17,9 @@ A breaking schema change in `server/` **wipes the game data** on publish (`--del
 ## First setup / infra changes (human, AWS admin credentials)
 
 ```sh
-aws sso login --profile <int-profile>      # or any credentials for account 742507309709
-AWS_PROFILE=<int-profile> scripts/infra.sh # creates/updates the CloudFormation stack, prints outputs
-AWS_PROFILE=<int-profile> scripts/deploy.sh # first rollout (afterwards CI does it)
+aws sso login --profile <prod-profile>      # or any credentials for account 500812117174
+AWS_PROFILE=<prod-profile> scripts/infra.sh # creates/updates the CloudFormation stack, prints outputs
+AWS_PROFILE=<prod-profile> scripts/deploy.sh # first rollout (afterwards CI does it)
 ```
 
 If the stack is recreated in another account, update `AWS_ROLE_ARN` in `.github/workflows/deploy.yml`.

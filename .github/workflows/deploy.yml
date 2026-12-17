@@ -17,7 +17,7 @@ permissions:
 env:
   AWS_REGION: eu-west-3
   # Output DeployRoleArn of the CloudFormation stack (scripts/infra.sh). Not a secret.
-  AWS_ROLE_ARN: arn:aws:iam::742507309709:role/octopus-hackathon-github-deploy
+  AWS_ROLE_ARN: arn:aws:iam::500812117174:role/octopus-hackathon-github-deploy
 
 jobs:
   deploy:

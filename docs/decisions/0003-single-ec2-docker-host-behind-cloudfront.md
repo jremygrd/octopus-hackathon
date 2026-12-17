@@ -7,7 +7,7 @@
 ## Context
 
 Hackathon: one public environment, no staging, cheap and fast to change. SpacetimeDB is stateful (data dir
-+ signing keys on disk) and clients need HTTPS + websockets. AWS account: `unergie-int` (742507309709), eu-west-3.
++ signing keys on disk) and clients need HTTPS + websockets. AWS account: `unergie-prod` (500812117174), eu-west-3.
 
 ## Decision
 
