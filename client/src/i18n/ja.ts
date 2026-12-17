@@ -345,7 +345,7 @@ export const ja: Messages = {
   'intro.line1': '2187 年。地球は平らになった。',
   'intro.line2': 'セクター 101。砂、金属、エネルギー。',
   'intro.line3': '3 つの企業。利権はただ 1 つ。',
-  'intro.subtitle': '利権戦争',
+  'intro.subtitle': 'Unplug your enemies.',
   'intro.gate': '電源を入れる',
   'intro.hint': 'サウンド推奨 · Esc でスキップ',
   'intro.skip': 'スキップ',

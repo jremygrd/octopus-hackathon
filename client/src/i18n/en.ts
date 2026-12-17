@@ -345,7 +345,7 @@ export const en: Messages = {
   'intro.line1': 'Year 2187. Earth has gone flat.',
   'intro.line2': 'Sector 101. Sand, metal, energy.',
   'intro.line3': 'Three companies. One concession.',
-  'intro.subtitle': 'The Concession Wars',
+  'intro.subtitle': 'Unplug your enemies.',
   'intro.gate': 'Power up',
   'intro.hint': 'Sound recommended · Esc to skip',
   'intro.skip': 'Skip',

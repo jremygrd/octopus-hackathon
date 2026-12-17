@@ -346,7 +346,7 @@ export const fr = {
   'intro.line1': 'An 2187. La Terre est à plat.',
   'intro.line2': 'Secteur 101. Du sable, du métal, de l’énergie.',
   'intro.line3': 'Trois compagnies. Une seule concession.',
-  'intro.subtitle': 'La guerre des concessions',
+  'intro.subtitle': 'Unplug your enemies.',
   'intro.gate': 'Mettre sous tension',
   'intro.hint': 'Son recommandé · Échap pour passer',
   'intro.skip': 'Passer',

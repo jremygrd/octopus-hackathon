@@ -345,7 +345,7 @@ export const de: Messages = {
   'intro.line1': 'Jahr 2187. Die Erde ist leer.',
   'intro.line2': 'Sektor 101. Sand, Metall, Energie.',
   'intro.line3': 'Drei Konzerne. Eine einzige Konzession.',
-  'intro.subtitle': 'Der Konzessionskrieg',
+  'intro.subtitle': 'Unplug your enemies.',
   'intro.gate': 'Unter Strom setzen',
   'intro.hint': 'Mit Ton empfohlen · Esc zum Überspringen',
   'intro.skip': 'Überspringen',

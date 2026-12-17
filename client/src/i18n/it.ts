@@ -345,7 +345,7 @@ export const it: Messages = {
   'intro.line1': 'Anno 2187. La Terra è a terra.',
   'intro.line2': 'Settore 101. Sabbia, metallo, energia.',
   'intro.line3': 'Tre compagnie. Una sola concessione.',
-  'intro.subtitle': 'La guerra delle concessioni',
+  'intro.subtitle': 'Unplug your enemies.',
   'intro.gate': 'Dai tensione',
   'intro.hint': 'Audio consigliato · Esc per saltare',
   'intro.skip': 'Salta',
