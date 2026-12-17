@@ -264,3 +264,48 @@
   color: var(--gold);
   background: var(--ink);
 }
+#training {
+  display: flex;
+  gap: 6px;
+  margin-top: 14px;
+}
+.invited #training {
+  display: none;
+}
+#size,
+#bots,
+#replay {
+  border-radius: 3px;
+  font: 700 17px var(--title);
+  color: var(--milk);
+}
+#size {
+  background: #102433;
+  border: 1px solid #527184;
+  padding: 7px;
+  min-width: 0;
+}
+#bots,
+#replay {
+  flex: 1;
+  background: #28615d;
+  border-bottom: 3px solid #80e7b6;
+}
+#bots:hover,
+#replay:hover {
+  background: #337970;
+}
+#paused {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--ink);
+  color: var(--gold);
+  padding: 16px;
+  white-space: nowrap;
+  border-bottom: 3px solid var(--gold);
+}
+#paused button {
+  color: var(--milk);
+}

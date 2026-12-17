@@ -1,0 +1,125 @@
+import {
+  advance,
+  armed,
+  c,
+  enter,
+  perspectiveRace,
+  race,
+  type Drive,
+  type Pilot,
+  type Race,
+} from '../../server/src/rush.ts'
+import { clear, dist, route, type Point } from '../../server/src/navigation.ts'
+import config from './practice.json' with { type: 'json' }
+export { config }
+
+function nearest(p: Point, points: Point[]) {
+  return points.reduce<Point | undefined>(
+    (best, q) => (!best || dist(q, p) < dist(best, p) ? q : best),
+    undefined,
+  )
+}
+
+function objective(m: Race, p: Pilot, index: number): Point {
+  if (m.siege && armed(m, p.side)) return m.cores[1 - p.side]
+  const source = m.siege
+    ? m.nodes[Math.floor(index / 2) % m.nodes.length]
+    : nearest(p, m.nodes)!
+  if (p.load >= config.delivery || (p.load > 0 && dist(p, source) > c.range)) {
+    if (!m.siege) return p.home
+    const relays = m.relays.filter(
+      (r) => r.side === p.side && r.energy < c.relayCost,
+    )
+    return relays[Math.floor(index / 2) % relays.length]
+  }
+  const pack = nearest(p, m.packs)
+  if (pack && dist(p, pack) < Math.min(32, dist(p, source))) return pack
+  if (!m.siege && index % 3 === 0) {
+    const victim = nearest(
+      p,
+      m.pilots
+        .filter((q) => q !== p && q.bank >= config.delivery)
+        .map((q) => q.home),
+    )
+    if (victim && dist(p, victim) < dist(p, source) * 1.5) return victim
+  }
+  return source
+}
+
+// The same filtered snapshot as a human player. No access to hidden targets.
+function decide(m: Race, index: number, random: () => number): Drive {
+  const p = m.pilots[index],
+    goal = objective(m, p, index)
+  const core = m.siege ? m.cores[1 - p.side] : undefined
+  const attack =
+    goal === core &&
+    dist(p, goal) < config.siegeRange &&
+    clear(p, goal, m.rocks)
+  const enemy = nearest(
+    p,
+    m.pilots.filter(
+      (q) =>
+        q !== p &&
+        !q.hidden &&
+        !q.wait &&
+        !q.shield &&
+        (!m.siege || q.side !== p.side) &&
+        dist(p, q) < config.fireRange &&
+        clear(p, q, m.rocks),
+    ),
+  )
+  const target = attack ? goal : enemy
+  const aim = target ?? goal
+  const angle =
+    Math.atan2(aim.x - p.x, aim.y - p.y) +
+    (attack ? 0 : (random() * 2 - 1) * config.accuracy)
+  const stop = attack || dist(p, goal) < 6
+  const next = stop
+    ? p
+    : (route(
+        p,
+        goal,
+        m.rocks.map((w) => ({ ...w, r: w.r + 6 })),
+      )[0] ?? goal)
+  const length = Math.max(1, dist(p, next))
+  // Stagger shots to give a pilot time to cross the contested center.
+  return {
+    dx: (next.x - p.x) / length,
+    dy: (next.y - p.y) / length,
+    angle,
+    fire: !!target && (attack || random() < 0.34),
+  }
+}
+
+export function practice(
+  siege: boolean,
+  size: number,
+  name: string,
+  team: number,
+  random = Math.random,
+) {
+  const game = race(random, siege)
+  enter(game, 'local', name.trim() || 'Moi', team)
+  for (let i = 1; i < size; i++) enter(game, 'bot' + i, 'IA ' + i, i % 3)
+  game.phase = 'live'
+  const inputs = new Map<string, Drive>()
+  function step(human: Drive) {
+    inputs.set('local', human)
+    for (let i = 1; i < game.pilots.length; i++) {
+      const p = game.pilots[i]
+      if (p.wait) {
+        inputs.delete(p.id)
+        continue
+      }
+      if (!inputs.has(p.id) || (game.tick + i) % config.reactionTicks === 0)
+        inputs.set(p.id, decide(perspectiveRace(game, p.id)!, i, random))
+    }
+    advance(game, inputs, random)
+  }
+  function view() {
+    const snapshot = perspectiveRace(game, 'local')!
+    // Keep the previous frame available for damage and pickup sounds.
+    return { ...snapshot, pilots: snapshot.pilots.map((p) => ({ ...p })) }
+  }
+  return { step, view }
+}

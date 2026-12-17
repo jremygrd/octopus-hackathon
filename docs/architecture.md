@@ -84,3 +84,9 @@ Siege alternates players between Blue and Orange during lobby setup. Both teams 
 Both Power Rush modes spawn random pickups on open ground at kickoff and every 12 seconds. A new pickup replaces the previous personal buff. Turbo gives 50% more speed, Blindage absorbs two hits, and Rafale halves reload time. Effects last up to ten seconds or until knockout. Team upgrades stack with these effects.
 
 Run the room browser test with `SIEGE=1 node tests/rush.mjs` from the client directory for the two-team variant.
+
+## Power Rush practice
+
+Use **Jouer avec IA** or open `?rush&bots=6` for free-for-all and `?rush&bots=6&siege` for 3v3. The number includes the human. Solo games run in the browser with the shared simulation and per-pilot visibility rules. They never join or populate a multiplayer room. Escape pauses the match. Switching tabs also pauses it. Reloading starts a fresh round.
+
+Tune practice sizes and bot reaction settings in `client/src/practice.json`. Run `node tests/practice.mjs` from the client directory against the running Vite instance.

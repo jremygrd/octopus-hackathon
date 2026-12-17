@@ -19,6 +19,7 @@ import {
 } from '../../server/src/rush'
 import { dist } from '../../server/src/navigation'
 import { field } from './rushView'
+import { practice, config } from './practice'
 import { sounds } from './sound'
 
 const $ = (id: string) => document.getElementById(id)!
@@ -39,6 +40,7 @@ app.innerHTML = `
 <p id="rules">Recharge ton blindé aux cristaux turquoise ou siphonne un QG adverse. Rapporte ${c.target} ϟ au tien pour gagner. Récupère les batteries des pilotes KO. Cache-toi dans les buissons, mais un tir te révèle !</p>
 <div id="choices" class="trio"><button class="c0">EDF</button><button class="c1">Total</button><button class="c2">Octopus</button></div>
 <label for="nick">Indicatif</label><input id="nick" placeholder="Ton pseudo" maxlength="18">
+<div id="training"><select id="size" aria-label="Taille de la partie"></select><button id="bots">Jouer avec IA　→</button></div>
 <button class="primary" id="create" disabled>Créer un salon　→</button>
 <div class="join"><input id="code" maxlength="5" placeholder="CODE" aria-label="Code"><button id="join" disabled>Rejoindre</button></div>
 <a class="rush-link" href="./">←　Modes de jeu</a>
@@ -54,11 +56,12 @@ app.innerHTML = `
 </aside>
 <section id="race" hidden>
 <div id="bar"><strong id="clock"></strong><div>QG <b id="score"></b><meter id="bank"></meter></div><div>Batterie <b id="charge"></b><meter id="battery"></meter></div>
-<button id="sound" aria-pressed="false" title="Activer les sons">♫</button><button id="exit" aria-label="Quitter">×</button></div>
+<button id="pause" hidden aria-label="Pause">Ⅱ</button><button id="sound" aria-pressed="false" title="Activer les sons">♫</button><button id="exit" aria-label="Quitter">×</button></div>
 <div id="top"></div><div id="buff" hidden></div><div id="hint"></div>
 <div id="keys">ZQSD / WASD ou flèches　·　Souris pour viser　·　Clic pour tirer</div>
 <div id="move" class="stick">Rouler</div><div id="fire" class="stick">Tirer</div>
-<div id="end" hidden><label>Fin de la course</label><h2 id="winner"></h2><ol id="results"></ol><button id="again" class="primary">Retour aux salons</button></div>
+<div id="paused" hidden>Pause · <button id="resume">Reprendre</button> <button id="restart">Rejouer</button></div>
+<div id="end" hidden><label>Fin de la course</label><h2 id="winner"></h2><ol id="results"></ol><button id="replay" hidden>Rejouer avec IA</button><button id="again" class="primary">Retour aux salons</button></div>
 </section><output id="message" hidden></output>`
 const render = field(
   $('ground') as HTMLCanvasElement,
@@ -83,8 +86,25 @@ function choose(n: number) {
   })
 }
 choose(team)
+const params = new URLSearchParams(location.search)
+const size = $('size') as HTMLSelectElement
+let local: ReturnType<typeof practice> | undefined
+let paused = false
 const soloRules = $('rules').textContent
 function mode(siege: boolean) {
+  const selected = Number(size.value || params.get('bots'))
+  size.replaceChildren(
+    ...config.sizes.map(
+      (n) =>
+        new Option(
+          siege ? n / 2 + ' contre ' + n / 2 : n - 1 + ' IA',
+          String(n),
+        ),
+    ),
+  )
+  size.value = String(
+    config.sizes.includes(selected) ? selected : config.defaultSize,
+  )
   demo.siege = siege
   layout(demo)
   if (!siege)
@@ -135,7 +155,7 @@ const conn = DbConnection.builder()
   .withToken(sessionStorage.getItem(key) ?? undefined)
   .withAutomaticReconnect()
   .onConnect((_, id, token) => {
-    owner = id.toHexString()
+    if (!local) owner = id.toHexString()
     sessionStorage.setItem(key, token)
     online(true)
     if (invite && sessionStorage.getItem(key + '/room') === invite)
@@ -145,7 +165,7 @@ const conn = DbConnection.builder()
   .onConnectError(() => online(false))
   .onDisconnect(() => {
     online(false)
-    error('Connexion interrompue')
+    if (!local) error('Connexion interrompue')
   })
   .build()
 function watchUrl(siege: boolean) {
@@ -202,6 +222,10 @@ $('copy').onclick = async () => {
 }
 $('start').onclick = () => conn.reducers.rushStart({ code }).catch(error)
 async function leave() {
+  if (local) {
+    location.href = '?rush' + (demo.siege ? '&siege' : '')
+    return
+  }
   sessionStorage.removeItem(key + '/room')
   try {
     await conn.reducers.rushLeave({ code })
@@ -217,8 +241,10 @@ function sync() {
     if (match) location.href = '?rush'
     return
   }
-  const m: Race = JSON.parse(row.state),
-    p = m.pilots.find((p) => p.id === owner)
+  displayRace(JSON.parse(row.state))
+}
+function displayRace(m: Race) {
+  const p = m.pilots.find((p) => p.id === owner)
   if (!p) return
   if (me) {
     if (p.hp < me.hp) sound('boom')
@@ -402,7 +428,45 @@ onblur = () => {
   firing = tap = false
   x = y = 0
 }
-const active = () => match?.phase === 'live'
+const active = () => !paused && match?.phase === 'live'
+function playSolo() {
+  owner = 'local'
+  code = 'IA'
+  const name = input('nick').value.trim()
+  if (name) localStorage.rushNick = name
+  local = practice(demo.siege, Number(size.value), name, team)
+  $('pause').hidden = $('replay').hidden = false
+  $('again').textContent = 'Changer de mode'
+  $('hint').hidden = $('end').hidden = $('paused').hidden = true
+  paused = false
+  $('pause').textContent = 'Ⅱ'
+  me = undefined
+  aim = local.view().pilots[0].angle
+  history.replaceState(
+    null,
+    '',
+    '?rush&bots=' + size.value + (demo.siege ? '&siege' : ''),
+  )
+  displayRace(local.view())
+}
+function pause() {
+  if (!local || match?.phase !== 'live') return
+  paused = !paused
+  $('paused').hidden = !paused
+  $('pause').textContent = paused ? '▶' : 'Ⅱ'
+  keys.clear()
+  firing = tap = false
+  x = y = 0
+}
+$('bots').onclick = $('replay').onclick = $('restart').onclick = playSolo
+$('resume').onclick = $('pause').onclick = pause
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Escape' && !e.repeat) pause()
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && local && !paused) pause()
+})
+
 let mouse: { x: number; y: number } | undefined
 onpointermove = (e) => {
   if (active() && e.pointerType === 'mouse')
@@ -458,8 +522,15 @@ function movement() {
   return { dx, dy }
 }
 setInterval(() => {
-  if (!active() || !conn.isActive) return
+  if (!active()) return
   const { dx, dy } = movement()
+  if (local) {
+    local.step({ dx, dy, angle: aim, fire: firing || tap || keys.has('Space') })
+    tap = false
+    displayRace(local.view())
+    return
+  }
+  if (!conn.isActive) return
   conn.reducers
     .rushDrive({
       code,
@@ -478,4 +549,5 @@ function frame() {
     aim = Math.atan2(mouse.x - origin.x, (mouse.y - origin.y) / 0.8)
   requestAnimationFrame(frame)
 }
+if (!invite && params.has('bots')) playSolo()
 frame()
