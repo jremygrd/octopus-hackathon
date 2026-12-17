@@ -959,3 +959,129 @@
     translate: none;
   }
 }
+#roomGuide {
+  color: var(--milk);
+  text-align: left;
+  padding: 16px;
+  margin: 16px 0;
+  background: var(--ink);
+  border-left: 3px solid var(--pink);
+  font:
+    500 15px/1.35 Barlow,
+    sans-serif;
+}
+#roomGuide strong {
+  color: var(--gold);
+  font: 700 22px/1.1 var(--title);
+}
+#roomGuide p {
+  margin: 6px 0;
+  color: var(--milk);
+  line-height: 1.35;
+}
+#roomGuide h3 {
+  margin: 14px 0 8px;
+  color: var(--muted);
+  font: 700 15px var(--title);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+#pickupList {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-bottom: 12px;
+}
+#pickupList div {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  align-items: center;
+  column-gap: 7px;
+  padding: 8px;
+  background: var(--violet);
+  color: var(--perk);
+}
+#pickupList svg {
+  width: 24px;
+  grid-row: span 2;
+}
+#pickupList span {
+  color: var(--milk);
+  font-size: 14px;
+}
+#roomGuide b {
+  font: 700 17px var(--title);
+  text-transform: uppercase;
+}
+#roomGuide p b {
+  color: #87efdc;
+  margin-right: 5px;
+}
+#roomGuide p:last-child b {
+  color: var(--gold);
+}
+#field:has(> #roomGuide:not([hidden])) #arena {
+  inset: 10% 0 38%;
+}
+#field:has(> #roomGuide:not([hidden])) #legend {
+  display: none;
+}
+#field > #roomGuide {
+  position: absolute;
+  bottom: 2%;
+  left: 4%;
+  right: 4%;
+  margin: 0 auto;
+  max-width: 870px;
+  background: var(--console-glass);
+  box-shadow: 0 12px 40px #10003066;
+}
+#field > #roomGuide #pickupList {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 740px) {
+  #app:not(.racing):has(#joined:not([hidden])) #field {
+    height: clamp(115px, 16dvh, 175px);
+  }
+  #app:has(#room:not([hidden])) #legend {
+    display: none;
+  }
+  #app:has(#joined:not([hidden])) #lobby {
+    padding: 10px 16px;
+    gap: 8px;
+  }
+  #room:has(#joined:not([hidden])) #mission {
+    display: none;
+  }
+  #joined {
+    margin-bottom: 6px;
+    gap: 2px;
+  }
+  #joined span {
+    width: 30px;
+    height: 30px;
+    font-size: 20px;
+  }
+  #joined strong {
+    font-size: 21px;
+  }
+  #room #wait {
+    margin: 4px 0;
+  }
+  #room #count {
+    margin: 8px 0 4px;
+  }
+  #roomGuide {
+    padding: 12px;
+    margin: 10px 0 0;
+  }
+  #roomGuide h3 {
+    margin: 8px 0 5px;
+  }
+  #roomGuide p {
+    margin: 4px 0;
+  }
+  #pickupList {
+    margin-bottom: 8px;
+  }
+}

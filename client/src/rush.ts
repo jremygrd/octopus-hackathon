@@ -1,3 +1,4 @@
+import { perkColors } from './rushPerks'
 import { frameDecoder } from '../../server/src/rushFrame'
 import { preview } from './rushPreview'
 import { showcase } from './rushDemo'
@@ -89,6 +90,13 @@ app.innerHTML = `
 <strong id="count" aria-live="polite"></strong><div id="names"></div>
 <button id="start" class="primary"></button>
 
+<section id="roomGuide" hidden>
+<strong id="guideGoal"></strong><p id="guidePlan"></p>
+<h3 id="pickupTitle"></h3>
+<div id="pickupList">${perkColors.map((color, i) => `<div style="--perk:${color}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="${['M4 12l8-6 8 6M4 19l8-6 8 6', 'M12 2l9 4v6q0 6-9 10Q3 18 3 12V6Z', 'M4 20V10l2-4 2 4v10M11 18V7l2-4 2 4v11M18 20V10l2-4 2 4v10', 'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 0v8m0 8v8M0 12h8m8 0h8'][i]}"/></svg><b id="bonusName${i}"></b><span id="bonusTip${i}"></span></div>`).join('')}</div>
+<p><b>Dash</b> <span id="dashTip"></span></p>
+<p><b>Ultimate</b> <span data-i18n="rush.ultimateTip"></span></p>
+</section>
 <button class="link" id="back" data-i18n="rush.leave"></button>
 </div>
 </aside>
@@ -104,6 +112,13 @@ app.innerHTML = `
 <section id="intro" class="briefing" hidden role="status"><small id="introMode"></small><strong id="introGoal"></strong><p id="steps"></p><p data-i18n="rush.briefPerks"></p></section><div id="countdown" hidden></div><div id="paused" hidden><span data-i18n="rush.pause"></span> · <button id="resume" data-i18n="rush.resume"></button> <button id="restart" data-i18n="rush.restart"></button></div>
 <div id="end" hidden><label data-i18n="rush.end"></label><h2 id="winner"></h2><ol id="results"></ol><button id="replay" hidden data-i18n="rush.replay"></button><button id="rematch" class="primary" data-i18n="rush.rematch" hidden></button><button id="again" class="link"></button></div>
 </section><output id="message" hidden></output>`
+const wideLobby = matchMedia('(min-width: 990px) and (min-height: 660px)')
+function placeGuide() {
+  if (wideLobby.matches) $('field').append($('roomGuide'))
+  else $('back').before($('roomGuide'))
+}
+placeGuide()
+wideLobby.addEventListener('change', placeGuide)
 const picker = languagePicker()
 picker.style.marginLeft = 'auto'
 $('connection').append(picker)
@@ -198,6 +213,18 @@ function texts() {
     }),
     ' · ' + t('rush.teamsAuto'),
   )
+  $('pickupTitle').textContent = t('rush.pickupTitle', { s: c.bonusSeconds })
+  $('dashTip').textContent = t('rush.dashTip', { s: c.dashSeconds })
+  const tips = [
+    t('rush.speedTip', { n: Math.round((c.boostSpeed - 1) * 100) }),
+    t('rush.armorTip', { n: c.bonusArmor }),
+    t('rush.fireTip', { n: 1 / c.boostReload }),
+    t('rush.rangeTip', { n: Math.round((c.sniperSpeed - 1) * 100) }),
+  ]
+  tips.forEach((tip, i) => {
+    $('bonusName' + i).textContent = perk(i).split(' · ')[0]
+    $('bonusTip' + i).textContent = tip
+  })
   $('controls').textContent = t(
     matchMedia('(pointer: coarse)').matches
       ? 'rush.controlsTouch'
@@ -397,10 +424,13 @@ function displayRace(m: Race) {
   const ready = m.phase === 'ready'
   $('setup').hidden = true
   $('room').hidden = !ready
+  $('roomGuide').hidden = !ready
   $('lobby').hidden = !ready
   $('race').hidden = ready
   app.classList.toggle('racing', !ready)
   if (ready) {
+    $('guideGoal').textContent = goalText(m.siege)
+    $('guidePlan').textContent = t(m.siege ? 'rush.planSiege' : 'rush.planSolo')
     $('format').style.color = m.siege ? tint[p.side] : ''
     $('mission').textContent = t(
       m.siege ? 'rush.missionSiege' : 'rush.missionSolo',
