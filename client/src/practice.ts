@@ -1,5 +1,7 @@
 import {
   advance,
+  begin,
+  hiddenFrom,
   safeRadius,
   armed,
   activated,
@@ -18,8 +20,8 @@ import config from './practice.json' with { type: 'json' }
 import { t } from './i18n/index.ts'
 export { config }
 
-function nearest(p: Point, points: Point[]) {
-  return points.reduce<Point | undefined>(
+function nearest<T extends Point>(p: Point, points: T[]) {
+  return points.reduce<T | undefined>(
     (best, q) => (!best || dist(q, p) < dist(best, p) ? q : best),
     undefined,
   )
@@ -42,7 +44,7 @@ function objective(m: Race, p: Pilot, index: number): Point {
       p,
       sites.filter((t) => t.kind === 'wind'),
     )
-    if (p.hp < c.hp && heal) return heal
+    if (p.hp < c.survivalHp && heal) return heal
     const panel = nearest(
       p,
       sites.filter((t) => t.kind === 'solar'),
@@ -77,7 +79,11 @@ function objective(m: Race, p: Pilot, index: number): Point {
 }
 
 // The same filtered snapshot as a human player. No access to hidden targets.
-function decide(m: Race, index: number, random: () => number): Drive {
+function decide(
+  m: Race,
+  index: number,
+  random: () => number,
+): Drive & { targetId?: string } {
   const p = m.pilots[index],
     goal = objective(m, p, index)
   const core = m.siege ? m.cores[1 - p.side] : undefined
@@ -124,6 +130,7 @@ function decide(m: Race, index: number, random: () => number): Drive {
     dx: (next.x - p.x) / length,
     dy: (next.y - p.y) / length,
     angle,
+    targetId: attack ? undefined : enemy?.id,
     fire: !!target && (attack || random() < 0.34),
   }
 }
@@ -140,9 +147,10 @@ export function practice(
   enter(game, 'local', name.trim() || t('rush.botMe'), 0)
   for (let i = 1; i < size; i++)
     enter(game, 'bot' + i, t('rush.botName', { n: i }), (i * 7) % 27)
-  game.phase = 'live'
-  const inputs = new Map<string, Drive>()
+  begin(game)
+  const inputs = new Map<string, ReturnType<typeof decide>>()
   function step(human: Drive) {
+    if (game.countdown) return advance(game, inputs, random)
     inputs.set('local', human)
     for (let i = 1; i < game.pilots.length; i++) {
       const p = game.pilots[i]
@@ -150,6 +158,10 @@ export function practice(
         inputs.delete(p.id)
         continue
       }
+      const id = inputs.get(p.id)?.targetId
+      const target = id && game.pilots.find((q) => q.id === id)
+      if (target && (target.wait || hiddenFrom(game, p, target)))
+        inputs.delete(p.id)
       if (!inputs.has(p.id) || (game.tick + i) % config.reactionTicks === 0)
         inputs.set(p.id, decide(perspectiveRace(game, p.id)!, i, random))
     }

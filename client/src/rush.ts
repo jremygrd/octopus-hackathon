@@ -6,7 +6,7 @@ import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource/barlow/latin-500.css'
 import './style.css'
 import './rush.css'
-import { objective } from './objective'
+import './objective.css'
 import QR from 'qrcode'
 import { DbConnection, tables } from './module_bindings'
 import {
@@ -90,14 +90,14 @@ app.innerHTML = `
 <div id="top"></div><div id="upgrades" hidden><div data-i18n="rush.relays"></div>${towerPaths.map((path, i) => `<span class="tower" style="color:${relayColors[i]}"><svg viewBox="0 0 24 24" fill="currentColor"><path d="${path}"/></svg><span data-i18n="rush.${i === 1 ? 'repair' : 'perk' + i}"></span> <b id="progress${i}"></b><small id="effect${i}"></small><i id="level${i}"></i></span>`).join('')}</div><div id="buff" hidden></div><div id="hint"><div id="goal"></div><span id="action"></span></div>
 <div id="keys" data-i18n="rush.keys"></div>
 <div id="move" class="stick" data-i18n-aria-label="rush.moveStick">✥</div><button id="fire" class="stick" data-i18n-aria-label="rush.fireStick"><svg width="37" height="37" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="3"><circle cx="20" cy="20" r="13"/><path d="M20 0v12m0 16v12M0 20h12m16 0h12"/><circle cx="20" cy="20" r="2" fill="currentColor"/></svg><span data-i18n="rush.fireStick"></span></button>
-<button id="retry" hidden data-i18n="rush.retry"></button><div id="paused" hidden><span data-i18n="rush.pause"></span> · <button id="resume" data-i18n="rush.resume"></button> <button id="restart" data-i18n="rush.restart"></button></div>
+<section id="intro" class="briefing" hidden role="status"><small id="introMode"></small><strong id="introGoal"></strong><p id="steps"></p><p data-i18n="rush.briefPerks"></p></section><div id="countdown" hidden></div><div id="paused" hidden><span data-i18n="rush.pause"></span> · <button id="resume" data-i18n="rush.resume"></button> <button id="restart" data-i18n="rush.restart"></button></div>
 <div id="end" hidden><label data-i18n="rush.end"></label><h2 id="winner"></h2><ol id="results"></ol><button id="replay" hidden data-i18n="rush.replay"></button><button id="again" class="primary"></button></div>
 </section><output id="message" hidden></output>`
 const picker = languagePicker()
 picker.style.marginLeft = 'auto'
 $('connection').append(picker)
 const enterScreen = gameScreen($('full'))
-const briefing = objective($('race'))
+let briefingStart = 0
 const goalText = (siege: boolean) =>
   t(siege ? 'rush.goalSiege' : 'rush.goalSolo')
 const instructions = (siege: boolean) =>
@@ -341,15 +341,26 @@ function displayRace(m: Race) {
     $('hint').hidden = false
     heading = aim = p.angle
     $('clock').style.color = m.siege ? tint[p.side] : ''
-    briefing.show(
-      m.siege
-        ? t('rush.formatSiege', { side: sides()[p.side] })
-        : t('rush.modeSolo'),
-      goalText(m.siege),
-      instructions(m.siege),
-    )
+    briefingStart = performance.now()
+    $('introMode').textContent = m.siege
+      ? t('rush.formatSiege', { side: sides()[p.side] })
+      : t('rush.modeSolo')
+    $('introGoal').textContent = goalText(m.siege)
+    $('steps').textContent = t(m.siege ? 'rush.briefSiege' : 'rush.briefSolo')
   }
-  if (m.phase === 'done') briefing.hide()
+  const counting = !!m.countdown && m.phase === 'live'
+  $('race').classList.toggle('briefing-open', counting)
+  $('intro').hidden = !counting
+  const n = Math.ceil((m.countdown ?? 0) / c.hz)
+  $('countdown').hidden = !counting || n > 3
+  if (counting && n <= 3 && $('countdown').textContent !== String(n)) {
+    $('countdown').textContent = String(n)
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+      $('countdown').animate(
+        [{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }],
+        240,
+      )
+  }
   match = m
   me = p
   const ready = m.phase === 'ready'
@@ -409,12 +420,12 @@ function displayRace(m: Race) {
   for (const [i, cell] of Array.from($('cells').children).entries())
     cell.classList.toggle('filled', i < p.load)
   $('race').classList.toggle('spectating', !m.siege && !!p.wait)
-  $('retry').hidden = !(local && !m.siege && p.wait && m.phase === 'live')
+  $('pause').hidden = !local || (!m.siege && !!p.wait)
   if (!m.siege) {
     const alive = m.pilots.filter((q) => !q.wait).length
     $('clock').textContent = t('rush.alive', { n: alive })
-    $('score').textContent = p.hp + ' / ' + c.hp
-    ;($('bank') as HTMLMeterElement).value = p.hp / c.hp
+    $('score').textContent = p.hp + ' / ' + c.survivalHp
+    ;($('bank') as HTMLMeterElement).value = p.hp / c.survivalHp
     $('top').textContent = t('rush.topSolo', { kills: p.kills, code })
     const margin = safeRadius(m) - Math.hypot(p.x, p.y)
     const stations = (m.sites ?? [])
@@ -423,7 +434,9 @@ function displayRace(m: Race) {
     const nearby = stationAt(m, p)
     const heal =
       nearby ??
-      (p.hp < c.hp ? stations.find((t) => t.kind === 'wind') : undefined) ??
+      (p.hp < c.survivalHp
+        ? stations.find((t) => t.kind === 'wind')
+        : undefined) ??
       (p.solar < c.solarCapacity
         ? stations.find((t) => t.kind === 'solar')
         : undefined)
@@ -453,7 +466,7 @@ function displayRace(m: Race) {
                 n: Math.ceil((nearby.ready - m.tick) / c.hz),
               })
             : nearby.kind === 'wind'
-              ? p.hp < c.hp
+              ? p.hp < c.survivalHp
                 ? t('rush.healing')
                 : t('rush.hpFull')
               : p.solar < c.solarCapacity
@@ -575,7 +588,9 @@ let firing = false,
   tap = false,
   x = 0,
   y = 0
-onkeydown = (e) => keys.add(e.code)
+onkeydown = (e) => {
+  if (!match?.countdown) keys.add(e.code)
+}
 onkeyup = (e) => keys.delete(e.code)
 onblur = () => {
   resetPads.forEach((reset) => reset())
@@ -583,7 +598,8 @@ onblur = () => {
   firing = tap = false
   x = y = 0
 }
-const active = () => !paused && match?.phase === 'live'
+const active = () =>
+  !paused && match?.phase === 'live' && !match.countdown && !me?.wait
 function playSolo() {
   owner = 'local'
   code = 'IA'
@@ -608,7 +624,7 @@ function playSolo() {
 }
 function pause() {
   if (!local || match?.phase !== 'live') return
-  briefing.hide()
+  if (match.countdown || (!match.siege && me?.wait)) return
   paused = !paused
   $('paused').hidden = !paused
   $('pause').textContent = paused ? '▶' : 'Ⅱ'
@@ -617,8 +633,7 @@ function pause() {
   firing = tap = false
   x = y = 0
 }
-$('retry').onclick =
-  $('bots').onclick =
+$('bots').onclick =
   $('replay').onclick =
   $('restart').onclick =
     () => {
@@ -714,13 +729,30 @@ for (const id of ['move', 'fire']) {
 }
 const pressed = (...codes: string[]) => Number(codes.some((k) => keys.has(k)))
 function movement() {
+  if (match?.countdown || me?.wait) return { dx: 0, dy: 0 }
   const dx = x || pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft')
   const dy = y || pressed('KeyS', 'ArrowDown') - pressed('KeyW', 'ArrowUp')
   if (dx || dy) heading = Math.atan2(dx, dy)
   return { dx, dy }
 }
 setInterval(() => {
-  if (!active()) return
+  if (paused || match?.phase !== 'live') return
+  if (match.countdown) {
+    if (local) {
+      const remaining = Math.max(
+        0,
+        Math.ceil(
+          (c.briefingSeconds - (performance.now() - briefingStart) / 1000) *
+            c.hz,
+        ),
+      )
+      for (let i = match.countdown; i > remaining; i--)
+        local.step({ dx: 0, dy: 0, angle: heading, fire: false })
+      displayRace(local.view())
+    }
+    return
+  }
+  if (me?.wait && !local) return
   const { dx, dy } = movement()
   const fire = firing || tap || keys.has('Space')
   const angle = !touchMode && mouse ? aim : heading

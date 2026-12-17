@@ -52,6 +52,7 @@ export type Race = {
   seed: number
   bushes: Point[]
   tick: number
+  countdown?: number
   phase: 'ready' | 'live' | 'done'
   pilots: Pilot[]
   shots: Shot[]
@@ -242,7 +243,7 @@ function deposit(m: Race, p: Pilot, r: Relay) {
   if (r.kind === 1) m.cores[r.side].hp += n
   else r.energy += n
 }
-function spawn(m: Race, p: Pilot) {
+export function spawn(m: Race, p: Pilot) {
   if (!m.siege) return p.home
   const index = m.pilots.filter((q) => q.side === p.side).indexOf(p)
   return {
@@ -268,18 +269,22 @@ export function readyCells(m: Race) {
 export function concealed(m: Race, p: Pilot) {
   return !p.revealed && inBush(m, p)
 }
+export function hiddenFrom(m: Race, viewer: Pilot, p: Pilot) {
+  return (
+    p !== viewer &&
+    (!m.siege || p.side !== viewer.side) &&
+    ((inBush(m, viewer) && dist(p, viewer) > c.bushSight) ||
+      (concealed(m, p) && (!!viewer.wait || dist(p, viewer) > c.detectRange)))
+  )
+}
 export function perspectiveRace(m: Race, id: string) {
   const viewer = m.pilots.find((p) => p.id === id)
   if (!viewer) return
   if (m.phase !== 'live') return m
-  const restricted = inBush(m, viewer)
   return {
     ...m,
     pilots: m.pilots.map((p) =>
-      p !== viewer &&
-      (!m.siege || p.side !== viewer.side) &&
-      ((restricted && dist(p, viewer) > c.bushSight) ||
-        (concealed(m, p) && (viewer.wait || dist(p, viewer) > c.detectRange)))
+      hiddenFrom(m, viewer, p)
         ? { ...p, x: p.home.x, y: p.home.y, angle: 0, hidden: true }
         : p,
     ),
@@ -331,7 +336,7 @@ export function enter(m: Race, id: string, name: string, team: number) {
     id,
     name: name.trim(),
     skin: ((m.seed >>> 1) + m.pilots.length * 7) % 27,
-    hp: c.hp,
+    hp: m.siege ? c.hp : c.survivalHp,
     angle: 0,
     load: 0,
     kills: 0,
@@ -342,7 +347,7 @@ export function enter(m: Race, id: string, name: string, team: number) {
     cool: 0,
     wait: 0,
     revealed: 0,
-    shield: c.hz * (m.siege ? c.shield : c.survivalStartShield),
+    shield: c.hz * c.shield,
   })
   layout(m)
 }
@@ -426,12 +431,20 @@ function damage(m: Race, p: Pilot) {
   // Survival records elimination time for placement. Siege counts down to respawn.
   p.wait = m.siege ? c.respawn * c.hz : m.tick
 }
+export function begin(m: Race) {
+  m.phase = 'live'
+  m.countdown = c.hz * c.briefingSeconds
+}
 export function advance(
   m: Race,
   inputs: Map<string, Drive>,
   random: () => number,
 ) {
   if (m.phase !== 'live') return
+  if (m.countdown) {
+    m.countdown--
+    return
+  }
   m.tick++
   if (m.siege) drainTowers(m)
   m.idle = inputs.size ? 0 : m.idle + 1
@@ -512,7 +525,9 @@ export function advance(
       if (
         station &&
         m.tick >= station.ready &&
-        (station.kind === 'wind' ? p.hp < c.hp : p.solar < c.solarCapacity)
+        (station.kind === 'wind'
+          ? p.hp < c.survivalHp
+          : p.solar < c.solarCapacity)
       ) {
         if (++p.healing >= c.hz * c.healSeconds) {
           if (station.kind === 'wind') p.hp++

@@ -497,18 +497,60 @@
     bottom: calc(66px + clamp(102px, 29vw, 138px) + 10px);
   }
 }
-.spectating .stick,
-.spectating #keys {
+#race.spectating :is(.stick, #keys, #bar > div, #top, #action),
+#race.briefing-open :is(.stick, #pause, #upgrades, #top) {
   display: none;
 }
-#retry {
+#race.spectating #bar {
+  clip-path: none;
+}
+#race.spectating #bar #exit {
+  position: fixed;
+  top: max(6px, env(safe-area-inset-top));
+  right: max(6px, env(safe-area-inset-right));
+  background: #102737ed;
+  color: white;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  font-size: 21px;
+}
+#race #intro {
+  bottom: max(10px, env(safe-area-inset-bottom));
+  width: min(550px, 94%);
+  background: linear-gradient(115deg, #112636ed, #213e51e6);
+}
+#intro p:last-child {
+  color: #8bf1dc;
+}
+#countdown {
   position: absolute;
-  bottom: 25%;
+  top: 26%;
   left: 50%;
-  transform: translateX(-50%);
-  background: var(--gold);
-  color: var(--ink);
-  padding: 6px 16px;
+  translate: -50% -50%;
+  pointer-events: none;
+  font: 900 clamp(36px, 8vh, 64px)/1 var(--title);
+  color: white;
+  text-shadow:
+    0 3px 0 #152a40,
+    0 0 16px #00b3eb;
+}
+@media (max-height: 520px) {
+  #race #intro {
+    padding: 5px 8px;
+  }
+  #race #intro strong {
+    font-size: 20px;
+    margin: 1px;
+  }
+  #race #intro p {
+    display: block;
+    font-size: 13px;
+    margin: 0;
+  }
+  #race #intro small {
+    display: none;
+  }
 }
 #fire::after {
   display: none;

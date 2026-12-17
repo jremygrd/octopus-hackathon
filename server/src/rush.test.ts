@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   advance,
+  begin,
   armed,
   move,
   enter,
@@ -50,16 +51,16 @@ test('construction takes five seconds then nearby pilots recharge only the match
     panel = m.sites.find((t) => t.kind === 'solar')!
   assert.equal(wind.ready - m.tick, 5 * c.hz)
   assert.equal(panel.ready, wind.ready)
-  Object.assign(a, { x: wind.x, y: wind.y, hp: c.hp - 1 })
-  Object.assign(b, { x: panel.x, y: panel.y, hp: c.hp - 1 })
+  Object.assign(a, { x: wind.x, y: wind.y, hp: c.survivalHp - 1 })
+  Object.assign(b, { x: panel.x, y: panel.y, hp: c.survivalHp - 1 })
   run(m, 5 * c.hz - 1)
   assert.equal(a.healing, 0)
   assert.equal(b.solar, 0)
   run(m, c.healSeconds * c.hz)
-  assert.equal(a.hp, c.hp)
+  assert.equal(a.hp, c.survivalHp)
   assert.equal(a.solar, 0)
   assert.equal(b.solar, 1)
-  assert.equal(b.hp, c.hp - 1)
+  assert.equal(b.hp, c.survivalHp - 1)
   run(m, 3 * c.healSeconds * c.hz)
   assert.equal(b.solar, c.solarCapacity)
   m.shots.push({
@@ -70,7 +71,7 @@ test('construction takes five seconds then nearby pilots recharge only the match
     angle: 0,
   })
   run(m, 1)
-  assert.equal(b.hp, c.hp - 1)
+  assert.equal(b.hp, c.survivalHp - 1)
   assert.equal(b.solar, c.solarCapacity - 1)
 })
 test('pollution disables recharge and bypasses solar shields', () => {
@@ -78,11 +79,11 @@ test('pollution disables recharge and bypasses solar shields', () => {
     a = m.pilots[0]
   run(m, 1)
   const wind = m.sites.find((t) => t.kind === 'wind')!
-  Object.assign(a, { x: wind.x, y: wind.y, hp: c.hp - 1, solar: 1 })
+  Object.assign(a, { x: wind.x, y: wind.y, hp: c.survivalHp - 1, solar: 1 })
   m.tick = c.hz * (c.clearSeconds + c.closingSeconds - 2)
   assert.ok(safeRadius(m) < Math.hypot(a.x, a.y))
   run(m, c.hz)
-  assert.equal(a.hp, c.hp - 2)
+  assert.equal(a.hp, c.survivalHp - 2)
   assert.equal(a.solar, 1)
 })
 test('last survivor wins and losers never respawn', () => {
@@ -170,7 +171,9 @@ test('bushes hide coordinates except up close, firing or taking damage', () => {
   assert.equal(seen().hidden, true)
   assert.equal(dist(seen(), a.home), 0)
   assert.equal(perspectiveRace(m, a.id)!.pilots[0].x, a.x)
-  Object.assign(b, { x: a.x + 10, y: a.y })
+  Object.assign(b, { x: a.x + c.detectRange + 1, y: a.y })
+  assert.equal(seen().hidden, true)
+  b.x = a.x + c.detectRange
   assert.ok(!seen().hidden)
   Object.assign(b, b.home)
   advance(
@@ -190,7 +193,7 @@ test('bushes hide coordinates except up close, firing or taking damage', () => {
     angle: 0,
   })
   run(m, 1)
-  assert.equal(a.hp, c.hp - 1)
+  assert.equal(a.hp, c.survivalHp - 1)
   assert.ok(!seen().hidden)
 })
 function siege(n = 2) {
@@ -270,7 +273,7 @@ test('both modes spawn personal boosts that expire and armor absorbs two shots',
             life: 2,
           })
         run(m, 1)
-        assert.equal(a.hp, c.hp)
+        assert.equal(a.hp, m.siege ? c.hp : c.survivalHp)
         assert.equal(a.armor, 0)
       }
       run(m, c.bonusSeconds * c.hz)
@@ -438,5 +441,22 @@ test('Siege pads advertise the first wave and lock refill timing to the starting
     run(m, 1)
     assert.ok(m.nodes.length > 0)
     assert.equal(a.load, 2)
+  }
+})
+
+test('briefing freezes players, protection and spawns in both modes', () => {
+  for (const m of [setup(), siege()]) {
+    begin(m)
+    const a = m.pilots[0],
+      before = { ...a }
+    const input = new Map([[a.id, { dx: 1, dy: 0, angle: 0, fire: true }]])
+    for (let i = 0; i < c.hz * c.briefingSeconds; i++)
+      advance(m, input, Math.random)
+    assert.deepEqual(a, before)
+    assert.equal(m.tick, 0)
+    assert.equal(m.shots.length + m.bonuses.length, 0)
+    advance(m, input, Math.random)
+    assert.equal(m.tick, 1)
+    assert.equal(a.hp, m.siege ? c.hp : c.survivalHp)
   }
 })

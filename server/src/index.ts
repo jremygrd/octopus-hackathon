@@ -70,6 +70,7 @@ const timer = table(
 )
 import {
   advance,
+  begin,
   c,
   enter,
   layout,
@@ -299,7 +300,7 @@ export const rushStart = db.reducer({ code: t.string() }, (ctx, { code }) => {
     throw new SenderError('Départ réservé à l’hôte')
   if (m.pilots.length < 2) throw new SenderError('Il faut deux pilotes')
   clearTimers(ctx, code)
-  m.phase = 'live'
+  begin(m)
   writeRace(ctx, code, m)
   ctx.db.pulse.insert({
     code,

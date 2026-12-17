@@ -1,3 +1,10 @@
+import {
+  pulse,
+  zoneMarker,
+  windColor,
+  solarColor,
+  type Pulse,
+} from './rushEffects'
 import { towerPaths, towerStatus, towerName } from './rushTowers'
 import { laser } from './rushLaser'
 import { pilot, mascot } from './rushPilot'
@@ -10,6 +17,8 @@ import {
   c,
   polluted,
   safeRadius,
+  spawn,
+  stationAt,
   move,
   armed,
   concealed,
@@ -93,10 +102,20 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     leaves.instanceMatrix.needsUpdate = true
     if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true
   }
-  const bursts: { x: number; y: number; at: number; ko: boolean }[] = []
+  const bursts: (Point & { at: number; kind: Pulse; color: string })[] = []
+  let viewSpan = 0
+  const gray = new T.MeshStandardMaterial({
+    color: 0x8795a4,
+    side: T.DoubleSide,
+  })
+
   const feedback = new Map<
     string,
     {
+      waiting: boolean
+      spawned: number
+      solar: number
+      duration: number
       hp: number
       ammo: number
       fired: number
@@ -170,7 +189,11 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       part.rotation.y = angle
       scaffold.add(part)
     }
-    return { zone, hub, wind, solar, panel, tower, scaffold }
+    const parts: { mesh: T.Mesh; original: T.Material | T.Material[] }[] = []
+    zone.traverse((o) => {
+      if (o instanceof T.Mesh) parts.push({ mesh: o, original: o.material })
+    })
+    return { zone, hub, wind, solar, panel, tower, scaffold, parts }
   })
   const beacon = new T.Group()
   ring(beacon, c.pickupRadius, 0x218b84)
@@ -404,6 +427,17 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       sample = now
     }
     const spectating = !m.siege && !!me?.wait
+    const camouflaged =
+      me &&
+      concealed(m, me) &&
+      !m.pilots.some(
+        (q) =>
+          q !== me &&
+          !q.hidden &&
+          !q.wait &&
+          (!m.siege || q.side !== me.side) &&
+          dist(q, me) <= c.detectRange,
+      )
     const live = m.phase !== 'ready' && me
     fog += ((live && inBush(m, live) ? 1 : 0) - fog) * (1 - Math.exp(-dt * 12))
     if (w !== canvas.clientWidth || h !== canvas.clientHeight) {
@@ -422,6 +456,8 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       for (const v of pilots.values()) scene.remove(v.hq, v.tank)
       pilots.clear()
       feedback.clear()
+      bursts.length = 0
+      viewSpan = 0
       if (land) {
         scene.remove(land)
         land.traverse((o) => {
@@ -455,6 +491,10 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       }
     for (const p of m.pilots) {
       const state = feedback.get(p.id) ?? {
+        waiting: !!p.wait,
+        spawned: -1000,
+        solar: p.solar,
+        duration: p.duration,
         hp: p.hp,
         ammo: p.ammo,
         fired: -1000,
@@ -464,16 +504,37 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         trail: p.hp,
         pickup: -1000,
       }
-      if (
-        !p.hidden &&
-        (state.hp > p.hp ||
-          (state.armor > p.armor && p.armor === state.armor - 1))
-      ) {
-        state.hit = now
-        bursts.push({ x: p.x, y: p.y, at: now, ko: p.hp === 0 })
+      const color = tint[m.siege ? p.side : p === me ? 0 : 1]
+      function emit(kind: Pulse, color: string) {
+        if (!p.hidden) bursts.push({ x: p.x, y: p.y, at: now, kind, color })
       }
-      if (p.load > state.load || (!m.siege && p.hp > state.hp))
-        state.pickup = now
+      if (p.wait && !state.waiting) {
+        state.hit = now
+        emit('ko', color)
+      } else if (!p.wait && state.waiting) {
+        state.spawned = now
+        emit('spawn', color)
+      } else if (!p.wait && !p.hidden) {
+        if (
+          state.hp > p.hp ||
+          state.solar > p.solar ||
+          (state.armor > p.armor &&
+            state.duration > 1 &&
+            p.duration <= state.duration)
+        ) {
+          state.hit = now
+          emit('hit', state.hp > p.hp ? '#ff8b38' : solarColor)
+        }
+        if (p.load > state.load || p.hp > state.hp) state.pickup = now
+        if (p.hp > state.hp) emit('heal', windColor)
+        if (p.solar > state.solar) emit('shield', solarColor)
+        if (p.duration > state.duration || p.load > state.load)
+          emit('power', '#ffcf54')
+        if (p.load < state.load) emit('deposit', color)
+      }
+      state.waiting = !!p.wait
+      state.solar = p.solar
+      state.duration = p.duration
       if (p.ammo < state.ammo && !p.hidden) state.fired = now
       state.ammo = p.ammo
       state.hp = p.hp
@@ -526,11 +587,15 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       model.rotation.z = reduce
         ? 0
         : flash * Math.sin((now - state.hit) * 0.05) * 0.19
-      model.position.y = reduce ? 0 : flash * 1.3
+      const arrival = reduce ? 0 : Math.max(0, 1 - (now - state.spawned) / 420)
+      v.tank.scale.setScalar(
+        1 - 0.8 * arrival ** 3 + 0.14 * Math.sin(arrival * Math.PI),
+      )
+      model.position.y = reduce ? 0 : flash * 1.3 + 9 * arrival ** 2
       model.traverse((o) => {
         if (o instanceof T.Mesh) {
           o.material.emissive.setRGB(flash, flash * 0.23, flash * 0.08)
-          o.material.opacity = p === live && concealed(m, p) ? 0.55 : 1
+          o.material.opacity = p === live && camouflaged ? 0.55 : 1
         }
       })
       const facing = p === me && live ? heading : p.angle
@@ -599,7 +664,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       ),
     )
     stations.forEach(
-      ({ zone, hub, wind, solar, panel, tower, scaffold }, i) => {
+      ({ zone, hub, wind, solar, panel, tower, scaffold, parts }, i) => {
         const site = m.sites?.[i]
         zone.visible = !!site && !polluted(m, site)
         if (!zone.visible) return
@@ -607,9 +672,17 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         wind.visible = site.kind === 'wind'
         solar.visible = !wind.visible
         const remaining = Math.max(0, site.ready - m.tick)
+        if (
+          scaffold.visible !== remaining > 0 ||
+          zone.userData.ready !== site.ready
+        ) {
+          zone.userData.ready = site.ready
+          for (const part of parts)
+            part.mesh.material = remaining ? gray : part.original
+        }
         scaffold.visible = remaining > 0
         scaffold.rotation.y = reduce ? 0 : now / 1300
-        const growth = 1 - (0.92 * remaining) / (c.constructionSeconds * c.hz)
+        const growth = 1 - (0.62 * remaining) / (c.constructionSeconds * c.hz)
         tower.scale.y = panel.scale.y = growth
         hub.rotation.z = remaining ? 0 : now / 430
       },
@@ -630,6 +703,14 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     // Ease toward the direction of travel, independently of the turret.
     if (live && !spectating) {
       const target = pilots.get(live.id)!.tank.position.clone()
+      if (m.siege && live.wait) {
+        const home = spawn(m, live)
+        const f = Math.max(0, 1 - live.wait / (c.hz * 1.6))
+        target.lerp(
+          new T.Vector3(home.x, 0, home.y),
+          reduce ? 1 : f * f * (3 - 2 * f),
+        )
+      }
       const norm = Math.max(1, Math.hypot(dx, dy))
       if (!live.wait)
         target.add(new T.Vector3(dx, 0, dy).multiplyScalar(11 / norm))
@@ -643,12 +724,21 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       following = live.id
     } else {
       following = ''
-      focus.set(0, 0, 0)
+      focus.multiplyScalar(spectating && !reduce ? Math.exp(-dt * 5) : 0)
     }
-    const span =
+    const targetSpan =
       live && !spectating
         ? Math.max(m.siege ? 156 : 124, ((w < 600 ? 145 : 190) * h) / w)
         : m.scale * Math.max(420, (540 * h) / w)
+    const framed =
+      targetSpan *
+      (1 +
+        (reduce ? 0 : (0.22 * (m.countdown ?? 0)) / (c.hz * c.briefingSeconds)))
+    viewSpan =
+      reduce || !viewSpan
+        ? framed
+        : viewSpan + (framed - viewSpan) * (1 - Math.exp(-dt * 5))
+    const span = viewSpan
     const impact = live
       ? Math.max(0, 1 - (now - feedback.get(live.id)!.hit) / 320)
       : 0
@@ -734,13 +824,27 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     )
     for (const site of m.sites ?? []) {
       if (polluted(m, site)) continue
-      const remaining = Math.ceil((site.ready - m.tick) / c.hz)
-      if (remaining > 0)
+      const left = Math.max(0, site.ready - m.tick)
+      const wind = site.kind === 'wind'
+      const pos = new T.Vector3(site.x, 0, site.y).project(camera)
+      if (Math.abs(pos.x) > 1.5 || Math.abs(pos.y) > 1.5) continue
+      ink.save()
+      ink.translate(((1 + pos.x) * w) / 2, ((1 - pos.y) * h) / 2)
+      zoneMarker(
+        ink,
+        (c.healRadius * h) / span,
+        wind,
+        left / (c.hz * c.constructionSeconds),
+        now,
+        reduce,
+      )
+      ink.restore()
+      if (left)
         tag(
           site,
           16,
-          (site.kind === 'wind' ? '✚' : '◆') + ' ' + remaining + ' s',
-          '#ffda72',
+          (wind ? '✚' : '◆') + '  ◷ ' + Math.ceil(left / c.hz) + ' s',
+          '#e2ebf5',
         )
     }
     m.nodes.forEach((n, i) => {
@@ -918,12 +1022,26 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       const mine = p === me,
         teamColor = tint[m.siege ? p.side : mine ? 0 : 1]
       const state = feedback.get(p.id)!
-      const max = c.hp
+      const max = m.siege ? c.hp : c.survivalHp
       const width = mine ? 49 : 37
       const radius = Math.max(18, (9 * h) / span)
       ink.save()
       ink.translate(x, y)
       if (mine) {
+        if (p.healing) {
+          ink.beginPath()
+          ink.strokeStyle =
+            stationAt(m, p)?.kind === 'wind' ? windColor : solarColor
+          ink.lineWidth = 4
+          ink.arc(
+            0,
+            0,
+            radius + 4,
+            -Math.PI / 2,
+            Math.PI * ((2 * p.healing) / (c.healSeconds * c.hz) - 0.5),
+          )
+          ink.stroke()
+        }
         const step = 2.1 / c.magazine
         ink.lineCap = 'round'
         for (let j = 0; j < c.magazine; j++) {
@@ -962,7 +1080,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       ink.textAlign = 'center'
       ink.font = '700 11px "Barlow Condensed",sans-serif'
       const name = mine
-        ? concealed(m, p)
+        ? camouflaged
           ? t('rush.concealed')
           : inBush(m, p)
             ? t('rush.spotted')
@@ -987,7 +1105,8 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     }
     for (let i = bursts.length - 1; i >= 0; i--) {
       const b = bursts[i],
-        t = (performance.now() - b.at) / (b.ko ? 650 : 260)
+        t =
+          (now - b.at) / (b.kind === 'ko' ? 820 : b.kind === 'hit' ? 270 : 560)
       if (t >= 1) {
         bursts.splice(i, 1)
         continue
@@ -995,17 +1114,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       const pos = new T.Vector3(b.x, 5, b.y).project(camera)
       ink.save()
       ink.translate(((1 + pos.x) * w) / 2, ((1 - pos.y) * h) / 2)
-      ink.globalAlpha = 1 - t
-      for (let j = 0; j < 12; j++) {
-        ink.rotate(Math.PI / 6)
-        ink.fillStyle = ['#fffbe2', '#ff6329', '#ffcb50'][j % 3]
-        ink.fillRect(
-          (b.ko ? 90 : 38) * t * (1 + (j % 3) * 0.2),
-          0,
-          14 * (1 - t),
-          5,
-        )
-      }
+      pulse(ink, b.kind, b.color, t, reduce)
       ink.restore()
     }
     radar(m, live)

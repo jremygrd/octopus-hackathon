@@ -22,7 +22,11 @@ try {
   await page.waitForFunction(() =>
     document.querySelector('#clock').textContent.includes('en vie'),
   )
+  assert.equal(await page.textContent('#score'), '6 / 6')
+  await page.waitForSelector('#countdown')
+  assert.equal(await page.isVisible('#pause'), false)
   await page.waitForSelector('#hint')
+  assert.equal(await page.isVisible('#intro'), false)
   assert.match(await page.textContent('#goal'), /dernier en vie/i)
   await page.keyboard.press('Escape')
   await page.waitForSelector('#paused')

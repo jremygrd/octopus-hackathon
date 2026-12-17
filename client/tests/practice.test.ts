@@ -29,7 +29,14 @@ test('survival ends with at most one tank alive', () => {
   const game = start(false, 6)
   for (
     let i = 0;
-    i < (c.clearSeconds + c.closingSeconds + c.hp + c.capacity + 1) * c.hz;
+    i <
+    (c.clearSeconds +
+      c.closingSeconds +
+      c.briefingSeconds +
+      c.survivalHp +
+      c.solarCapacity +
+      1) *
+      c.hz;
     i++
   )
     game.step(idle)
