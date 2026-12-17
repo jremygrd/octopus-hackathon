@@ -46,7 +46,7 @@ print(json.dumps({"commands": [
   f"{dc} up -d --no-build --remove-orphans",
   f"{dc} wait publisher",
   f"{dc} logs --no-color --tail 5 publisher",
-  "docker image prune -af --filter until=72h >/dev/null",
+  "docker image prune -af --filter until=72h >/dev/null 2>&1 || true",  # may clash with another env's deploy
 ]}))' "$compose_b64" "$REGISTRY" "$registry_host" "$TAG" "$AWS_REGION" "$project" "$web_port" "$stdb_port")"
 
 cmd_id="$(aws ssm send-command --instance-ids "$instance" --document-name AWS-RunShellScript \
