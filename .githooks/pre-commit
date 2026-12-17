@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Blocks commits on main and commits that stage obvious secret files.
+# Installed by scripts/setup.sh (git config core.hooksPath .githooks).
+set -euo pipefail
+
+branch="$(git symbolic-ref --short -q HEAD || true)"
+if [[ "$branch" == "main" || "$branch" == "master" ]]; then
+  echo "✋ Direct commits to '$branch' are not allowed." >&2
+  echo "   Create a branch/worktree:  scripts/wt.sh new <type>/<desc>" >&2
+  exit 1
+fi
+
+blocked='(^|/)(\.env|\.env\.[^/]*|id_rsa|id_ed25519)$|\.(pem|key|p12|pfx|keystore)$'
+allowed='(^|/)\.env\.example$'
+bad="$(git diff --cached --name-only --diff-filter=ACMR | grep -E "$blocked" | grep -Ev "$allowed" || true)"
+if [[ -n "$bad" ]]; then
+  echo "✋ Refusing to commit files that look like secrets:" >&2
+  echo "$bad" | sed 's/^/   - /' >&2
+  echo "   Unstage them (git restore --staged <file>) and use .env.example for variable names." >&2
+  exit 1
+fi

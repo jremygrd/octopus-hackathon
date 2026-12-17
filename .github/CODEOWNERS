@@ -1,0 +1,12 @@
+# Default owner reviews everything. Narrow this down per area as the team forms,
+# e.g.  /frontend/  @teammate1
+# Last matching pattern wins.
+*                       @jremygrd
+
+# Guardrails: changes here weaken safety for everyone — owner must review.
+/.github/               @jremygrd
+/.claude/               @jremygrd
+/.githooks/             @jremygrd
+/scripts/               @jremygrd
+/AGENTS.md              @jremygrd
+/CLAUDE.md              @jremygrd

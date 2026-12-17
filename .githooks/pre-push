@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Blocks pushes that update main/master directly. (Server-side ruleset is the real enforcement.)
+set -euo pipefail
+
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main|refs/heads/master)
+      echo "✋ Direct push to '${remote_ref#refs/heads/}' is not allowed. Open a PR from a branch." >&2
+      exit 1
+      ;;
+  esac
+done

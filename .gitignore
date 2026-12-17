@@ -1,0 +1,36 @@
+# Secrets / env (templates are allowed)
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+*.p12
+
+# Claude Code personal config / local scratch
+.claude/settings.local.json
+.claude/worktrees/
+.scratch/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# Dependencies / builds / caches (stack-agnostic)
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+dist/
+build/
+out/
+coverage/
+.next/
+.turbo/
+target/
+*.log
