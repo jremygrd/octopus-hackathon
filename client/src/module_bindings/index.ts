@@ -38,12 +38,14 @@ import CommandReducer from "./command_reducer";
 import JoinReducer from "./join_reducer";
 import LaunchReducer from "./launch_reducer";
 import LeaveReducer from "./leave_reducer";
+import SetDifficultyReducer from "./set_difficulty_reducer";
 
 // Import all procedure arg schemas
 
 // Import all table schema definitions
 import ArenaRow from "./arena_table";
 import BoardRow from "./board_table";
+import StandingsRow from "./standings_table";
 
 /** Type-only namespace exports for generated type groups. */
 
@@ -67,6 +69,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, ArenaRow),
+  standings: __table({
+    name: 'standings',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, StandingsRow),
 });
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
@@ -75,6 +84,7 @@ const reducersSchema = __reducers(
   __reducerSchema("join", JoinReducer),
   __reducerSchema("launch", LaunchReducer),
   __reducerSchema("leave", LeaveReducer),
+  __reducerSchema("set_difficulty", SetDifficultyReducer),
 );
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */

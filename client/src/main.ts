@@ -3,6 +3,10 @@ import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource/barlow/latin-500.css'
 import './style.css'
 import './hud.css'
+import './panels.css'
+import { leaderboard } from './leaderboard'
+import { settings } from './settings'
+import { pilotSession } from './pilot'
 import { display } from './portraits'
 import { DbConnection, tables, type SubscriptionHandle } from './module_bindings'
 import {
@@ -69,6 +73,7 @@ const uri =
   import.meta.env.VITE_SPACETIME_URI || location.origin.replace(/^http/, 'ws')
 const database = import.meta.env.VITE_DATABASE || 'surge-frontier'
 const key = uri + '/' + database
+const pilot = await pilotSession(key)
 let owner = '',
   online = false,
   code = sessionStorage.getItem(key + '/room') || ''
@@ -94,6 +99,9 @@ const abandon = $('abandon') as HTMLDialogElement
 let practice: Match | undefined,
   practiceTimer = 0,
   lesson = 0
+const options = settings((code, level) =>
+  conn.reducers.setDifficulty({ code, level }),
+)
 let instruction: LessonStep | undefined
 
 function renderPractice() {
@@ -110,6 +118,7 @@ function startLesson(n: number) {
   $('message').hidden = true
   if (n === 1) local = selected === 3 ? 2 : selected
   lesson = n
+  options.update(undefined, true)
   practice = trainingMatch(demo, local, n)
   renderPractice()
   practiceTimer = window.setInterval(() => {
@@ -117,6 +126,7 @@ function startLesson(n: number) {
       !practice ||
       !instruction?.run ||
       abandon.open ||
+      options.dialog.open ||
       help.open ||
       introOn()
     )
@@ -136,7 +146,6 @@ onLocaleChange(() => {
   else $('sector').textContent = t('page.sector', { n: 101 })
 })
 $('learn').onclick = () => startLesson(1)
-$('film').onclick = $('replay').onclick = () => playIntro(true)
 $('nextLesson').onclick = () => startLesson(2)
 $('help').onclick = () => {
   $('helpTime').textContent = practice
@@ -226,6 +235,12 @@ function state() {
   button('learn').disabled = !!code || rolling
   button('start').disabled = !online
   $('setup').inert = rolling
+  button('lobbySettings').disabled = rolling
+  updateRanks(
+    online,
+    match?.phase === 'done' && !practice,
+    match?.phase === 'playing',
+  )
 }
 function watch(room: string) {
   sub?.unsubscribe()
@@ -249,6 +264,7 @@ function watch(room: string) {
 function reset() {
   clearInterval(practiceTimer)
   practice = undefined
+  options.update()
   clearGuidance()
   $('message').hidden = true
   ready = false
@@ -269,18 +285,18 @@ function reset() {
 const conn = DbConnection.builder()
   .withUri(uri)
   .withDatabaseName(database)
-  .withToken(sessionStorage.getItem(key) ?? undefined)
+  .withToken(pilot.token)
   .withAutomaticReconnect()
   .onConnect((_, identity, token) => {
     owner = identity.toHexString()
-    sessionStorage.setItem(key, token)
+    pilot.remember(token)
     online = true
     state()
     if (code) watch(code)
   })
   .onAutomaticReconnect((_, identity, token) => {
     owner = identity.toHexString()
-    sessionStorage.setItem(key, token)
+    pilot.remember(token)
     online = true
     state()
   })
@@ -296,6 +312,7 @@ const conn = DbConnection.builder()
     notify(t('notify.connectionLost'))
   })
   .build()
+const updateRanks = leaderboard(conn)
 conn.db.arena.onInsert(() => sync())
 conn.db.arena.onUpdate(() => sync())
 conn.db.arena.onDelete(() => sync())
@@ -306,6 +323,7 @@ function sync() {
   if (!row || !board) return reset()
   local = row.players.findIndex((p) => p.owner === owner)
   if (local < 0) return reset()
+  options.update(row)
   match = { ...row, board }
   if (rolling) return
   render(match)
@@ -327,7 +345,13 @@ async function enter(create: boolean) {
   rolling = true
   state()
   try {
-    await conn.reducers.join({ code: room, name, choice, create })
+    await conn.reducers.join({
+      code: room,
+      name,
+      choice,
+      create,
+      level: options.level(),
+    })
     localStorage.setItem('surge-name', name)
     watch(room)
     if (choice === 3) {
@@ -484,6 +508,7 @@ orders.forEach((b) => {
 })
 window.addEventListener('keydown', (e) => {
   if (
+    options.dialog.open ||
     match?.phase !== 'playing' ||
     help.open ||
     abandon.open ||
@@ -547,6 +572,8 @@ function render(m: Match) {
   )
   $('app').classList.toggle('playing', play)
   $('app').classList.toggle('practice', !!practice)
+  if ($('lobby').hidden !== play || !play)
+    updateRanks(online, m.phase === 'done' && !practice, play)
   $('lobby').hidden = play
   $('setup').hidden = true
   $('hud').hidden = !play

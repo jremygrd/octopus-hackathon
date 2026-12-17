@@ -15,4 +15,5 @@ export default {
   name: __t.string(),
   choice: __t.u8(),
   create: __t.bool(),
+  level: __t.u8(),
 };

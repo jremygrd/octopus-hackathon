@@ -1,3 +1,4 @@
+import { difficulties } from './difficulty.ts'
 import { visible } from './vision.ts'
 import { equipment } from './equipment.ts'
 import {
@@ -528,7 +529,9 @@ function fight(m: Match, e: Entity, walls: Disk[]) {
     damage * (shield ? 1 - equipment[enemy.team].reduction / 100 : 1),
   )
 }
-function bot(m: Match, team: number, h: Entity) {
+function bot(m: Match, team: number, h: Entity, level: number) {
+  const profile = difficulties[level]
+  const seconds = m.step / ticks
   const own = m.entities.filter((e) => e.team === team)
   const issue = (
     units: Entity[],
@@ -579,10 +582,13 @@ function bot(m: Match, team: number, h: Entity) {
       )[0]
     if (index !== undefined) issue([u], 'mine', '', h, index)
   }
-  if (!h.queue.length && own.filter((u) => u.kind === 'worker').length < 3)
+  if (
+    !h.queue.length &&
+    own.filter((u) => u.kind === 'worker').length < profile.workers
+  )
     issue([h], 'train', 'worker')
   const factory = own.find((e) => e.kind === 'factory' && e.mode !== 'site')
-  if (factory && !factory.queue.length)
+  if (factory && !factory.queue.length && seconds % profile.recruit === 0)
     issue(
       [factory],
       'train',
@@ -596,19 +602,24 @@ function bot(m: Match, team: number, h: Entity) {
     m.entities.find((e) => e.kind === 'hq' && e.team !== team)
   if (
     target &&
-    m.step >= 60 * ticks &&
-    m.step % (20 * ticks) === 0 &&
+    seconds >= profile.first &&
+    (seconds - profile.first) % profile.period === 0 &&
     army.length
   )
-    issue(army.slice(0, 5), 'advance', '', m.board.nodes[target.team])
+    issue(
+      army.slice(0, profile.wave),
+      'advance',
+      '',
+      m.board.nodes[target.team],
+    )
 }
-export function step(m: Match) {
+export function step(m: Match, level = 0) {
   if (m.phase !== 'playing') return
   m.step++
   const hqs = m.entities.filter((e) => e.kind === 'hq')
   if (m.step % ticks === 0)
     for (const h of hqs)
-      if (m.players[h.team].owner === 'bot') bot(m, h.team, h)
+      if (m.players[h.team].owner === 'bot') bot(m, h.team, h, level)
   const walls = obstacles(m)
   for (const e of m.entities.slice()) {
     e.shot = 0

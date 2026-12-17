@@ -29,4 +29,6 @@ export default __t.row({
   phase: __t.string(),
   step: __t.u32(),
   winner: __t.i8(),
+  level: __t.u8(),
+  isHost: __t.bool().name("is_host"),
 });

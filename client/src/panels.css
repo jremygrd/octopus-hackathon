@@ -1,0 +1,178 @@
+#openRanks {
+  position: absolute;
+  right: 4%;
+  top: 4%;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: var(--ink);
+  color: var(--milk);
+  border-bottom: 3px solid #cf9642;
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - 9px),
+    calc(100% - 9px) 100%,
+    0 100%
+  );
+}
+#openRanks svg,
+#roomLevel,
+#podium strong {
+  color: var(--gold);
+}
+#roomLevel {
+  display: block;
+  margin-top: 16px;
+}
+#openRanks:hover {
+  background: var(--steel);
+}
+.playing #openRanks,
+#app:has(#podium:not([hidden])) #openRanks {
+  display: none;
+}
+.panel {
+  width: min(94vw, 560px);
+  max-width: 100%;
+  max-height: 92dvh;
+  color: var(--milk);
+  background: linear-gradient(140deg, #213f51, #101f2a);
+  border: 1px solid #638497;
+  border-top: 3px solid var(--gold);
+  padding: clamp(16px, 3vw, 28px);
+  box-shadow:
+    inset 0 0 0 4px #0f2332,
+    0 15px 70px #0006;
+}
+.panel::backdrop {
+  background: #06151fc2;
+}
+.panel h2 {
+  font-size: 32px;
+}
+.panel .primary {
+  margin: 18px 0 0;
+}
+.panel p + p {
+  margin-top: 6px;
+}
+#settings {
+  width: min(94vw, 410px);
+}
+#settings fieldset {
+  border: 0;
+  margin: 20px 0 12px;
+  padding: 0;
+}
+#settings legend,
+.standings th {
+  color: #a7c7d7;
+  font: 700 14px var(--title);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+#levels {
+  display: flex;
+  gap: 5px;
+  margin-top: 8px;
+}
+#levels button {
+  transition: scale 0.12s;
+  flex: 1;
+  padding-inline: 5px;
+}
+#levels [aria-pressed='true'] {
+  background: var(--gold);
+  color: var(--ink);
+  opacity: 1;
+}
+#levelDetails {
+  color: var(--milk);
+}
+#replay,
+#allRanks {
+  width: 100%;
+  margin-top: 16px;
+}
+#podium {
+  margin-top: 24px;
+}
+#rankingList,
+#rankingSummary {
+  margin-top: 13px;
+  overflow: auto;
+  max-height: 50dvh;
+  font-size: 15px;
+}
+.standings {
+  width: 100%;
+  border-spacing: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.standings th {
+  position: sticky;
+  top: 0;
+  background: #112533;
+  padding: 9px 5px;
+}
+.standings td {
+  padding: 11px 5px;
+  border-bottom: 1px solid #416074;
+}
+.standings :is(td, th):nth-child(2) {
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.standings :is(td, th):first-child {
+  text-align: center;
+  padding-inline: 9px;
+}
+.standings td:first-child,
+.standings td:nth-child(3) {
+  color: var(--gold);
+  font: 700 18px var(--title);
+}
+.standings td:last-child {
+  white-space: nowrap;
+}
+.standings .mine {
+  background: #25505b;
+  box-shadow: inset 3px 0 #79eeeb;
+}
+.standings small {
+  font: 700 13px var(--title);
+  color: #8bffef;
+  text-transform: uppercase;
+  margin-left: 6px;
+}
+@media (min-width: 481px) {
+  #rankingList :is(th, td):nth-child(n + 3) {
+    padding-inline: 12px;
+  }
+}
+@media (max-width: 1050px) {
+  #sector {
+    display: none;
+  }
+}
+@media (min-width: 741px) and (max-width: 880px) {
+  #brand {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .standings th {
+    letter-spacing: 0;
+    font-size: 12px;
+  }
+  .standings td {
+    font-size: 13px;
+  }
+  .standings :is(td, th):first-child {
+    padding-inline: 4px;
+  }
+}

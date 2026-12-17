@@ -8,7 +8,7 @@ const browser = await chromium.launch({
 const issues = []
 const url = process.env.SURGE_URL || 'http://127.0.0.1:5173/'
 const page = async (target = url) => {
-  const p = await browser.newPage({ viewport: { width: 1360, height: 840 } })
+  const p = await browser.newPage({ locale: 'fr-FR', viewport: { width: 1360, height: 840 } })
   p.setDefaultTimeout(11000)
   p.on('pageerror', (e) => {
     issues.push(e)
@@ -31,6 +31,22 @@ const shot = async (p, id) => {
 try {
   const a = await page()
   await shot(a, 'home')
+  assert.equal(await a.textContent('#brand'), 'Unplug your enemies')
+  await a.click('#openRanks')
+  await a.waitForFunction(
+    () =>
+      !document
+        .querySelector('#rankingList')
+        .textContent.includes('Chargement'),
+  )
+  assert.doesNotMatch(await a.innerText('#rankingList'), /indisponible/i)
+  await shot(a, 'ranks')
+  await a.keyboard.press('Escape')
+  await a.click('#lobbySettings')
+  assert.match(await a.innerText('#levels [aria-pressed=true]'), /facile/i)
+  await a.click('#levels button:last-child')
+  await shot(a, 'settings')
+  await a.click('#settings .primary')
   for (const [seat, kit] of [
     [0, 'Bastion'],
     [1, 'Bélier'],
@@ -112,6 +128,7 @@ try {
   await shot(a, 'lesson-raid')
   await a.waitForSelector('#result:visible', { timeout: 18000 })
   assert.match(await a.innerText('#win'), /Victoire/i)
+  assert.equal(await a.locator('#podium:visible').count(), 0)
   await shot(a, 'win')
   await a.click('#nextLesson')
   await task('worker')
@@ -139,6 +156,8 @@ try {
   )
   await a.click('#create')
   await a.waitForSelector('#room:visible')
+  await a.waitForSelector('#roomLevel:visible')
+  assert.match(await a.textContent('#roomLevel'), /Difficile/)
   const code = await a.innerText('#room')
   console.log('Salon', code)
   const b = await page(),
@@ -158,8 +177,23 @@ try {
     () => !document.querySelector('#seats').innerText.includes('Disponible'),
   )
   console.log('3 factions synchronisées')
+  await b.waitForFunction(() =>
+    document.querySelector('#roomLevel').textContent.includes('Difficile'),
+  )
+  await b.click('#lobbySettings')
+  assert.equal(await b.locator('#levels button:disabled').count(), 3)
+  await b.keyboard.press('Escape')
   await a.click('#start')
   for (const p of [a, b, c]) await p.waitForSelector('#hud:visible')
+  await b.click('#hudSettings')
+  await a.click('#hudSettings')
+  await a.click('#levels button:nth-child(2)')
+  await b.waitForSelector('#levels button:nth-child(2)[aria-pressed=true]')
+  await b.keyboard.press('Escape')
+  await a.keyboard.press('Escape')
+  console.log(
+    'Niveau par défaut, choix de l’hôte et réglages synchronisés en partie',
+  )
   await a.click('#help')
   await a.waitForSelector('#guide[open]')
   await a.click('#guideClose')
@@ -415,11 +449,41 @@ try {
   await shot(a, 'raid')
   await a.setViewportSize({ width: 390, height: 844 })
   await shot(a, 'mobile')
+  if (process.env.SURGE_FINISH) {
+    await a.setViewportSize({ width: 1360, height: 840 })
+    await a.keyboard.press('Space')
+    await a.waitForTimeout(500)
+    await clickEntity(factory)
+    await a.click('.order[data-icon=scout]', { clickCount: 5 })
+    await b.waitForSelector(target, { state: 'detached', timeout: 85000 })
+    await a.keyboard.press('F2')
+    const north = my - (size * 176) / 512
+    await a.mouse.click(mx, north, { button: 'right' })
+    await a.waitForSelector('#result:visible', { timeout: 100000 })
+    await a.waitForSelector('#rankingSummary .mine')
+    assert.match(await a.innerText('#win'), /Victoire/i)
+    assert.equal(
+      await a.innerText('#rankingSummary .mine td:nth-child(3)'),
+      '1',
+    )
+    await shot(a, 'victory-global')
+    await a.click('#allRanks')
+    await shot(a, 'global')
+    await a.keyboard.press('Escape')
+    console.log('Victoire et classement global vérifiés')
+  }
   for (const p of [c, b, a]) {
-    await p.click('#hud .exit')
-    await p.click('#leave')
+    if (process.env.SURGE_FINISH) await p.click('#result .exit')
+    else {
+      await p.click('#hud .exit')
+      await p.click('#leave')
+    }
     await p.waitForSelector('#setup:visible')
   }
+  await a.click('#openRanks')
+  await a.waitForSelector('#rankingList .mine')
+  assert.equal(await a.innerText('#rankingList .mine td:nth-child(4)'), '1')
+  await shot(a, 'lobby-global')
   assert.equal(issues.length, 0)
 } finally {
   await browser.close()

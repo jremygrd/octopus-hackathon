@@ -7,7 +7,7 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ef662e' d='M17 0 3 19h11l-2 13 17-20H18z'/%3E%3C/svg%3E"
     />
-    <title>Surge · La guerre des concessions</title>
+    <title>Surge · Unplug your enemies</title>
     <meta name="theme-color" content="#172936" />
   </head>
   <body>
@@ -15,9 +15,30 @@
       <section id="field">
         <header>
           <h1>SU<span>R</span>GE</h1>
-          <div id="brand" data-i18n="page.brand">Guerre des concessions</div>
+          <div id="brand" data-i18n="page.brand">Unplug your enemies</div>
           <span id="sector">SECTEUR 101</span>
         </header>
+        <button
+          id="openRanks"
+          aria-haspopup="dialog"
+          aria-controls="leaderboard"
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M6 3h12v5c0 9-12 9-12 0zM6 5H2q0 7 6 7m10-7h4q0 7-6 7m-4 3v5m-5 1h10"
+            />
+          </svg>
+          <span data-i18n="ranking.open">Classement</span>
+        </button>
         <div id="sky">
           <canvas
             id="terrain"
@@ -51,12 +72,11 @@
         <div id="connection">
           <i></i><span data-i18n="net.connecting">Connexion au réseau…</span
           ><button
-            id="film"
-            title="Revoir la cinématique d’ouverture"
-            data-i18n-title="lobby.introTip"
-            data-i18n="lobby.intro"
+            id="lobbySettings"
+            aria-haspopup="dialog"
+            aria-controls="settings"
           >
-            Intro　▷</button
+            ⚙ <span data-i18n="settings.title">Réglages</span></button
           ><button
             id="learn"
             title="S’entraîner en solo sans créer de salon"
@@ -116,6 +136,7 @@
             un éclaireur explorer les zones d’ombre. Clic gauche pour
             sélectionner, clic droit pour donner un ordre.
           </p>
+          <strong id="roomLevel"></strong>
           <button id="start" class="primary" data-i18n="lobby.start">Lancer la partie　→</button>
           <button class="exit link" data-i18n="lobby.leave">
             Quitter le salon
@@ -125,6 +146,17 @@
           <label data-i18n="result.title">Fin de concession</label>
           <h2 id="win"></h2>
           <p id="scores"></p>
+          <section id="podium" hidden>
+            <strong data-i18n="ranking.title">Classement global</strong>
+            <div id="rankingSummary" aria-live="polite"></div>
+            <button
+              id="allRanks" data-i18n="ranking.all"
+              aria-haspopup="dialog"
+              aria-controls="leaderboard"
+            >
+              Voir tout le classement →
+            </button>
+          </section>
           <button
             id="nextLesson"
             class="primary"
@@ -202,24 +234,26 @@
                 <path class="on" d="M16 8q3 4 0 8m3-11q6 7 0 14" />
               </svg></button
             ><button
-              id="replay"
-              title="Revoir la cinématique d’ouverture. La mission solo se met en pause, une partie multijoueur continue."
-              aria-label="Revoir la cinématique d’ouverture"
-              data-i18n-title="hud.replayTip"
-              data-i18n-aria-label="hud.replay"
+              id="hudSettings" data-i18n-title="settings.title" data-i18n-aria-label="settings.title"
+              aria-haspopup="dialog"
+              aria-controls="settings"
+              title="Réglages"
+              aria-label="Réglages"
             >
               <svg
-                width="20"
-                height="20"
+                width="21"
+                height="21"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                stroke-width="2"
+                stroke-width="1.8"
                 stroke-linejoin="round"
                 aria-hidden="true"
               >
-                <rect x="3" y="5" width="18" height="14" rx="2" />
-                <path d="M10 9v6l5-3z" fill="currentColor" />
+                <path
+                  d="M10 2h4l.6 2.6 2.1 1.2 2.6-.7 2 3.5-2 2v2.8l2 2-2 3.5-2.6-.7-2.1 1.2L14 22h-4l-.6-2.6-2.1-1.2-2.6.7-2-3.5 2-2v-2.8l-2-2 2-3.5 2.6.7 2.1-1.2z"
+                />
+                <circle cx="12" cy="12" r="3.3" />
               </svg></button
             ><button
               class="exit"
@@ -364,6 +398,26 @@
       </section>
       <output id="message" role="status" hidden></output>
     </main>
+    <dialog id="settings" class="panel" aria-labelledby="settingsTitle">
+      <h2 id="settingsTitle" data-i18n="settings.title">Réglages</h2>
+      <fieldset>
+        <legend data-i18n="settings.difficulty">Niveau de l’IA</legend>
+        <div id="levels"></div>
+      </fieldset>
+      <p id="levelDetails"></p>
+      <p id="levelAccess" role="status"></p>
+      <button id="replay" data-i18n="hud.replay">Revoir la cinématique ▷</button>
+      <form method="dialog"><button class="primary" data-i18n="settings.close">Fermer</button></form>
+    </dialog>
+    <dialog id="leaderboard" class="panel" aria-labelledby="rankingTitle">
+      <h2 id="rankingTitle" data-i18n="ranking.title">Classement global</h2>
+      <p data-i18n="ranking.info">
+        Tous les salons · Victoires, puis taux de victoire. Les missions
+        d’entraînement sont hors classement.
+      </p>
+      <div id="rankingList" aria-live="polite"></div>
+      <form method="dialog"><button class="primary" data-i18n="settings.close">Fermer</button></form>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
