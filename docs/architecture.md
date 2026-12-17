@@ -96,3 +96,9 @@ Tune practice sizes and bot reaction settings in `client/src/practice.json`. Run
 Free-for-all repeats the same sector around the center for every player. Energy sources rotate together every 30 seconds. Each pilot has the same unobstructed distance from home to the nearest source. Personal bonuses still spawn randomly.
 
 In Siege, the center line carries three sources, or five from 16 players. The terrain is mirrored. Each base connects to three indestructible relays behind it. Their icons and colors match the HUD and radar. Only the core takes building damage.
+
+## Power Rush on phones
+
+Power Rush uses the Octopus model for all pilots. Siege assigns alternating blue and pink sides. Free-for-all highlights the local pilot in blue and all rivals in pink. Strategy keeps its company picker.
+
+Open the deployed game, create a room and scan the QR with a second device. The QR, copy and share buttons use the same room URL. A localhost URL only works on the host computer. Touch controls track each thumb independently. Tap the right stick for quick aim, drag and release for a directed shot, or return to center to cancel. Coarse pointers use a lower render resolution without dynamic shadows.

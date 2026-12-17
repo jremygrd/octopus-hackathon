@@ -104,29 +104,34 @@ function beam(g: T.Group, c: number, a: number[], b: number[], r: number) {
     7,
   ).quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir.normalize())
 }
-function rotor(g: T.Group, x: number, z: number, s: number) {
+function rotor(g: T.Group, x: number, z: number, s: number, paint = colors[2]) {
   const mast = group(g, x, 0, z)
   mast.scale.setScalar(s)
   drum(mast, steel, 0, 0.7, 0, 2, 1.4)
   drum(mast, ivory, 0, 10, 0, 1, 19, 0.52)
-  drum(mast, colors[2], 0, 6, 0, 1, 2)
+  drum(mast, paint, 0, 6, 0, 1, 2)
   const hub = new T.Group()
   for (let i = 0; i < 3; i++) {
     const a = group(hub)
     a.rotation.z = (Math.PI * 2 * i) / 3 + 0.3
     box(a, ivory, 0, 4.4, 0, 1.2, 8, 0.35).rotation.z = -0.09
-    box(a, colors[2], 0.42, 8.5, 0, 1, 2, 0.36)
+    box(a, paint, 0.42, 8.5, 0, 1, 2, 0.36)
   }
   box(hub, steel, 0, 0, -0.8, 2, 2, 3)
-  box(hub, colors[2], 0, 0, 0.4, 1.5, 1.5, 1)
+  box(hub, paint, 0, 0, 0.4, 1.5, 1.5, 1)
   bake(hub)
   hub.position.set(x, 19 * s, z + s)
   hub.scale.setScalar(s)
   return hub
 }
-export function base(g: T.Group, i: number, plants: number, armed: boolean) {
-  const c = colors[i],
-    body = group(g),
+export function base(
+  g: T.Group,
+  i: number,
+  plants: number,
+  armed: boolean,
+  c = colors[i],
+) {
+  const body = group(g),
     fans: T.Group[] = []
   body.rotation.y = i === 1 ? -0.53 : 0.48
   drum(body, steel, 0, 0.6, 0, 11, 1.2, 11, 10)
@@ -134,7 +139,7 @@ export function base(g: T.Group, i: number, plants: number, armed: boolean) {
     drum(body, c, 0, 4, 0, 10, 6, 10)
     drum(body, black, 0, 7, 0, 10.3, 1)
     drum(body, c, 0, 9.5, 0, 10, 4, 8)
-    drum(body, 0xfc66b6, 0, 12.5, 0, 8, 2, 4.5)
+    drum(body, c === colors[2] ? 0xfc66b6 : c, 0, 12.5, 0, 8, 2, 4.5)
     drum(body, black, 0, 13.7, 0, 3.8, 0.5)
     drum(body, glass, 0, 14, 0, 2.4, 0.4)
     for (let j = 0; j < 8; j++) {
@@ -147,7 +152,7 @@ export function base(g: T.Group, i: number, plants: number, armed: boolean) {
       box(arm, glass, 0, 9.6, 9.45, 3, 0.38, 0.4)
     }
     for (let j = 0; j < plants; j++)
-      fans.push(rotor(g, -13 + 10 * j, -10 - j * 2, 1.05 - 0.13 * j))
+      fans.push(rotor(g, -13 + 10 * j, -10 - j * 2, 1.05 - 0.13 * j, c))
   } else if (i === 0) {
     for (const x of [-5, 5]) {
       drum(body, c, x, 3, 0, 5.4, 6, 4)
@@ -294,8 +299,7 @@ function rig(g: T.Group) {
       4 + (i % 2),
     )
 }
-export function truck(g: T.Group, i: number, armor: boolean) {
-  const c = colors[i]
+export function truck(g: T.Group, i: number, armor: boolean, c = colors[i]) {
   for (const x of [-2, 2])
     for (const z of [-2.4, 2.4]) {
       drum(g, black, x, 1.1, z, 1.4, 1.35).rotation.z = Math.PI / 2

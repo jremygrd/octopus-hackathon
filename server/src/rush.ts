@@ -181,7 +181,6 @@ function rotateSources(m: Race, cycle: number) {
   m.nodes = m.nodes.map((_, i) => polar(i * turn + offset, r))
 }
 export const perks = ['Turbo', 'Blindage', 'Rafale']
-export const sides = ['Bleus', 'Orange']
 export function powered(m: Race, side: number, kind: number) {
   return m.relays.some(
     (r) => r.side === side && r.kind === kind && r.energy >= c.relayCost,

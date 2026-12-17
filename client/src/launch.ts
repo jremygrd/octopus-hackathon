@@ -1,3 +1,4 @@
+import { paint } from './rushColors'
 import '@fontsource/barlow-condensed/latin-700.css'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource/barlow/latin-500.css'
@@ -31,6 +32,6 @@ const draw = portraits(renderer)
 const images = app.querySelectorAll('img')
 images[0].src = draw(0, 'hq')
 images[1].src = draw(0, 'worker')
-images[2].src = draw(2, 'tank')
-images[3].src = draw(1, 'tank')
+images[2].src = draw(2, 'tank', paint[0])
+images[3].src = draw(2, 'tank', paint[1])
 renderer.dispose()

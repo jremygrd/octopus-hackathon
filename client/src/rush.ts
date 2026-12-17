@@ -1,3 +1,4 @@
+import { sides, tint } from './rushColors'
 import '@fontsource/barlow-condensed/latin-700.css'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource/barlow/latin-500.css'
@@ -14,7 +15,6 @@ import {
   readyCells,
   armed,
   perks,
-  sides,
   layout,
   type Race,
   type Pilot,
@@ -39,8 +39,12 @@ app.innerHTML = `
 <div id="setup">
 <div class="trio" id="modes"><button id="solo">Chacun pour soi</button><button id="siege">Siège · 2 équipes</button></div>
 <h2 id="title">La course au courant</h2>
-<p id="rules">Rapporte ${c.target} batteries à ton QG. Vole-les aux bases adverses ou récupère celles des pilotes KO. Les buissons te cachent mais réduisent ta vision.</p>
-<div id="choices" class="trio"><button class="c0">EDF</button><button class="c1">Total</button><button class="c2">Octopus</button></div>
+<p id="rules"></p>
+<p id="teams"><b style="color:${tint[0]}">● Bleus</b>　/　<b style="color:${tint[1]}">● Roses</b> · Équipe attribuée automatiquement</p>
+<details id="guide"><summary>Comment jouer ?</summary>
+<p id="detail"></p>
+<p>Roule sur les batteries pour en porter jusqu’à ${c.capacity}. Un KO fait tomber ta cargaison. Réapparition après ${c.respawn} s. Les buissons te cachent et réduisent ta vision. Les bonus améliorent temporairement la vitesse, le blindage ou la cadence.</p>
+<p id="controls"></p></details>
 <label for="nick">Indicatif</label><input id="nick" placeholder="Ton pseudo" maxlength="18">
 <div id="training"><select id="size" aria-label="Taille de la partie"></select><button id="bots">Jouer avec IA　→</button></div>
 <button class="primary" id="create" disabled>Créer un salon　→</button>
@@ -49,7 +53,7 @@ app.innerHTML = `
 </div>
 <div id="room" hidden>
 <h2 id="format"></h2><p id="mission"></p><label>Scanne pour rejoindre</label><h2 id="pin"></h2>
-<canvas id="qr"></canvas><button class="link" id="copy">Copier le lien</button>
+<canvas id="qr"></canvas><button class="link" id="share" hidden>Partager</button><button class="link" id="copy">Copier le lien</button>
 <strong id="count"></strong><p id="names"></p>
 <button id="start" class="primary">Lancer la course　→</button>
 <p id="wait">En attente du départ…</p>
@@ -61,7 +65,7 @@ app.innerHTML = `
 <button id="pause" hidden aria-label="Pause">Ⅱ</button><button id="sound" aria-pressed="false" title="Activer les sons">♫</button><button id="exit" aria-label="Quitter">×</button></div>
 <div id="top"></div><div id="upgrades" hidden><div>Relais indestructibles · derrière le QG</div>${perks.map((name, i) => `<span style="color:${relayColors[i]}">${relayIcons[i]} ${name} <b id="progress${i}"></b><small>${relayEffects[i]}</small></span>`).join('')}</div><div id="buff" hidden></div><div id="hint"><div id="goal"></div><span id="action"></span></div>
 <div id="keys">ZQSD / WASD ou flèches　·　Souris pour viser　·　Clic pour tirer</div>
-<div id="move" class="stick">Rouler</div><div id="fire" class="stick">Tirer</div>
+<div id="move" class="stick" aria-label="Déplacement">✥</div><div id="fire" class="stick" aria-label="Viser et tirer">◎</div>
 <div id="paused" hidden>Pause · <button id="resume">Reprendre</button> <button id="restart">Rejouer</button></div>
 <div id="end" hidden><label>Fin de la course</label><h2 id="winner"></h2><ol id="results"></ol><button id="replay" hidden>Rejouer avec IA</button><button id="again" class="primary">Retour aux salons</button></div>
 </section><output id="message" hidden></output>`
@@ -79,27 +83,20 @@ const render = field(
 const sound = sounds()
 const demo = race(Math.random)
 for (let i = 0; i < 9; i++) {
-  enter(demo, String(i), 'Pilote', i % 3)
+  enter(demo, String(i), 'Pilote', 2)
 }
-let team = 2,
-  owner = '',
+let owner = '',
   code = '',
   match: Race | undefined,
   me: Pilot | undefined,
   aim = 0
-function choose(n: number) {
-  team = n
-  document.querySelectorAll('#choices button').forEach((el, i) => {
-    el.setAttribute('aria-pressed', String(i === n))
-    ;(el as HTMLButtonElement).onclick = () => choose(i)
-  })
-}
-choose(team)
 const params = new URLSearchParams(location.search)
 const size = $('size') as HTMLSelectElement
 let local: ReturnType<typeof practice> | undefined
 let paused = false
-const soloRules = $('rules').textContent
+$('controls').textContent = matchMedia('(pointer: coarse)').matches
+  ? 'Pouce gauche pour rouler. À droite, touche pour viser automatiquement ou glisse pour viser puis relâche pour tirer. Reviens au centre pour annuler.'
+  : 'ZQSD, WASD ou flèches pour rouler. Vise à la souris et clique pour tirer.'
 function mode(siege: boolean) {
   const selected = Number(size.value || params.get('bots'))
   size.replaceChildren(
@@ -125,9 +122,13 @@ function mode(siege: boolean) {
   $('solo').setAttribute('aria-pressed', String(!siege))
   $('siege').setAttribute('aria-pressed', String(siege))
   $('title').textContent = siege ? 'Siège du réseau' : 'La course au courant'
-  $('rules').textContent = siege
-    ? 'Ramasse les batteries au centre. Dépose deux batteries par relais derrière ton QG. Ces relais sont indestructibles. Active deux améliorations pour attaquer le QG adverse.'
-    : soloRules
+  $('teams').hidden = !siege
+  $('rules').textContent = goalText(siege) + '. ' + instructions(siege)
+  $('detail').textContent = siege
+    ? 'Les relais sont indestructibles. Turbo augmente la vitesse de 20 %, Blindage ajoute 1 PV et Rafale réduit le temps de recharge de 25 %. Le troisième relais est facultatif. Le QG a ' +
+      c.coreHp +
+      ' PV.'
+    : 'Ton char est bleu, tous tes adversaires sont roses. Reste sur un QG adverse pour voler une batterie toutes les 1,5 s. Seules les batteries déposées comptent pour la victoire.'
   $('legend').textContent = siege
     ? 'ϟ Siège　 /　 2 – 30 pilotes'
     : 'ϟ Chacun pour soi　 /　 1 – 30 pilotes　 /　5 min'
@@ -207,7 +208,7 @@ async function join(create: boolean) {
     await conn.reducers.rushJoin({
       code: room,
       name,
-      team,
+      team: 2,
       create,
       siege: demo.siege,
     })
@@ -221,6 +222,19 @@ async function join(create: boolean) {
 }
 $('create').onclick = () => join(true)
 $('join').onclick = () => join(false)
+if (typeof navigator.share === 'function') {
+  $('share').hidden = false
+  $('share').onclick = async () => {
+    try {
+      await navigator.share({
+        title: 'Power Rush · ' + code,
+        url: location.href,
+      })
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) error(e)
+    }
+  }
+}
 $('copy').onclick = async () => {
   try {
     await navigator.clipboard.writeText(location.href)
@@ -261,6 +275,8 @@ function displayRace(m: Race) {
     else if (p.load > me.load || p.bank > me.bank) sound('ore')
   }
   if (m.phase === 'live' && (!me || match?.phase !== 'live')) {
+    aim = p.angle
+    $('clock').style.color = m.siege ? tint[p.side] : ''
     briefing.show(
       m.siege ? 'Siège · ' + sides[p.side] : 'Chacun pour soi',
       goalText(m.siege),
@@ -277,6 +293,7 @@ function displayRace(m: Race) {
   $('race').hidden = ready
   app.classList.toggle('racing', !ready)
   if (ready) {
+    $('format').style.color = m.siege ? tint[p.side] : ''
     $('mission').textContent =
       goalText(m.siege) +
       ' · ' +
@@ -439,6 +456,7 @@ let firing = false,
 onkeydown = (e) => keys.add(e.code)
 onkeyup = (e) => keys.delete(e.code)
 onblur = () => {
+  resetPads.forEach((reset) => reset())
   keys.clear()
   firing = tap = false
   x = y = 0
@@ -449,7 +467,7 @@ function playSolo() {
   code = 'IA'
   const name = input('nick').value.trim()
   if (name) localStorage.rushNick = name
-  local = practice(demo.siege, Number(size.value), name, team)
+  local = practice(demo.siege, Number(size.value), name)
   $('pause').hidden = $('replay').hidden = false
   $('again').textContent = 'Changer de mode'
   $('hint').hidden = $('end').hidden = $('paused').hidden = true
@@ -470,6 +488,7 @@ function pause() {
   paused = !paused
   $('paused').hidden = !paused
   $('pause').textContent = paused ? '▶' : 'Ⅱ'
+  resetPads.forEach((reset) => reset())
   keys.clear()
   firing = tap = false
   x = y = 0
@@ -495,40 +514,91 @@ $('arena').onpointerdown = (e) => {
 onpointerup = (e) => {
   if (e.pointerType === 'mouse') firing = false
 }
+let aiming = false
+function quickAim(m: Race, p: Pilot) {
+  const targets = m.pilots.filter(
+    (q) =>
+      q !== p &&
+      !q.wait &&
+      !q.hidden &&
+      !q.shield &&
+      (!m.siege || q.side !== p.side),
+  )
+  const candidates =
+    m.siege && armed(m, p.side) ? [...targets, m.cores[1 - p.side]] : targets
+  const closest = candidates
+    .filter((q) => dist(p, q) <= c.bulletLife * c.bulletSpeed)
+    .sort((a, b) => dist(p, a) - dist(p, b))[0]
+  if (closest) aim = Math.atan2(closest.x - p.x, closest.y - p.y)
+}
+const resetPads: (() => void)[] = []
 for (const id of ['move', 'fire']) {
   const pad = $(id)
+  let pointer: number | undefined,
+    dragged = false
+  let cx = 0,
+    cy = 0,
+    radius = 0
   function drag(e: PointerEvent) {
-    const b = pad.getBoundingClientRect(),
-      dx = e.clientX - b.left - b.width / 2,
-      dy = e.clientY - b.top - b.height / 2
+    const dx = e.clientX - cx,
+      dy = e.clientY - cy
     const length = Math.hypot(dx, dy)
-    const radius = b.width * 0.33
     const ratio = radius / Math.max(radius, length)
     pad.style.setProperty('--x', dx * ratio + 'px')
     pad.style.setProperty('--y', dy * ratio + 'px')
     if (id === 'move') {
-      const r = length < 5 ? Infinity : Math.max(radius, length)
+      const r = length < 4 ? Infinity : Math.max(radius, length)
       x = dx / r
       y = dy / r
     } else {
       mouse = undefined
-      if (length > 5) aim = Math.atan2(dx, dy / 0.8)
-      firing = true
+      aiming = length > 9
+      if (aiming) {
+        dragged = true
+        aim = Math.atan2(dx, dy / 0.8)
+      }
     }
   }
-  pad.onpointerdown = (e) => {
-    pad.setPointerCapture(e.pointerId)
-    drag(e)
-    if (id === 'fire') tap = true
-  }
-  pad.onpointermove = (e) => {
-    if (pad.hasPointerCapture(e.pointerId)) drag(e)
-  }
-  pad.onlostpointercapture = () => {
+  function reset() {
+    pointer = undefined
     pad.style.removeProperty('--x')
     pad.style.removeProperty('--y')
     if (id === 'move') x = y = 0
-    else firing = false
+    else aiming = false
+  }
+  resetPads.push(reset)
+  pad.onpointerdown = (e) => {
+    if (!active() || pointer !== undefined) return
+    pointer = e.pointerId
+    pad.setPointerCapture(pointer)
+    const b = pad.getBoundingClientRect()
+    radius = b.width * 0.32
+    cx = id === 'move' ? b.left + b.width / 2 : e.clientX
+    cy = id === 'move' ? b.top + b.height / 2 : e.clientY
+    dragged = false
+    drag(e)
+  }
+  pad.onpointermove = (e) => {
+    if (pointer === e.pointerId) drag(e)
+  }
+  pad.onpointerup = (e) => {
+    if (pointer !== e.pointerId) return
+    drag(e)
+    if (
+      id === 'fire' &&
+      active() &&
+      match &&
+      me &&
+      !me.wait &&
+      (!dragged || aiming)
+    ) {
+      if (!dragged) quickAim(match, me)
+      tap = true
+    }
+    reset()
+  }
+  pad.onpointercancel = pad.onlostpointercapture = (e) => {
+    if (pointer === e.pointerId) reset()
   }
 }
 const pressed = (...codes: string[]) => Number(codes.some((k) => keys.has(k)))
@@ -560,7 +630,7 @@ setInterval(() => {
 }, 1000 / c.hz)
 function frame() {
   const { dx, dy } = movement()
-  const origin = render(match ?? demo, me, aim, dx, dy)
+  const origin = render(match ?? demo, me, aim, dx, dy, aiming)
   if (mouse && origin)
     aim = Math.atan2(mouse.x - origin.x, (mouse.y - origin.y) / 0.8)
   requestAnimationFrame(frame)

@@ -1,3 +1,4 @@
+import { paint, tint } from './rushColors'
 import * as T from 'three'
 import { group, planet, base, truck } from './models'
 import {
@@ -18,8 +19,9 @@ export const relayIcons = ['»', '◆', '✹']
 export const relayColors = ['#beff65', '#80eaff', '#ff9cdf']
 export const relayEffects = ['+20 % vitesse', '+1 PV', '−25 % recharge']
 export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
-  const gl = new T.WebGLRenderer({ canvas, alpha: true, antialias: true })
-  gl.shadowMap.enabled = true
+  const mobile = matchMedia('(pointer: coarse)').matches
+  const gl = new T.WebGLRenderer({ canvas, alpha: true, antialias: !mobile })
+  gl.shadowMap.enabled = !mobile
   gl.shadowMap.type = T.PCFSoftShadowMap
   const scene = new T.Scene(),
     camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 1400)
@@ -137,7 +139,6 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   pack.add(battery)
   const dropped = pack.clone()
   ring(dropped, 7, 0xffab29)
-  const tint = ['#71caff', '#ff9468']
   const perksColor = ['#96ff72', '#8abaff', '#ff92ef']
   const pickups = perksColor.map((color) => {
     const g = new T.Group()
@@ -187,7 +188,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       const line = new T.Line(
         path,
         new T.LineDashedMaterial({
-          color: relay.side ? 0xba431f : 0x165ca1,
+          color: paint[relay.side],
           dashSize: 3,
           gapSize: 1.6,
         }),
@@ -236,9 +237,9 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     ink.fillText(label, x, y + 5)
   }
   function radar(m: Race, me: Pilot) {
-    const r = Math.min(w * 0.135, 91)
+    const r = Math.min(w * 0.135, h * 0.13, 91)
     ink.save()
-    ink.translate(w - r - 12, r + 80)
+    ink.translate(w - r - 12, r + (h < 520 ? 54 : 80))
     ink.fillStyle = '#112a3def'
     ink.beginPath()
     ink.arc(0, 0, r, 0, 7)
@@ -292,13 +293,13 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     for (const p of m.pilots) {
       dot(
         p.home,
-        m.siege ? tint[p.side] : p === me ? '#ffcd53' : '#f67b5e',
+        m.siege ? tint[p.side] : p === me ? '#ffcd53' : tint[1],
         p === me ? 5 : 3,
       )
       if (!p.wait && !p.hidden)
         dot(
           p,
-          p === me ? 'white' : m.siege ? tint[p.side] : '#dfadad',
+          p === me ? 'white' : m.siege ? tint[p.side] : tint[1],
           p === me ? 3.5 : 1.6,
         )
     }
@@ -310,6 +311,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     aim: number,
     dx: number,
     dy: number,
+    aiming: boolean,
   ) => {
     if (!canvas.clientWidth || !canvas.clientHeight) return
     const now = performance.now(),
@@ -324,7 +326,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     if (w !== canvas.clientWidth || h !== canvas.clientHeight) {
       w = canvas.clientWidth
       h = canvas.clientHeight
-      const d = Math.min(devicePixelRatio, 1.6)
+      const d = Math.min(devicePixelRatio, mobile ? 1.25 : 1.6)
       gl.setPixelRatio(d)
       gl.setSize(w, h, false)
       overlay.width = w * d
@@ -395,28 +397,19 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         const hq = group(scene, p.home.x, 0, p.home.y),
           tank = group(scene, p.x, 0, p.y)
         const body = group(hq, 0, 0, -10)
-        const fans = base(body, m.siege ? p.side : p.team, 2, true)
+        const color = paint[m.siege ? p.side : p === me ? 0 : 1]
+        const fans = base(body, 2, 2, true, color)
         body.scale.setScalar(0.53)
-        ring(
-          hq,
-          c.range,
-          m.siege
-            ? p.side
-              ? 0xff6822
-              : 0x239fff
-            : p === me
-              ? 0xffef79
-              : 0xce4528,
-        )
+        ring(hq, c.range, !m.siege && p === me ? 0xffef79 : color)
         const vehicle = group(tank)
-        truck(vehicle, p.team, true)
+        truck(vehicle, 2, true, color)
         vehicle.traverse((o) => {
           if (o instanceof T.Mesh) {
             o.material = o.material.clone()
             o.material.transparent = true
           }
         })
-        if (m.siege) ring(tank, 9, p.side ? 0xff6822 : 0x239fff)
+        if (m.siege) ring(tank, 9, color)
         if (p === me) ring(tank, 8, 0xffffff)
         pilots.set(p.id, (v = { hq, tank, fans }))
       }
@@ -565,6 +558,20 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     m.packs.forEach((b) => tag(b, 15, '+' + b.amount + ' BAT.', '#ffcd57'))
     const cx = ((1 + center.x) * w) / 2,
       cy = ((1 - center.y) * h) / 2
+    if (aiming && !live.wait) {
+      ink.save()
+      ink.translate(cx, cy)
+      ink.scale(1, 0.8)
+      ink.rotate(-aim)
+      ink.strokeStyle = '#ffffffdf'
+      ink.lineWidth = 4
+      ink.setLineDash([10, 5])
+      ink.beginPath()
+      ink.moveTo(0, (12 * h) / span)
+      ink.lineTo(0, (c.bulletSpeed * c.bulletLife * h) / span)
+      ink.stroke()
+      ink.restore()
+    }
     if (fog > 0.01) {
       const radius = (c.bushSight * h) / span
       ink.save()
@@ -612,7 +619,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
               ? 38
               : 33,
           (p === me ? 'MON QG' : p.name) + ' · ' + Math.floor(p.bank),
-          p === me ? '#ffda79' : '#ff9676',
+          p === me ? '#ffda79' : tint[1],
         )
       if (p.wait || p.hidden) continue
       // Use the interpolated world transform and this frame's camera for every HUD element.
@@ -620,7 +627,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       const x = ((1 + pos.x) * w) / 2,
         y = ((1 - pos.y) * h) / 2
       const mine = p === me,
-        ally = mine || (m.siege && p.side === live.side)
+        teamColor = tint[m.siege ? p.side : mine ? 0 : 1]
       const state = feedback.get(p.id)!
       const max = c.hp + Number(powered(m, p.side, 1))
       const width = mine ? 92 : 72
@@ -638,7 +645,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       ink.fillRect(-width / 2, -22, width, 41)
       ink.textAlign = 'center'
       ink.font = '700 14px "Barlow Condensed",sans-serif'
-      ink.fillStyle = p.shield ? '#8aebff' : ally ? '#afffa8' : '#ffb49a'
+      ink.fillStyle = p.shield ? '#ffffff' : teamColor
       const name = mine
         ? concealed(m, p)
           ? 'CAMOUFLÉ'
@@ -651,7 +658,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       ink.fillRect(left, -4, bar, 8)
       ink.fillStyle = '#fff0c8'
       ink.fillRect(left, -4, (bar * state.trail) / max, 8)
-      ink.fillStyle = ally ? '#59e18f' : '#ff614f'
+      ink.fillStyle = teamColor
       ink.fillRect(left, -4, (bar * p.hp) / max, 8)
       for (let j = 1; j < max; j++) {
         ink.fillStyle = '#142333'

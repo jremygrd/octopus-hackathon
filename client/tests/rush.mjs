@@ -48,9 +48,41 @@ try {
   await b.waitForSelector('#bar')
   await b.waitForSelector('#move')
   await b.tap('#fire')
-  await b.keyboard.down('d')
-  await b.waitForTimeout(1300)
-  await b.keyboard.up('d')
+  if (siege) assert.equal(await b.textContent('#clock'), 'Roses')
+  const session = await b.context().newCDPSession(b)
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 844, height: 390 },
+  ]) {
+    await b.setViewportSize(viewport)
+    const points = await Promise.all(
+      ['move', 'fire'].map(async (id, i) => {
+        const box = await b.locator('#' + id).boundingBox()
+        return {
+          id: i + 1,
+          x: box.x + box.width / 2,
+          y: box.y + box.height / 2,
+        }
+      }),
+    )
+    const touch = (type, touchPoints) =>
+      session.send('Input.dispatchTouchEvent', { type, touchPoints })
+    await touch('touchStart', points)
+    points[0].x += 30
+    points[1].y -= 30
+    await touch('touchMove', points)
+    await b.waitForFunction(() =>
+      ['move', 'fire'].every((id) =>
+        document.getElementById(id).style.getPropertyValue('--x'),
+      ),
+    )
+    await touch('touchEnd', [])
+    await b.waitForFunction(() =>
+      ['move', 'fire'].every(
+        (id) => !document.getElementById(id).style.getPropertyValue('--x'),
+      ),
+    )
+  }
   console.log(
     await b.locator('#hint').textContent(),
     await a.locator('#top').textContent(),

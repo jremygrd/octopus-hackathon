@@ -105,14 +105,13 @@ export function practice(
   siege: boolean,
   size: number,
   name: string,
-  team: number,
   random = Math.random,
 ) {
   if (!config.sizes.includes(size))
     throw new RangeError('Invalid practice size')
   const game = race(random, siege)
-  enter(game, 'local', name.trim() || 'Moi', team)
-  for (let i = 1; i < size; i++) enter(game, 'bot' + i, 'IA ' + i, i % 3)
+  enter(game, 'local', name.trim() || 'Moi', 2)
+  for (let i = 1; i < size; i++) enter(game, 'bot' + i, 'IA ' + i, 2)
   game.phase = 'live'
   const inputs = new Map<string, Drive>()
   function step(human: Drive) {
