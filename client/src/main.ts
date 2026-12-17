@@ -32,7 +32,7 @@ import { perspective } from '../../server/src/vision'
 import { trainingMatch, lessonStep, type LessonStep } from './tutorial'
 import { objective, shortcuts, shortage } from './guidance'
 import { world } from './world'
-import { playIntro } from './intro'
+import { introOn, playIntro } from './intro'
 
 declare const __DEMO_BOARD__: Board
 playIntro()
@@ -103,13 +103,21 @@ function startLesson(n: number) {
   practice = trainingMatch(demo, local, n)
   renderPractice()
   practiceTimer = window.setInterval(() => {
-    if (!practice || !instruction?.run || abandon.open || help.open) return
+    if (
+      !practice ||
+      !instruction?.run ||
+      abandon.open ||
+      help.open ||
+      introOn()
+    )
+      return
     step(practice)
     renderPractice()
     if (practice.phase === 'done') clearInterval(practiceTimer)
   }, 1000 / ticks)
 }
 $('learn').onclick = () => startLesson(1)
+$('film').onclick = $('replay').onclick = () => playIntro(true)
 $('nextLesson').onclick = () => startLesson(2)
 $('help').onclick = () => {
   $('helpTime').textContent = practice

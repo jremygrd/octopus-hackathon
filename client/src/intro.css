@@ -184,3 +184,19 @@
     translate: 0;
   }
 }
+/* Bouton de relecture du salon, à côté du tutoriel. */
+#film {
+  margin-left: auto;
+  color: var(--gold);
+  border: 1px solid #bf9858;
+  font-size: 15px;
+  padding: 6px 12px;
+  min-height: 34px;
+  background: linear-gradient(#405568, #1a2e3c);
+}
+#film:hover {
+  background: #47677a;
+}
+#film + #learn {
+  margin-left: 0;
+}

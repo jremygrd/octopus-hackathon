@@ -224,9 +224,15 @@ function desert(sites: ReturnType<typeof site>[]) {
   return { g, orb }
 }
 
-/** Joue l'intro une fois par onglet. `?intro` la rejoue, Échap la passe. */
-export function playIntro() {
-  const forced = new URLSearchParams(location.search).has('intro')
+export const introOn = () => !!document.querySelector('.intro')
+
+/**
+ * Joue l'intro une fois par onglet. `?intro` la rejoue, Échap la passe.
+ * `replay` : relance demandée par un clic, qui démarre aussitôt avec le son.
+ */
+export function playIntro(replay = false) {
+  if (introOn()) return
+  const forced = replay || new URLSearchParams(location.search).has('intro')
   // Ni sous automate (tests Playwright), ni si l'utilisateur limite les animations.
   if (
     !forced &&
@@ -468,4 +474,5 @@ export function playIntro() {
   gate.onclick = start
   skip.onclick = finish
   raf = requestAnimationFrame(frame)
+  if (replay) start()
 }

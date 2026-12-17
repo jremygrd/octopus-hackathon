@@ -1,6 +1,6 @@
 ## Jouer à Surge
 
-- **Intro** · La cinématique d’ouverture se joue une fois par onglet. **Échap** ou **Passer** la coupe. Ajoute `?intro` à l’adresse pour la revoir.
+- **Intro** · La cinématique d’ouverture se joue une fois par onglet. **Échap** ou **Passer** la coupe. Pour la revoir à tout moment, clique sur **Intro** dans le salon ou sur le bouton film à côté du chronomètre en partie. La mission solo se met en pause pendant la lecture. Une partie multijoueur continue. `?intro` dans l’adresse la relance aussi.
 - **Tutoriel** · Les deux missions solo avancent quand tu effectues l’action demandée dans le panneau en bas à droite. Le temps s’arrête pendant la lecture. Récolte du métal, construis une usine, produis un éclaireur et détruis un QG affaibli. La seconde mission introduit la ressource de ta compagnie, la tour et le blindé.
 - **Aide en partie** · Le bouton **?** affiche un aide-mémoire des commandes. Il suspend la mission solo. Une partie multijoueur continue pendant sa lecture.
 - **Salon** · Choisis une compagnie ou le tirage au sort, puis crée un salon. Invite les autres joueurs par lien ou par code avant le lancement. Les places libres deviennent des pilotes IA. Une personne peut aussi contrôler les trois factions dans trois nouveaux onglets indépendants. Dupliquer un onglet peut copier sa session.
