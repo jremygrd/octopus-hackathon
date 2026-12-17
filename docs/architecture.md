@@ -62,6 +62,8 @@ sim ↔ renderer interface.
   use `t('key', { param })` in code or `data-i18n="key"` in HTML. Details: [ADR 0006](decisions/0006-client-ui-translations.md).
 - Other conventions _TBD — naming, folder layout, error handling, logging._
 
+- **Touch input** (`client/src/world.ts`, `radar.ts`): every mouse-only action needs a touch path. One finger pans, two fingers pinch-zoom, a long press then drag draws the selection box, a tap selects or gives the order, a long press on the minimap replaces its right click, and `#army` replaces F2. Hints that name a mouse button or a key pick a `*Touch` translation key through `tap()` in `client/src/touch.ts`.
+
 ## Environments & config
 
 Env variable **names** are listed in `.env.example`. Never document values here.

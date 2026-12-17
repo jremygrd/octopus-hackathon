@@ -8,6 +8,7 @@ import {
 } from '../../server/src/game.ts'
 import { construction } from './production.ts'
 import { faction, list, t } from './i18n/index.ts'
+import { tap } from './touch.ts'
 
 export const shortcuts: Record<string, string> = {
   factory: '1',
@@ -63,7 +64,7 @@ export function objective(
   if (mode)
     return [
       t('goal.placing', { name: title[mode] }),
-      shortage(mode, p, team, own) || t('goal.placingDo'),
+      shortage(mode, p, team, own) || t(tap('goal.placingDo', 'goal.placingDoTouch')),
     ]
   if (selected?.mode === 'site') {
     const job = construction(selected, own)
@@ -76,15 +77,15 @@ export function objective(
       job.label,
       job.label === t('site.onTheWay')
         ? t('goal.siteOnTheWay')
-        : t('goal.siteWaiting'),
+        : t(tap('goal.siteWaiting', 'goal.siteWaitingTouch')),
     ]
   }
   if (army.some((e) => e.mode === 'attack' || e.mode === 'advance'))
-    return [t('goal.attacking'), t('goal.attackingDo')]
+    return [t('goal.attacking'), t(tap('goal.attackingDo', 'goal.attackingDoTouch'))]
   if (selected?.mode === 'patrol')
-    return [t('goal.patrolling'), t('goal.patrollingDo')]
+    return [t('goal.patrolling'), t(tap('goal.patrollingDo', 'goal.patrollingDoTouch'))]
   if (army.length >= 5)
-    return [t('goal.attackHq'), t('goal.attackHqDo')]
+    return [t('goal.attackHq'), t(tap('goal.attackHqDo', 'goal.attackHqDoTouch'))]
   if (!has('worker'))
     return [t('goal.recruit'), t('goal.recruitDo', { worker: title.worker })]
   const stalled = own.find(
@@ -95,14 +96,14 @@ export function objective(
   if (stalled)
     return [
       t('goal.resume'),
-      t('goal.resumeDo', { name: title[stalled.kind] }),
+      t(tap('goal.resumeDo', 'goal.resumeDoTouch'), { name: title[stalled.kind] }),
     ]
   if (
     !own.some((e) => e.mode === 'mine') &&
     p.metal < 140 &&
     m.mines.some(Boolean)
   )
-    return [t('goal.mine'), t('goal.mineDo')]
+    return [t('goal.mine'), t(tap('goal.mineDo', 'goal.mineDoTouch'))]
   if (!has('factory'))
     return [t('goal.factory'), t('goal.factoryDo')]
   const site = own.find((e) => e.mode === 'site')
@@ -141,5 +142,5 @@ export function objective(
       t('goal.moreWorkers'),
       t('goal.moreWorkersDo', { worker: title.worker }),
     ]
-  return [t('goal.explore'), t('goal.exploreDo')]
+  return [t('goal.explore'), t(tap('goal.exploreDo', 'goal.exploreDoTouch'))]
 }

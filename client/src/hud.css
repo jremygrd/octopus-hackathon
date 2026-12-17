@@ -1204,6 +1204,17 @@
 #guide dd {
   margin: 0;
 }
+#guide dl.touch {
+  display: none;
+}
+@media (pointer: coarse) {
+  #guide dl.touch {
+    display: grid;
+  }
+  #guide dl.mouse {
+    display: none;
+  }
+}
 #hud dialog button,
 #hud #chooseBuilder {
   background: linear-gradient(#3f5967, #14242f);
@@ -1243,6 +1254,30 @@
   clip-path: var(--cut);
   border: 1px solid #91adbb;
   font-size: 15px;
+}
+#hud #army {
+  display: none;
+  position: absolute;
+  top: calc(var(--rail) + 10px);
+  right: 12px;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 3px 10px;
+  background: var(--steel-face);
+  color: var(--gold);
+  clip-path: var(--cut);
+  border: 1px solid #91adbb;
+  font-size: 15px;
+}
+#army img {
+  width: 32px;
+  height: 30px;
+}
+@media (pointer: coarse) {
+  #hud #army:not([hidden]) {
+    display: flex;
+  }
 }
 #hud #idle:hover {
   filter: brightness(1.2);
@@ -1398,6 +1433,18 @@
     min-height: 30px;
   }
   #idle img {
+    height: 24px;
+    width: 25px;
+  }
+  #hud #army {
+    right: 6px;
+    top: calc(var(--rail) + 6px);
+    min-height: 30px;
+    padding: 2px 8px;
+    gap: 4px;
+    font-size: 13px;
+  }
+  #army img {
     height: 24px;
     width: 25px;
   }

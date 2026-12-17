@@ -441,6 +441,7 @@ function selectWorker(idleOnly: boolean) {
     notify(t(workers.length ? 'notify.noIdleWorker' : 'notify.recruitWorker'))
 }
 $('idle').onclick = () => selectWorker(true)
+$('army').onclick = () => army()
 let reasonTimer = 0
 let reasonSource: HTMLButtonElement | undefined
 const reason = $('reason')
@@ -648,6 +649,14 @@ function controls() {
       'aria-label',
       t('idle.aria', { n: idle.length }),
     )
+  }
+  // Sans clavier, F2 n'existe pas : un bouton tactile sélectionne l'armée.
+  const troops = units.filter(combatUnit).length
+  $('army').hidden = !!practice || !troops
+  if (troops) {
+    paint($('army').querySelector('img')!, 'army')
+    $('army').querySelector('b')!.textContent = String(troops)
+    $('army').setAttribute('aria-label', t('army.aria', { n: troops }))
   }
   if (practice) {
     instruction = lessonStep(m, local, lesson, group, mode)

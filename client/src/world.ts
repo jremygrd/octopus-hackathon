@@ -720,6 +720,28 @@ export function world(
     down: Point | undefined,
     dragging = false,
     panStart: Point | undefined
+  // Tactile : un doigt déplace la caméra, deux doigts zooment, un appui long
+  // puis un glissé trace un cadre de sélection.
+  const touches = new Map<number, Point>()
+  let pinch: { span: number; zoom: number; anchor: Point } | undefined,
+    gesture = false,
+    lasso = false,
+    holdTimer = 0
+  function touchCenter() {
+    const [a, b] = [...touches.values()]
+    return {
+      mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+      span: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+    }
+  }
+  function zoomAround(p: Point, anchor: Point, level: number) {
+    zoom = T.MathUtils.clamp(level, 1, 6)
+    fit()
+    const after = groundAt(p)
+    pan.x += anchor.x - after.x
+    pan.y += anchor.y - after.y
+    clampPan()
+  }
   function point(evt: MouseEvent) {
     const r = canvas.getBoundingClientRect()
     return { x: evt.clientX - r.left, y: evt.clientY - r.top }
@@ -738,15 +760,55 @@ export function world(
   canvas.onpointerdown = (e) => {
     if (!playing) return
     canvas.setPointerCapture(e.pointerId)
+    if (e.pointerType === 'touch') {
+      touches.set(e.pointerId, point(e))
+      clearTimeout(holdTimer)
+      if (touches.size > 1) {
+        // Le deuxième doigt annule le geste en cours et passe au zoom.
+        gesture = true
+        down = panStart = cursor = undefined
+        dragging = lasso = false
+        marquee.hidden = true
+        const { mid, span } = touchCenter()
+        pinch = { span, zoom, anchor: groundAt(mid) }
+        return
+      }
+      gesture = lasso = false
+      holdTimer = window.setTimeout(() => {
+        if (!down || panStart || mode) return
+        lasso = true
+        navigator.vibrate?.(12)
+      }, 420)
+    }
     down = cursor = point(e)
     dragging = false
     if (e.button === 1) panStart = { ...pan }
   }
   canvas.onpointermove = (e) => {
+    if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
+      touches.set(e.pointerId, point(e))
+      if (pinch && touches.size > 1) {
+        const { mid, span } = touchCenter()
+        zoomAround(mid, pinch.anchor, (pinch.zoom * span) / pinch.span)
+        return
+      }
+      if (gesture) return
+    }
     cursor = point(e)
     if (!down) return
     const dx = cursor.x - down.x,
       dy = cursor.y - down.y
+    if (
+      e.pointerType === 'touch' &&
+      !lasso &&
+      !panStart &&
+      // En placement, le doigt guide l'aperçu du bâtiment au lieu de la caméra.
+      !(mode && mode !== 'advance') &&
+      Math.hypot(dx, dy) > 10
+    ) {
+      clearTimeout(holdTimer)
+      panStart = { ...pan }
+    }
     if (e.buttons === 2 && !panStart && Math.hypot(dx, dy) > 6)
       panStart = { ...pan }
     if (panStart) {
@@ -755,7 +817,12 @@ export function world(
       clampPan()
       return
     }
-    if (e.buttons === 1 && !mode && Math.hypot(dx, dy) > 5) {
+    if (
+      e.buttons === 1 &&
+      !mode &&
+      (e.pointerType !== 'touch' || lasso) &&
+      Math.hypot(dx, dy) > 5
+    ) {
       dragging = true
       marquee.hidden = false
       position(marquee, {
@@ -766,14 +833,37 @@ export function world(
       marquee.style.height = Math.abs(dy) + 'px'
     }
   }
-  canvas.onpointercancel = () => {
+  function releaseTouch(e: PointerEvent) {
+    if (e.pointerType !== 'touch') return false
+    touches.delete(e.pointerId)
+    clearTimeout(holdTimer)
+    if (touches.size < 2) pinch = undefined
+    // Après un pincement, on ignore le doigt restant jusqu'au relâchement complet.
+    if (gesture) {
+      if (!touches.size) gesture = false
+      down = panStart = cursor = undefined
+      return true
+    }
+    return false
+  }
+  canvas.onpointercancel = (e) => {
+    releaseTouch(e)
     down = panStart = undefined
+    lasso = false
     marquee.hidden = true
   }
   canvas.onpointerleave = () => {
     cursor = undefined
   }
   canvas.onpointerup = (e) => {
+    if (releaseTouch(e)) return
+    if (e.pointerType === 'touch') {
+      lasso = false
+      // Pas de survol au doigt : on efface le curseur pour masquer l'infobulle.
+      requestAnimationFrame(() => {
+        if (!down) cursor = undefined
+      })
+    }
     const start = down,
       panning = !!panStart
     down = panStart = undefined
@@ -895,14 +985,8 @@ export function world(
   canvas.onwheel = (e) => {
     if (!playing) return
     e.preventDefault()
-    const p = point(e),
-      before = groundAt(p)
-    zoom = T.MathUtils.clamp(zoom * Math.exp(-e.deltaY * 0.0015), 1, 6)
-    fit()
-    const after = groundAt(p)
-    pan.x += before.x - after.x
-    pan.y += before.y - after.y
-    clampPan()
+    const p = point(e)
+    zoomAround(p, groundAt(p), zoom * Math.exp(-e.deltaY * 0.0015))
   }
   function frame(now: number) {
     requestAnimationFrame(frame)
