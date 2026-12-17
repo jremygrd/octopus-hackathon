@@ -34,6 +34,7 @@ type Shot = Point & {
 type Pack = Point & { amount: number; life: number }
 export type Site = Point & { kind: 'wind' | 'solar'; ready: number }
 export type Race = {
+  batterySeconds: number
   sites: Site[]
   idle: number
   siege: boolean
@@ -134,7 +135,16 @@ export function layout(m: Race) {
         }
       }
     }
-    const pairs = count >= 16 ? 2 : 1
+    const wave = c.batteryWaves.find((w) => count >= w.minPilots)!
+    m.batterySeconds = wave.seconds
+    const pairs = (wave.pads - 1) / 2
+    m.readyAt = Array.from(
+      { length: wave.pads },
+      (_, i) =>
+        c.hz *
+        (c.firstBatterySeconds +
+          (Math.abs(i - pairs) > 1 ? wave.seconds / 2 : 0)),
+    )
     for (let i = -pairs; i <= pairs; i++)
       m.nodes.push({ x: 0, y: i * span * 0.39 })
     m.pilots.forEach((p, i) => {
@@ -233,6 +243,7 @@ export function perspectiveRace(m: Race, id: string) {
 }
 export function race(random: () => number, siege = false): Race {
   const m: Race = {
+    batterySeconds: 0,
     sites: [],
     idle: 0,
     siege,
@@ -466,6 +477,10 @@ export function advance(
       } else p.healing = 0
       continue
     }
+    if (m.relays.every((r) => r.side !== p.side || r.energy >= c.relayCost)) {
+      p.load = 0
+      continue
+    }
     let space = c.capacity - p.load
     for (const b of m.packs) {
       if (space > 0 && dist(p, b) <= c.pickupRadius) {
@@ -481,7 +496,8 @@ export function advance(
       )
       if (index >= 0) {
         space--
-        m.readyAt[index] = m.tick + c.hz * c.batterySeconds
+        m.readyAt[index] =
+          m.tick + c.hz * (m.batterySeconds || c.batteryWaves.at(-1)!.seconds)
       }
     }
     p.load = Math.max(0, c.capacity - space)
@@ -498,6 +514,11 @@ export function advance(
             if (ally.side === p.side && !ally.wait) ally.hp++
       }
     }
+  }
+  if (m.siege && m.relays.every((r) => r.energy >= c.relayCost)) {
+    m.nodes = []
+    m.packs = []
+    m.readyAt = []
   }
   m.packs = m.packs.filter((b) => b.amount > 0 && --b.life > 0)
   m.shots = m.shots.filter((s) => {

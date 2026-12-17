@@ -211,7 +211,7 @@ test('Siege balances teams and protects the core until two relays are powered', 
   assert.equal(core.hp, c.coreHp)
   for (const i of [1, 2]) {
     Object.assign(a, m.nodes[0])
-    run(m, c.hz * c.batterySeconds * 2)
+    run(m, Math.max(0, m.readyAt[0] - m.tick) + m.batterySeconds * c.hz)
     assert.equal(a.load, 2)
     a.x = m.relays[i].x
     a.y = m.relays[i].y
@@ -375,4 +375,30 @@ test('all 27 outfits are cosmetic and keep automatic side assignment', () => {
     assert.equal(p.hp, c.hp)
   }
   assert.throws(() => enter(m, 'invalid', 'Invalid', 27))
+})
+
+test('Siege pads advertise the first wave and lock refill timing to the starting roster', () => {
+  for (const size of [2, 4, 6, 10, 16, 30]) {
+    const m = siege(size)
+    assert.equal(m.nodes.length, size >= 16 ? 5 : 3)
+    const center = Math.floor(m.nodes.length / 2)
+    const a = m.pilots[0]
+    Object.assign(a, m.nodes[center])
+    run(m, c.hz * c.firstBatterySeconds - 1)
+    assert.equal(a.load, 0)
+    run(m, 1)
+    assert.equal(a.load, 1)
+    const seconds = size >= 16 ? 12 : size >= 8 ? 10 : size >= 5 ? 7 : 5
+    run(m, c.hz * seconds - 1)
+    assert.equal(a.load, 1)
+    run(m, 1)
+    assert.equal(a.load, 2)
+    Object.assign(a, a.home)
+    run(m, 1)
+    assert.equal(a.load, 2)
+    for (const r of m.relays) r.energy = c.relayCost
+    run(m, 1)
+    assert.equal(m.nodes.length, 0)
+    assert.equal(a.load, 0)
+  }
 })

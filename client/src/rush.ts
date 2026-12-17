@@ -86,7 +86,7 @@ app.innerHTML = `
 </div>
 </aside>
 <section id="race" hidden>
-<div id="bar"><strong id="clock"></strong><div><span id="unit"></span> <b id="score"></b><meter id="bank"></meter></div><div><span id="resource"></span> <b id="charge"></b><meter id="battery"></meter></div>
+<div id="bar"><strong id="clock"></strong><div><span id="unit"></span> <b id="score"></b><meter id="bank"></meter></div><div><span id="resource"></span> <b id="charge"></b><meter id="battery"></meter><span id="cells" hidden aria-hidden="true">${'<i></i>'.repeat(c.capacity)}</span></div>
 <button id="full" hidden>⛶</button><button id="pause" hidden data-i18n-aria-label="rush.pause">Ⅱ</button><button id="sound" aria-pressed="false" data-i18n-title="hud.soundOn">♫</button><button id="exit" data-i18n-aria-label="rush.leave">×</button></div>
 <div id="top"></div><div id="upgrades" hidden><div data-i18n="rush.relays"></div>${relayIcons.map((icon, i) => `<span style="color:${relayColors[i]}">${icon} <span data-i18n="rush.perk${i}"></span> <b id="progress${i}"></b><small data-i18n="rush.relayEffect${i}"></small></span>`).join('')}</div><div id="buff" hidden></div><div id="hint"><div id="goal"></div><span id="action"></span></div>
 <div id="keys" data-i18n="rush.keys"></div>
@@ -422,6 +422,10 @@ function displayRace(m: Race) {
   ;($('battery') as HTMLMeterElement).value = m.siege
     ? p.load / c.capacity
     : p.solar / c.solarCapacity
+  $('cells').hidden = !m.siege
+  $('battery').hidden = m.siege
+  for (const [i, cell] of Array.from($('cells').children).entries())
+    cell.classList.toggle('filled', i < p.load)
   $('race').classList.toggle('spectating', !m.siege && !!p.wait)
   $('retry').hidden = !(local && !m.siege && p.wait && m.phase === 'live')
   if (!m.siege) {
@@ -493,9 +497,9 @@ function displayRace(m: Race) {
   })
   if (m.siege) {
     const available = [...readyCells(m), ...m.packs]
-    const nearest = (available.length ? available : m.nodes).reduce((a, b) =>
-      dist(p, a) < dist(p, b) ? a : b,
-    )
+    const nearest = (
+      available.length ? available : m.nodes.length ? m.nodes : m.cores
+    ).reduce((a, b) => (dist(p, a) < dist(p, b) ? a : b))
     const ally = m.cores[p.side],
       enemy = m.cores[1 - p.side]
     const open = armed(m, p.side)
@@ -507,7 +511,7 @@ function displayRace(m: Race) {
     const next = relays
       .filter((r) => r.energy < c.relayCost)
       .sort((a, b) => dist(p, a) - dist(p, b))[0]
-    const dest = open ? enemy : p.load && next ? next : nearest
+    const dest = p.load && next ? next : open ? enemy : nearest
     const direction = '→↘↓↙←↖↑↗'[
       (Math.round((Math.atan2(dest.y - p.y, dest.x - p.x) * 4) / Math.PI) + 8) %
         8
@@ -527,18 +531,19 @@ function displayRace(m: Race) {
     if (!p.wait)
       $('action').textContent = t('rush.heading', {
         arrow: direction,
-        target: open
-          ? t('rush.targetCore')
-          : dest === nearest
-            ? t(
-                available.length
-                  ? 'rush.targetBattery'
-                  : 'rush.targetNextBattery',
-              )
-            : t('rush.targetRelay', {
-                icon: relayIcons[next.kind],
-                perk: perk(next.kind),
-              }),
+        target:
+          dest === enemy
+            ? t('rush.targetCore')
+            : dest === nearest
+              ? t(
+                  available.length
+                    ? 'rush.targetBattery'
+                    : 'rush.targetNextBattery',
+                )
+              : t('rush.targetRelay', {
+                  icon: relayIcons[next.kind],
+                  perk: perk(next.kind),
+                }),
         distance: Math.round(dist(p, dest)),
       })
   }

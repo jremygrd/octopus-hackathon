@@ -45,5 +45,11 @@
   "magazine": 3,
   "refill": 1.15,
   "pickupRadius": 11,
-  "batterySeconds": 5
+  "firstBatterySeconds": 5,
+  "batteryWaves": [
+    { "minPilots": 16, "pads": 5, "seconds": 12 },
+    { "minPilots": 8, "pads": 3, "seconds": 10 },
+    { "minPilots": 5, "pads": 3, "seconds": 7 },
+    { "minPilots": 0, "pads": 3, "seconds": 5 }
+  ]
 }

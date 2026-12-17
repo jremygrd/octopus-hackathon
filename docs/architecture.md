@@ -98,7 +98,9 @@ Tune practice sizes and bot reaction settings in `client/src/practice.json`. Run
 
 Free-for-all repeats the same sector around the center for every player. Construction zones spawn on open terrain within the safe area. Personal bonuses still spawn randomly.
 
-In Siege, the center line carries three sources, or five from 16 players. The terrain is mirrored. Each base connects to three indestructible relays behind it. Their icons and colors match the HUD and radar. Only the core takes building damage.
+In Siege, batteries only power the three rear relays. Each costs two, and any two unlock attacks on the opposing HQ. Players can carry three. Batteries stop spawning once both sides finish all upgrades.
+
+The three central pads first release one battery each after five seconds. Each pad refills independently after collection. The interval is five seconds for 2–4 pilots, seven for 5–7, ten for 8–15 and twelve for 16–30. From 16 pilots two outer pads join six seconds after the central pads. The starting roster fixes the rate. The terrain is mirrored. Each base connects to three indestructible relays behind it. Their icons and colors match the HUD and radar. Only the core takes building damage.
 
 ## Power Rush on phones
 
