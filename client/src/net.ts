@@ -1,6 +1,7 @@
 // Connection to the SpacetimeDB module. The browser always talks to its own origin:
 // nginx (Docker/AWS) or the Vite proxy (dev) forwards /v1/* to SpacetimeDB.
 import type { Identity } from 'spacetimedb';
+import type { MessageKey } from './i18n';
 import { DbConnection, tables } from './module_bindings';
 
 const DB_NAME = import.meta.env.VITE_SPACETIME_DB ?? 'octopus';
@@ -8,7 +9,8 @@ const TOKEN_KEY = `spacetime-token:${DB_NAME}`;
 
 export interface ConnectHandlers {
   onReady(conn: DbConnection, identity: Identity): void;
-  onStatus(text: string): void;
+  /** A translation key plus its params, so the HUD can re-render it when the language changes. */
+  onStatus(key: MessageKey, params?: Record<string, string>): void;
 }
 
 export function connect({ onReady, onStatus }: ConnectHandlers): DbConnection {
@@ -20,7 +22,7 @@ export function connect({ onReady, onStatus }: ConnectHandlers): DbConnection {
     .withAutomaticReconnect()
     .onConnect((conn, identity, token) => {
       localStorage.setItem(TOKEN_KEY, token);
-      onStatus('Connecté');
+      onStatus('status.connected');
       conn
         .subscriptionBuilder()
         .onApplied(() => onReady(conn, identity))
@@ -28,13 +30,13 @@ export function connect({ onReady, onStatus }: ConnectHandlers): DbConnection {
     })
     .onAutomaticReconnect((_conn, _identity, token) => {
       localStorage.setItem(TOKEN_KEY, token);
-      onStatus('Reconnecté');
+      onStatus('status.reconnected');
     })
-    .onDisconnect(() => onStatus('Déconnecté, nouvelle tentative…'))
+    .onDisconnect(() => onStatus('status.disconnected'))
     .onConnectError((_ctx, err) => {
       // A token from a wiped server is rejected: forget it so the next load gets a fresh identity.
       localStorage.removeItem(TOKEN_KEY);
-      onStatus(`Connexion impossible : ${err.message}`);
+      onStatus('status.connectError', { error: err.message });
     })
     .build();
 }
