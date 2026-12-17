@@ -1,0 +1,78 @@
+name: ci
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Job name "ci" is the required status check on main (scripts/setup-github.sh).
+  ci:
+    name: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: PR title is a Conventional Commit
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          echo "$TITLE" | grep -Eq '^(feat|fix|docs|chore|refactor|test|perf|ci|build|hotfix|revert)(\([a-z0-9._-]+\))?!?: .+' \
+            || { echo "::error::PR title must look like 'feat: …' or 'fix(scope): …' (got: $TITLE)"; exit 1; }
+
+      - name: Branch name is <type>/<kebab-desc>
+        if: github.event_name == 'pull_request'
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          echo "$BRANCH" | grep -Eq '^(feat|fix|docs|chore|refactor|test|perf|ci|build|hotfix)/[a-z0-9][a-z0-9._-]*$' \
+            || { echo "::error::Branch must be <type>/<kebab-desc> (got: $BRANCH)"; exit 1; }
+
+      - name: No secrets (gitleaks)
+        run: |
+          range="${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || 'HEAD~1..HEAD' }}"
+          docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 \
+            git /repo --log-opts="$range" --redact --no-banner
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+
+      - name: Install
+        run: |
+          npm ci --prefix server --no-audit --no-fund
+          npm ci --prefix client --no-audit --no-fund
+
+      - name: Typecheck
+        run: npm --prefix server run typecheck && npm --prefix client run typecheck
+
+      - name: Test (module)
+        run: npm --prefix server test
+
+      - name: Build (client)
+        run: npm --prefix client run build
+
+      - name: Client bindings match the module
+        run: |
+          scripts/gen-bindings.sh
+          git diff --exit-code -- client/src/module_bindings \
+            || { echo "::error::Run scripts/gen-bindings.sh and commit client/src/module_bindings"; exit 1; }
+
+      - name: Docker images build
+        run: docker compose build web spacetimedb
