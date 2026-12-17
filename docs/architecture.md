@@ -45,7 +45,7 @@ sim ↔ renderer interface.
 ## Assets
 
 - Binary files (images, audio, maps/scenes) can't be merged: one owner per file at a time.
-- Rendered MP4 trailers use [Git LFS](decisions/0010-trailer-lfs.md). Other assets keep their existing storage.
+- Rendered MP4 trailers use [Git LFS](decisions/0010-trailer-lfs.md). For new or updated large files, follow the [LFS and PR artifact instructions](../AGENTS.md#large-files-and-pr-artifacts).
 - Source/license of every asset: `docs/assets.md`.
 
 ## Data & interfaces
