@@ -1,0 +1,267 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Octopus hackathon: one EC2 host running docker compose (nginx client + SpacetimeDB),
+  public over HTTPS through CloudFront, images in ECR, deploys from GitHub Actions via OIDC + SSM.
+  See docs/deploy.md.
+
+Parameters:
+  GitHubRepo:
+    Type: String
+    Default: jremygrd/octopus-hackathon
+    Description: owner/name allowed to deploy (main branch only)
+  InstanceType:
+    Type: String
+    Default: t3.small
+  AmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+  CloudFrontPrefixListId:
+    Type: String
+    Description: Managed prefix list com.amazonaws.global.cloudfront.origin-facing for this region (scripts/infra.sh looks it up)
+  GitHubOidcProviderArn:
+    Type: String
+    Default: ''
+    Description: ARN of an existing token.actions.githubusercontent.com provider; empty = create one
+  ComposeVersion:
+    Type: String
+    Default: v5.8.1
+  DomainName:
+    Type: String
+    Default: ''
+    Description: Public hostname (e.g. surge.unergie.com); empty = only the *.cloudfront.net URL
+  HostedZoneId:
+    Type: String
+    Default: ''
+    Description: Route 53 public zone that holds DomainName
+  CertificateArn:
+    Type: String
+    Default: ''
+    Description: ACM certificate for DomainName, in us-east-1 (infra/cert.yml)
+  EcrLifecyclePolicy:
+    Type: String
+    Default: '{"rules":[{"rulePriority":1,"description":"keep last 15","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":15},"action":{"type":"expire"}}]}'
+
+Conditions:
+  CreateOidcProvider: !Equals [!Ref GitHubOidcProviderArn, '']
+  HasDomain: !Not [!Equals [!Ref DomainName, '']]
+
+Resources:
+  # ---------- Network: one public subnet, origin reachable only from CloudFront ----------
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.42.0.0/16
+      EnableDnsHostnames: true
+      EnableDnsSupport: true
+      Tags: [{ Key: Name, Value: !Ref AWS::StackName }]
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: { VpcId: !Ref Vpc, InternetGatewayId: !Ref InternetGateway }
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.42.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      Tags: [{ Key: Name, Value: !Sub '${AWS::StackName}-public' }]
+  RouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties: { VpcId: !Ref Vpc }
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties: { RouteTableId: !Ref RouteTable, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref InternetGateway }
+  SubnetRouteTable:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PublicSubnet, RouteTableId: !Ref RouteTable }
+  OriginSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: HTTP from CloudFront only; no SSH (use SSM Session Manager)
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, SourcePrefixListId: !Ref CloudFrontPrefixListId }
+
+  # ---------- Container registry ----------
+  WebRepo:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: octopus/web
+      EmptyOnDelete: true
+      ImageScanningConfiguration: { ScanOnPush: true }
+      LifecyclePolicy: { LifecyclePolicyText: !Ref EcrLifecyclePolicy }
+  SpacetimeRepo:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: octopus/spacetimedb
+      EmptyOnDelete: true
+      ImageScanningConfiguration: { ScanOnPush: true }
+      LifecyclePolicy: { LifecyclePolicyText: !Ref EcrLifecyclePolicy }
+  PublisherRepo:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: octopus/publisher
+      EmptyOnDelete: true
+      ImageScanningConfiguration: { ScanOnPush: true }
+      LifecyclePolicy: { LifecyclePolicyText: !Ref EcrLifecyclePolicy }
+
+  # ---------- Host ----------
+  HostRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+        - arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly
+  HostProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref HostRole] }
+  HostTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 1 }
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs: { VolumeSize: 20, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true }
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            set -euxo pipefail
+            dnf install -y docker
+            mkdir -p /usr/local/lib/docker/cli-plugins
+            curl -fsSL -o /usr/local/lib/docker/cli-plugins/docker-compose \
+              https://github.com/docker/compose/releases/download/${ComposeVersion}/docker-compose-linux-x86_64
+            chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+            systemctl enable --now docker
+            mkdir -p /opt/octopus
+  Host:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref HostProfile
+      LaunchTemplate: { LaunchTemplateId: !Ref HostTemplate, Version: !GetAtt HostTemplate.LatestVersionNumber }
+      NetworkInterfaces:
+        - DeviceIndex: '0'
+          SubnetId: !Ref PublicSubnet
+          GroupSet: [!Ref OriginSecurityGroup]
+          AssociatePublicIpAddress: true
+      Tags: [{ Key: Name, Value: !Ref AWS::StackName }]
+  HostIp:
+    Type: AWS::EC2::EIP
+    DependsOn: GatewayAttachment
+    Properties: { Domain: vpc, InstanceId: !Ref Host }
+
+  # ---------- Public entry point: HTTPS + websockets ----------
+  Cdn:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Ref AWS::StackName
+        Aliases: !If [HasDomain, [!Ref DomainName], !Ref AWS::NoValue]
+        ViewerCertificate: !If
+          - HasDomain
+          - { AcmCertificateArn: !Ref CertificateArn, SslSupportMethod: sni-only, MinimumProtocolVersion: TLSv1.2_2021 }
+          - !Ref AWS::NoValue
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: host
+            # Public DNS of the Elastic IP: ec2-1-2-3-4.<region>.compute.amazonaws.com
+            DomainName: !Join ['', ['ec2-', !Join ['-', !Split ['.', !Ref HostIp]], '.', !Ref AWS::Region, '.compute.amazonaws.com']]
+            CustomOriginConfig: { HTTPPort: 80, OriginProtocolPolicy: http-only, OriginReadTimeout: 60 }
+        DefaultCacheBehavior: # index.html, /v1 API + websocket: never cached, all headers forwarded
+          TargetOriginId: host
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed-CachingDisabled
+          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3 # Managed-AllViewer
+          Compress: true
+        CacheBehaviors:
+          - PathPattern: /assets/* # hashed Vite bundles
+            TargetOriginId: host
+            ViewerProtocolPolicy: redirect-to-https
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # Managed-CachingOptimized
+            Compress: true
+
+  DnsA:
+    Type: AWS::Route53::RecordSet
+    Condition: HasDomain
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: A
+      AliasTarget: { DNSName: !GetAtt Cdn.DomainName, HostedZoneId: Z2FDTNDATAQYW2 } # CloudFront's fixed zone id
+  DnsAAAA:
+    Type: AWS::Route53::RecordSet
+    Condition: HasDomain
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: AAAA
+      AliasTarget: { DNSName: !GetAtt Cdn.DomainName, HostedZoneId: Z2FDTNDATAQYW2 }
+
+  # ---------- GitHub Actions deploy (OIDC, main branch only) ----------
+  GitHubOidc:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateOidcProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${AWS::StackName}-github-deploy'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If [CreateOidcProvider, !Ref GitHubOidc, !Ref GitHubOidcProviderArn]
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub 'repo:${GitHubRepo}:ref:refs/heads/main'
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [ecr:GetAuthorizationToken, ssm:GetCommandInvocation, cloudformation:DescribeStacks]
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:CompleteLayerUpload
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:InitiateLayerUpload
+                  - ecr:PutImage
+                  - ecr:UploadLayerPart
+                Resource: [!GetAtt WebRepo.Arn, !GetAtt SpacetimeRepo.Arn, !GetAtt PublisherRepo.Arn]
+              - Effect: Allow
+                Action: ssm:SendCommand
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Host}'
+                  - !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript'
+
+Outputs:
+  Url:
+    Value: !If [HasDomain, !Sub 'https://${DomainName}', !Sub 'https://${Cdn.DomainName}']
+  CloudFrontUrl:
+    Value: !Sub 'https://${Cdn.DomainName}'
+  InstanceId:
+    Value: !Ref Host
+  Registry:
+    Value: !Sub '${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com/octopus'
+  DeployRoleArn:
+    Value: !GetAtt DeployRole.Arn

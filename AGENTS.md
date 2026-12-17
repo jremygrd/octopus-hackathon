@@ -55,6 +55,7 @@ Needs Docker and Node 22+.
 | Test | `npm --prefix server test` |
 | Lint / typecheck | `npm --prefix server run typecheck && npm --prefix client run typecheck` |
 | Regenerate client bindings (after any table/reducer change) | `scripts/gen-bindings.sh`, then commit `client/src/module_bindings/` |
+| Deploy | automatic on merge to `main` (`.github/workflows/deploy.yml`); manual/infra: see `docs/deploy.md` |
 
 Run test + lint before opening a PR. CI must be green (`ci` check) before review.
 

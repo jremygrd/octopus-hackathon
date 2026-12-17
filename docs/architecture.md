@@ -63,3 +63,6 @@ _TBD — naming, folder layout, error handling, logging._
 ## Environments & config
 
 Env variable **names** are listed in `.env.example`. Never document values here.
+
+Single public environment on AWS (EC2 + docker compose behind CloudFront), deployed on every merge to `main`:
+[docs/deploy.md](deploy.md), [ADR 0003](decisions/0003-single-ec2-docker-host-behind-cloudfront.md).
