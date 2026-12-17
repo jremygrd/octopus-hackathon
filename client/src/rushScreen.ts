@@ -1,3 +1,5 @@
+import { onLocaleChange, t } from './i18n/index.ts'
+
 export function gameScreen(button: HTMLElement, tip: HTMLElement) {
   const touch = matchMedia('(pointer: coarse)')
   const landscape = matchMedia('(orientation: landscape)')
@@ -9,7 +11,7 @@ export function gameScreen(button: HTMLElement, tip: HTMLElement) {
     button.textContent = document.fullscreenElement ? '⤢' : '⛶'
     button.setAttribute(
       'aria-label',
-      document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran',
+      t(document.fullscreenElement ? 'rush.exitFullscreen' : 'rush.fullscreen'),
     )
     tip.hidden = !touch.matches || landscape.matches
   }
@@ -29,6 +31,7 @@ export function gameScreen(button: HTMLElement, tip: HTMLElement) {
     document.fullscreenElement ? document.exitFullscreen().catch(sync) : enter()
   landscape.addEventListener('change', sync)
   document.addEventListener('fullscreenchange', sync)
+  onLocaleChange(sync)
   sync()
   return () => {
     if (touch.matches) void enter()

@@ -14,6 +14,7 @@ import {
 } from '../../server/src/rush.ts'
 import { clear, dist, route, type Point } from '../../server/src/navigation.ts'
 import config from './practice.json' with { type: 'json' }
+import { t } from './i18n/index.ts'
 export { config }
 
 function nearest(p: Point, points: Point[]) {
@@ -116,8 +117,9 @@ export function practice(
   if (!config.sizes.includes(size))
     throw new RangeError('Invalid practice size')
   const game = race(random, siege)
-  enter(game, 'local', name.trim() || 'Moi', 2)
-  for (let i = 1; i < size; i++) enter(game, 'bot' + i, 'IA ' + i, 2)
+  enter(game, 'local', name.trim() || t('rush.botMe'), 2)
+  for (let i = 1; i < size; i++)
+    enter(game, 'bot' + i, t('rush.botName', { n: i }), 2)
   game.phase = 'live'
   const inputs = new Map<string, Drive>()
   function step(human: Drive) {

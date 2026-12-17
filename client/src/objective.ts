@@ -1,4 +1,5 @@
 import './objective.css'
+import { t } from './i18n/index.ts'
 
 // A non-blocking briefing. Each match owns its timer so a replay can restart it.
 export function objective(parent: HTMLElement) {
@@ -19,7 +20,7 @@ export function objective(parent: HTMLElement) {
   }
   function show(label: string, goal: string, detail: string) {
     hide()
-    mode.textContent = label + '　/　Objectif'
+    mode.textContent = t('objective.label', { mode: label })
     title.textContent = goal
     steps.textContent = detail
     panel.hidden = false

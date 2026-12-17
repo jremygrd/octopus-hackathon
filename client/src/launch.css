@@ -127,3 +127,16 @@
 .art img {
   height: 100%;
 }
+
+/* Sélecteur de langue en haut à droite de l'écran de choix du mode. */
+#launch #language {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  color: #745d40;
+  border: 1px solid #c9ab7c;
+  background: #fff9e9;
+  font: 500 14px Barlow, sans-serif;
+  padding: 6px 8px;
+  cursor: pointer;
+}

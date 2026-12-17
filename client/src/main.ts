@@ -36,12 +36,22 @@ import { construction, productionPanel, incomeMeter } from './production'
 import { perspective } from '../../server/src/vision'
 import { trainingMatch, tutorial } from './tutorial'
 import { world } from './world'
+import {
+  applyTranslations,
+  faction,
+  fromServer,
+  languagePicker,
+  number,
+  onLocaleChange,
+  t,
+} from './i18n/index.ts'
 
 declare const __DEMO_BOARD__: Board
+applyTranslations()
 const $ = (id: string) => document.getElementById(id)!
 const input = (id: string) => $(id) as HTMLInputElement
 const button = (id: string) => $(id) as HTMLButtonElement
-const format = (n: number) => Math.floor(n).toLocaleString('fr-FR')
+const format = (n: number) => number(Math.floor(n))
 function child(parent: string, tag: string, cls: string) {
   const node = document.createElement(tag)
   node.className = cls
@@ -56,7 +66,7 @@ function notify(text: string) {
   timeout = window.setTimeout(() => ($('message').hidden = true), 3600)
 }
 const report = (e: unknown) =>
-  notify(e instanceof Error ? e.message : String(e))
+  notify(fromServer(e instanceof Error ? e.message : String(e)))
 const uri =
   import.meta.env.VITE_SPACETIME_URI || location.origin.replace(/^http/, 'ws')
 const database = import.meta.env.VITE_DATABASE || 'surge-frontier'
@@ -97,6 +107,16 @@ function renderPractice() {
   }
   render(match)
 }
+$('connection').append(languagePicker())
+$('sector').textContent = t('page.sector', { n: 101 })
+// Changer de langue réécrit les textes du HTML ; le reste est recalculé ici.
+onLocaleChange(() => {
+  state()
+  choose(selected)
+  guide.refresh()
+  if (match) render(match)
+  else $('sector').textContent = t('page.sector', { n: 101 })
+})
 $('learn').onclick = () => {
   if (code || rolling || practice) return
   local = selected === 3 ? Math.floor(Math.random() * names.length) : selected
@@ -129,8 +149,9 @@ function resource(
   paint(el.querySelector('img')!, id === 'metal' ? 'mine' : 'plant')
   el.querySelector('label')!.textContent = name
   el.querySelector('b')!.textContent = format(value)
-  el.querySelector('output')!.textContent =
-    '+' + rate.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + '/s'
+  el.querySelector('output')!.textContent = t('hud.rate', {
+    n: number(rate, 1),
+  })
   const chart = el.querySelector('canvas')!,
     ctx = chart.getContext('2d')!
   ctx.clearRect(0, 0, chart.width, chart.height)
@@ -148,7 +169,7 @@ function preview() {
 preview()
 input('nick').value =
   localStorage.getItem('surge-name') ||
-  'Pilote ' + Math.floor(100 + Math.random() * 900)
+  t('lobby.defaultNick', { n: Math.floor(100 + Math.random() * 900) })
 input('code').value =
   new URLSearchParams(location.search)
     .get('salon')
@@ -170,8 +191,7 @@ function choose(i: number) {
   showKit(i, view.portrait)
   choices.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)))
   $('spin').setAttribute('aria-pressed', String(i === 3))
-  $('spin').textContent =
-    i === 3 ? '⟳　Tirage à l’entrée du salon' : '⟳　Tirer au sort'
+  $('spin').textContent = t(i === 3 ? 'lobby.spinOnEntry' : 'lobby.spin')
   if (i !== 3)
     $('wheel').style.transform = 'rotate(' + (turns * 360 - i * 120) + 'deg)'
 }
@@ -179,9 +199,9 @@ choose(input('code').value ? 3 : selected)
 $('spin').onclick = () => choose(3)
 function state() {
   $('connection').classList.toggle('ok', online)
-  $('connection').querySelector('span')!.textContent = online
-    ? 'Réseau connecté'
-    : 'Réseau indisponible'
+  $('connection').querySelector('span')!.textContent = t(
+    online ? 'net.online' : 'net.offline',
+  )
   button('create').disabled = button('join').disabled = !online || rolling
   button('learn').disabled = !!code || rolling
   button('start').disabled = !online
@@ -200,7 +220,7 @@ function watch(room: string) {
         sync()
       }
     })
-    .onError(() => notify('Synchronisation interrompue'))
+    .onError(() => notify(t('notify.syncLost')))
     .subscribe([
       tables.arena.where((r) => r.code.eq(room)),
       tables.board.where((r) => r.code.eq(room)),
@@ -218,7 +238,7 @@ function reset() {
   local = -1
   code = ''
   sessionStorage.removeItem(key + '/room')
-  $('sector').textContent = 'SECTEUR 101'
+  $('sector').textContent = t('page.sector', { n: 101 })
   $('app').classList.remove('playing', 'practice')
   $('hud').hidden = $('waiting').hidden = $('result').hidden = true
   $('lobby').hidden = $('setup').hidden = false
@@ -248,14 +268,14 @@ const conn = DbConnection.builder()
     online = false
     state()
     notify(
-      'Connexion impossible. Vérifie le serveur local puis recharge la page.',
+      t('notify.connectError'),
     )
   })
   .onDisconnect(() => {
     online = false
     ready = false
     state()
-    notify('Connexion perdue. Reconnexion en cours…')
+    notify(t('notify.connectionLost'))
   })
   .build()
 conn.db.arena.onInsert(() => sync())
@@ -274,7 +294,7 @@ function sync() {
 }
 async function enter(create: boolean) {
   const name = input('nick').value.trim()
-  if (!name) return notify('Choisis un indicatif')
+  if (!name) return notify(t('notify.needNick'))
   const room = create
     ? crypto
         .getRandomValues(new Uint32Array(1))[0]
@@ -284,7 +304,7 @@ async function enter(create: boolean) {
         .slice(-5)
     : input('code').value
   if (!/^[A-Z0-9]{5}$/.test(room))
-    return notify('Saisis les cinq caractères du code')
+    return notify(t('notify.needCode'))
   const choice = selected
   rolling = true
   state()
@@ -335,7 +355,7 @@ $('copy').onclick = async () => {
   url.searchParams.set('salon', code)
   try {
     await navigator.clipboard.writeText(url.href)
-    notify('Lien copié')
+    notify(t('notify.linkCopied'))
   } catch {
     notify(url.href)
   }
@@ -346,9 +366,7 @@ document.querySelectorAll<HTMLButtonElement>('.exit').forEach(
       if (practice) return reset()
       if (
         match?.phase === 'playing' &&
-        !confirm(
-          'Quitter la partie et confier ta base et tes unités à un pilote IA ?',
-        )
+        !confirm(t('exit.confirmAi'))
       )
         return
       try {
@@ -424,17 +442,13 @@ function render(m: Match) {
     play = m.phase === 'playing'
   if (!play) guide.reset()
   if (play && $('hud').hidden)
-    briefing.show(
-      'Guerre des concessions',
-      'Garde le dernier QG debout',
-      'Récolte du métal, forme une armée et détruis les deux QG adverses. Protège le tien.',
-    )
+    briefing.show(t('page.brand'), t('briefing.goal'), t('briefing.goalDo'))
   if (!play) briefing.hide()
   strategyGoal.textContent = p?.alive
-    ? 'Détruis les QG adverses · ' +
-      m.players.filter((q, i) => i !== local && !q.alive).length +
-      '/2'
-    : 'QG détruit'
+    ? t('goal.destroyHqs', {
+        n: m.players.filter((q, i) => i !== local && !q.alive).length,
+      })
+    : t('goal.hqDestroyed')
   $('app').classList.toggle('playing', play)
   $('app').classList.toggle('practice', !!practice)
   $('lobby').hidden = play
@@ -442,7 +456,7 @@ function render(m: Match) {
   $('hud').hidden = !play
   $('waiting').hidden = m.phase !== 'lobby'
   $('result').hidden = m.phase !== 'done'
-  $('sector').textContent = 'SECTEUR ' + m.seed
+  $('sector').textContent = t('page.sector', { n: m.seed })
   const delivered = view.update(m, local)
   const energy =
     m.entities.filter(
@@ -461,18 +475,20 @@ function render(m: Match) {
     seats.forEach(
       (s, i) =>
         (s.lastElementChild!.textContent =
-          (m.players[i].name || 'Disponible') + (i === local ? ' · toi' : '')),
+          i === local
+            ? t('lobby.seatYou', { name: m.players[i].name })
+            : m.players[i].name || t('lobby.seatFree')),
     )
     $('win').textContent =
       m.winner < 0
-        ? 'Égalité'
+        ? t('result.draw')
         : m.winner === local
-          ? 'Victoire !'
-          : names[m.winner] + ' gagne'
+          ? t('result.victory')
+          : t('result.winner', { winner: names[m.winner] })
     $('scores').textContent =
       m.winner < 0
-        ? 'Tous les QG ont été détruits.'
-        : 'Dernier QG debout après ' + Math.floor(m.step / ticks) + ' secondes.'
+        ? t('result.allDestroyed')
+        : t('result.lastStanding', { n: Math.floor(m.step / ticks) })
     return
   }
   const seconds = Math.floor(m.step / ticks)
@@ -480,10 +496,10 @@ function render(m: Match) {
     .map((n) => String(n).padStart(2, '0'))
     .join(':')
   $('hud').className = 'c' + local
-  resource('metal', 'Métal', p.metal, rates.metal, rates.metalHistory)
+  resource('metal', t('hud.metal'), p.metal, rates.metal, rates.metalHistory)
   resource(
     'energy',
-    products[local],
+    faction(local, 'product'),
     p.energy,
     rates.energy,
     rates.energyHistory,
@@ -494,7 +510,7 @@ function render(m: Match) {
       names[i] +
       ' ' +
       (h
-        ? Math.floor((100 * h.hp) / maxHp(h)) + ' %'
+        ? t('hud.percent', { n: Math.floor((100 * h.hp) / maxHp(h)) })
         : m.players[i].alive
           ? '?'
           : '×')
@@ -537,45 +553,40 @@ function controls() {
   const reserved = own.reduce((n, e) => n + e.queue.length, 0)
   const full = units.length + reserved >= cap
   const states: Record<string, string> = {
-    idle: 'Disponible',
-    hold: 'À l’arrêt',
-    move: 'En route',
-    attack: 'Attaque ciblée',
-    advance: 'Assaut',
-    patrol: 'En patrouille',
-    mine: u?.cargo ? 'Retour au QG' : 'Extraction',
-    build: u?.work ? 'Construction' : 'Vers le chantier',
-    site: 'Chantier',
+    idle: t('state.idle'),
+    hold: t('state.hold'),
+    move: t('state.move'),
+    attack: t('state.attack'),
+    advance: t('state.advance'),
+    patrol: t('state.patrol'),
+    mine: t(u?.cargo ? 'state.mineReturn' : 'state.mine'),
+    build: t(u?.work ? 'state.build' : 'state.buildGo'),
+    site: t('state.site'),
   }
-  $('company').textContent =
-    names[local] +
-    ' · ' +
-    units.length +
-    (reserved ? ' + ' + reserved : '') +
-    '/' +
-    cap +
-    ' unités'
+  $('company').textContent = t('hud.company', {
+    company: names[local],
+    count: units.length + (reserved ? ' + ' + reserved : ''),
+    cap,
+  })
   $('action').textContent = !own.length
-    ? 'QG détruit'
+    ? t('hud.hqDestroyed')
     : !u
-      ? 'Aucune sélection'
+      ? t('hud.noSelection')
       : group.length > 1
-        ? group.length + ' unités'
+        ? t('hud.units', { n: group.length })
         : title[u.kind] +
           ' · ' +
-          (u.queue.length ? 'En production' : states[u.mode])
+          (u.queue.length ? t('state.producing') : states[u.mode])
   $('health').textContent = !u
-    ? 'Clic gauche ou rectangle de sélection'
+    ? t('hud.selectHint')
     : u.mode === 'site'
-      ? Math.floor((100 * u.work) / costTime(u.kind)) +
-        ' % · ' +
-        construction(u, own).label
-      : hp +
-        ' / ' +
-        max +
-        ' PV' +
+      ? t('hud.siteProgress', {
+          n: Math.floor((100 * u.work) / costTime(u.kind)),
+          label: construction(u, own).label,
+        })
+      : t('hud.hp', { hp, max }) +
         (group.length === 1 && u.kind === 'worker'
-          ? ' · Ouvrier · ' + u.cargo + ' métal'
+          ? ' · ' + t('hud.cargo', { n: u.cargo })
           : '')
   const hint = (a: string, b: string) => {
     $('hint').textContent = a
@@ -611,9 +622,15 @@ function controls() {
       train = !!s.speed,
       afford = priceOk(p, kind)
     const price = s.energy
-      ? s.metal + ' M · ' + s.energy + ' ' + products[local]
-      : s.metal + ' métal'
-    const action = (train ? 'Produire ' : 'Construire ') + title[kind]
+      ? t('order.priceBoth', {
+          metal: s.metal,
+          energy: s.energy,
+          product: faction(local, 'product'),
+        })
+      : t('order.priceMetal', { metal: s.metal })
+    const action = t(train ? 'order.train' : 'order.build', {
+      name: title[kind],
+    })
     add(
       title[kind],
       price,
@@ -622,118 +639,110 @@ function controls() {
       (!afford && mode !== kind) ||
         (train && (full || u.queue.length >= queueLimit)),
       train && full
-        ? 'Limite de population atteinte'
+        ? t('order.populationLimit')
         : train && u.queue.length >= queueLimit
-          ? 'File pleine'
-          : action + ' · ' + tip + ' · ' + s.time + ' s · ' + price,
+          ? t('order.queueFull')
+          : t('order.fullTip', { action, tip, time: s.time, price }),
       mode === kind,
     )
     const button = orders[count - 1]
     button.setAttribute(
       'aria-label',
-      action + ' · ' + price + ' · ' + s.time + ' s',
+      t('order.aria', { action, price, time: s.time }),
     )
-    button.querySelector('.duration')!.textContent = s.time + ' s'
+    button.querySelector('.duration')!.textContent = t('order.seconds', {
+      n: s.time,
+    })
   }
   const workers = group.some((u) => u.kind === 'worker')
   const soldiers = group.filter(combatUnit)
   const patrolling =
     soldiers.length > 0 && soldiers.every((e) => e.mode === 'patrol')
   if (!own.length)
-    hint('Partie en cours', 'Les autres compagnies continuent le combat.')
+    hint(t('hint.inProgress'), t('hint.inProgressDo'))
   else if (!u)
-    hint(
-      'Clique sur la carte',
-      'Choisis un ouvrier pour construire ou un bâtiment pour produire des unités.',
-    )
+    hint(t('hint.clickMap'), t('hint.clickMapDo'))
   else if (u.mode === 'site')
-    hint(
-      'Renforce le chantier',
-      'Sélectionne des ouvriers et fais un clic droit sur le chantier. À deux, ils construisent deux fois plus vite.',
-    )
+    hint(t('hint.reinforce'), t('hint.reinforceDo'))
   else if (u.kind === 'hq' || u.kind === 'factory') {
     if (u.kind === 'hq') product('worker', items[0].info)
     else {
-      product('scout', 'Véhicule léger et rapide')
+      product('scout', t('order.scoutTip'))
       product('tank', items[2].info)
     }
     hint(
-      u.kind === 'hq' ? 'Recrute des ouvriers' : 'Produis des véhicules',
-      'Clic droit sur le sable pour fixer le point de ralliement.',
+      t(u.kind === 'hq' ? 'hint.recruit' : 'hint.produce'),
+      t('hint.rallyDo'),
     )
   } else if (mobile(u)) {
     if (workers) {
-      product('factory', 'Produit des éclaireurs et des blindés')
-      product('plant', '+' + plantOutput + ' ' + products[local] + '/s')
+      product('factory', t('order.factoryTip'))
+      product(
+        'plant',
+        t('order.plantTip', {
+          n: plantOutput,
+          product: faction(local, 'product'),
+        }),
+      )
       product('tower', items[1].info)
       if (u.mode === 'build')
-        hint(
-          'Construction en cours',
-          'Les ouvriers libres rejoignent les chantiers. Clic droit sur un chantier pour le traiter en priorité.',
-        )
+        hint(t('goal.building'), t('hint.buildingDo'))
       else if (u.mode === 'hold')
-        hint(
-          'Ouvrier à l’arrêt',
-          'Donne un nouvel ordre pour reprendre le travail.',
-        )
+        hint(t('hint.workerHold'), t('hint.workerHoldDo'))
       else if (!own.some((e) => e.kind === 'factory'))
-        hint(
-          'Construis une usine',
-          'Deux ouvriers récoltent déjà. Choisis Usine puis clique sur le sable.',
-        )
+        hint(t('goal.factory'), t('hint.factoryDo'))
       else
         hint(
-          'Clic droit sur un filon',
-          'Clique sur ton usine pour produire des unités. ' +
-            plants[local] +
-            ' fournit la ressource des blindés.',
+          t('hint.mine'),
+          t('hint.mineDo', { plant: faction(local, 'plant') }),
         )
     } else if (patrolling)
-      hint(
-        'Patrouille autour du QG',
-        'Tes unités attaquent à portée puis reprennent leur ronde. Stop ou un nouvel ordre pour les rappeler.',
-      )
+      hint(t('goal.patrolling'), t('hint.patrolDo'))
     else
-      hint(
-        'Clic droit pour donner un ordre',
-        'Sur le sable pour se déplacer, sur une unité ou un bâtiment ennemi pour attaquer.',
-      )
+      hint(t('hint.order'), t('hint.orderDo'))
     add(
-      'Assaut',
-      'A + clic',
+      t('order.assault'),
+      t('order.assaultSub'),
       'assault',
       () => view.setMode('advance'),
       false,
-      'Avancer en engageant les ennemis à portée',
+      t('order.assaultTip'),
       mode === 'advance',
     )
-    add('Stop', 'S', 'stop', () => view.command('stop'))
+    add(t('order.stop'), t('order.stopKey'), 'stop', () =>
+      view.command('stop'),
+    )
     if (soldiers.length)
       add(
-        'Patrouille',
-        'P · QG',
+        t('order.patrol'),
+        t('order.patrolKeys'),
         'patrol',
         () => view.command('patrol'),
         false,
-        'Défendre le périmètre du QG en continu (P)',
+        t('order.patrolContinuousTip'),
         patrolling,
       )
   } else if (u.kind === 'plant')
     hint(
-      '+' + plantOutput + ' ' + products[local] + ' / s',
-      'Cette ressource alimente tes blindés et tes défenses.',
+      t('order.plantTip', {
+        n: plantOutput,
+        product: faction(local, 'product'),
+      }),
+      t('hint.plantDo'),
     )
-  else hint('Défense automatique', items[1].info)
+  else hint(t('hint.defense'), items[1].info)
   if (mode)
     hint(
       mode === 'advance'
-        ? 'Choisis une cible'
-        : title[mode] + ' · Pose en série',
-      mode === 'advance'
-        ? 'Clique sur le terrain pour avancer en combattant. Échap pour annuler.'
-        : (priceOk(p, mode)
-            ? 'Un clic par bâtiment quand le cercle est vert.'
-            : 'Ressources insuffisantes.') + ' Clic droit ou Échap pour finir.',
+        ? t('hint.chooseTarget')
+        : t('goal.placing', { name: title[mode] }),
+      t(
+        mode === 'advance'
+          ? 'goal.assaultDo'
+          : priceOk(p, mode)
+            ? 'hint.placeOk'
+            : 'hint.placeNoResources',
+      ),
     )
   for (const b of orders.slice(count)) {
     b.hidden = b.disabled = true

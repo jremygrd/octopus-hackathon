@@ -1,5 +1,6 @@
 import { perkColors as perksColor, perkModels } from './rushPerks'
-import { paint, tint } from './rushColors'
+import { paint, tint, perk } from './rushColors'
+import { t, type MessageKey } from './i18n/index.ts'
 import * as T from 'three'
 import { group, planet, base, truck, rotor } from './models'
 import {
@@ -8,7 +9,6 @@ import {
   polluted,
   safeRadius,
   move,
-  perks,
   armed,
   concealed,
   inBush,
@@ -21,7 +21,9 @@ import { dist, type Point } from '../../server/src/navigation'
 
 export const relayIcons = ['»', '◆', '✹']
 export const relayColors = ['#beff65', '#80eaff', '#ff9cdf']
-export const relayEffects = ['+20 % vitesse', '+1 PV', '−25 % recharge']
+/** Effet d'un relais du Siège, dans la langue courante. */
+export const relayEffect = (kind: number) =>
+  t(('rush.relayEffect' + kind) as MessageKey)
 export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   const mobile = matchMedia('(pointer: coarse)').matches
   const gl = new T.WebGLRenderer({ canvas, alpha: true, antialias: !mobile })
@@ -632,7 +634,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       ink.fillText(
         relayIcons[r.kind] +
           ' ' +
-          perks[r.kind].toUpperCase() +
+          perk(r.kind).toUpperCase() +
           ' ' +
           (done ? '✓' : r.energy + '/' + c.relayCost),
         0,
@@ -640,7 +642,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       )
       ink.font = '700 13px "Barlow Condensed",sans-serif'
       ink.fillStyle = '#fff3db'
-      ink.fillText(relayEffects[r.kind], 0, 5)
+      ink.fillText(relayEffect(r.kind), 0, 5)
       ink.fillStyle = '#496475'
       ink.fillRect(-width / 2, 11, width, 4)
       ink.fillStyle = color
@@ -651,19 +653,21 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       tag(
         b,
         32,
-        (i === live.side ? 'NOTRE QG' : 'QG ENNEMI') +
-          ' · ' +
-          b.hp +
-          ' PV ' +
-          (armed(m, 1 - i) ? '' : '🔒'),
+        t(i === live.side ? 'rush.ourHq' : 'rush.enemyHq', {
+          hp: b.hp,
+          lock: armed(m, 1 - i) ? '' : '🔒',
+        }),
         tint[i],
       ),
     )
     m.nodes.forEach((n, i) => {
       const left = (m.readyAt?.[i] ?? 0) - m.tick
-      if (left > 0) tag(n, 5, Math.ceil(left / c.hz) + ' s', '#b1c9ce')
+      if (left > 0)
+        tag(n, 5, t('rush.seconds', { n: Math.ceil(left / c.hz) }), '#b1c9ce')
     })
-    m.packs.forEach((b) => tag(b, 15, '+' + b.amount + ' BAT.', '#ffcd57'))
+    m.packs.forEach((b) =>
+      tag(b, 15, t('rush.pack', { n: b.amount }), '#ffcd57'),
+    )
     if (!m.siege) {
       // Project the same world-space circle used for damage onto the tilted ground.
       const origin = new T.Vector3(0, 0, 0).project(camera)
@@ -806,9 +810,9 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       ink.font = '700 11px "Barlow Condensed",sans-serif'
       const name = mine
         ? concealed(m, p)
-          ? 'CAMOUFLÉ'
+          ? t('rush.concealed')
           : inBush(m, p)
-            ? 'REPÉRÉ'
+            ? t('rush.spotted')
             : ''
         : p.name
       ink.lineWidth = 3
@@ -821,9 +825,10 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         ink.globalAlpha = 1 - age
         ink.lineWidth = 3
         ink.strokeStyle = '#102838'
-        ink.strokeText(m.siege ? '+1 BAT.' : '+1 PV', 0, -28 - age * 18)
+        const pickup = m.siege ? t('rush.pack', { n: 1 }) : t('rush.plusHp')
+        ink.strokeText(pickup, 0, -28 - age * 18)
         ink.fillStyle = '#65ffda'
-        ink.fillText(m.siege ? '+1 BAT.' : '+1 PV', 0, -28 - age * 18)
+        ink.fillText(pickup, 0, -28 - age * 18)
       }
       ink.restore()
     }

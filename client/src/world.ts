@@ -9,6 +9,7 @@ import { effects } from './effects'
 import { radar } from './radar'
 import { colors, group, planet, model } from './models'
 import { portraits } from './portraits'
+import { t } from './i18n/index.ts'
 import {
   names,
   maxHp,
@@ -151,11 +152,6 @@ export function world(
   const heading = document.createElement('b'),
     detail = document.createElement('small')
   tooltip.append(heading, detail)
-  const units = names.map((name, i) => ({
-    name,
-    titles: titles(i),
-    roles: roles(i),
-  }))
   let contact = ''
   function showContact(p?: Point, unit?: Entity, mine = -1) {
     if (!p || (!unit && mine < 0)) {
@@ -171,27 +167,25 @@ export function world(
       tooltip.hidden = false
       tooltip.className = 'contact'
       if (unit) {
-        const faction = units[unit.team]
         tooltip.classList.add('c' + unit.team)
         heading.textContent =
-          faction.titles[unit.kind] +
+          titles(unit.team)[unit.kind] +
           ' · ' +
-          faction.name +
-          (unit.team === local ? '' : ' · Ennemi')
+          names[unit.team] +
+          (unit.team === local ? '' : ' · ' + t('map.enemy'))
         detail.textContent =
           (unit.mode === 'site'
-            ? 'Chantier en cours'
-            : faction.roles[unit.kind]) +
+            ? t('map.siteInProgress')
+            : roles(unit.team)[unit.kind]) +
           ' · ' +
-          unit.hp +
-          '/' +
-          maxHp(unit) +
-          ' PV'
+          t('map.hp', { hp: unit.hp, max: maxHp(unit) })
       } else {
-        heading.textContent = 'Filon de métal · ' + (m.mines[mine] || 'Épuisé')
-        detail.textContent = m.mines[mine]
-          ? 'Avec un ouvrier, clic droit pour miner'
-          : 'Cherche un autre filon'
+        heading.textContent = t('map.mineTitle', {
+          amount: m.mines[mine] || t('map.mineDepleted'),
+        })
+        detail.textContent = t(
+          m.mines[mine] ? 'map.mineWorkerHint' : 'map.mineFindAnother',
+        )
       }
     }
     position(tooltip, {
@@ -373,7 +367,9 @@ export function world(
       mode = ''
     deposits.forEach((d, i) => {
       d.hidden = !playing || !visible(m.entities, local, m.board.nodes[i + 3])
-      d.textContent = m.mines[i] ? '◆ ' + m.mines[i] : 'Épuisé'
+      d.textContent = m.mines[i]
+        ? t('map.mineAmount', { amount: m.mines[i] })
+        : t('map.mineDepleted')
     })
     let delivered = 0
     const now = performance.now()
@@ -386,7 +382,7 @@ export function world(
         !actors.has(e.id)
       ) {
         fx.pulse(e, 0x68ffd2, 5, 510)
-        fx.caption(e, 6, 'Unité prête', 'ready')
+        fx.caption(e, 6, t('map.unitReady'), 'ready')
       }
       const a = actors.get(e.id) ?? make(e)
       actors.set(e.id, a)
@@ -425,7 +421,7 @@ export function world(
       ) {
         fx.pulse(e, 0x68ffd2, stats[e.kind].r + 6, 560)
         fx.burst(e, 5, colors[local], 12, 18)
-        fx.caption(e, 14, 'Chantier terminé', 'ready')
+        fx.caption(e, 14, t('map.siteDone'), 'ready')
         playSound('ore')
       }
       const production = schedule(e)
@@ -437,8 +433,8 @@ export function world(
         a.training.style.setProperty('--done', 100 * job.progress + '%')
       } else if (production) {
         a.training.textContent = production.blocked
-          ? 'Bloqué'
-          : production.jobs[0].seconds + ' s'
+          ? t('map.blocked')
+          : t('order.seconds', { n: production.jobs[0].seconds! })
         a.training.style.setProperty('--done', 100 * production.progress + '%')
       }
       if (
@@ -667,9 +663,9 @@ export function world(
       first = group[0]
     if (mode && mode !== 'advance') {
       if (!priceOk(m.players[local], mode))
-        return notify('Ressources insuffisantes')
+        return notify(t('place.noResources'))
       if (!placement(m, mode, world))
-        return notify('Choisis un espace libre sur le sable')
+        return notify(t('place.freeSpot'))
       const builders = group.filter((u) => u.kind === 'worker')
       command(
         'build',

@@ -1,5 +1,5 @@
 import { gameScreen } from './rushScreen'
-import { sides, tint } from './rushColors'
+import { sides, perk, tint } from './rushColors'
 import '@fontsource/barlow-condensed/latin-700.css'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource/barlow/latin-500.css'
@@ -19,13 +19,21 @@ import {
   turbines,
   readyCells,
   armed,
-  perks,
   layout,
   type Race,
   type Pilot,
 } from '../../server/src/rush'
 import { dist } from '../../server/src/navigation'
-import { field, relayColors, relayIcons, relayEffects } from './rushView'
+import { field, relayColors, relayIcons } from './rushView'
+import {
+  applyTranslations,
+  fromServer,
+  languagePicker,
+  list,
+  t,
+  onLocaleChange,
+  type MessageKey,
+} from './i18n/index.ts'
 import { practice, config } from './practice'
 import { sounds } from './sound'
 
@@ -42,56 +50,56 @@ const manifest = document.createElement('link')
 manifest.rel = 'manifest'
 manifest.href = '/rush.webmanifest'
 document.head.append(manifest)
-document.title = 'Surge · Power Rush'
 app.innerHTML = `
 <section id="field">
 <header><h1>SU<span>R</span>GE</h1><div id="brand">Power Rush</div></header>
 <div id="arena"><canvas id="ground"></canvas><canvas id="tags"></canvas></div>
-<div id="legend"><strong>ϟ Power Rush</strong>　2 – 30 pilotes　 /　Une seule vie</div>
+<div id="legend"></div>
 </section>
 <aside id="lobby">
-<div id="connection"><i></i><span id="status">Connexion…</span></div>
+<div id="connection"><i></i><span id="status"></span></div>
 <div id="setup">
-<div class="trio" id="modes"><button id="solo">Survie solo</button><button id="siege">Siège · 2 équipes</button></div>
-<h2 id="title">Survie · Dernier char</h2>
+<div class="trio" id="modes"><button id="solo" data-i18n="rush.modeSolo"></button><button id="siege" data-i18n="rush.modeSiege"></button></div>
+<h2 id="title"></h2>
 <p id="rules"></p>
-<p id="teams"><b style="color:${tint[0]}">● Bleus</b>　/　<b style="color:${tint[1]}">● Roses</b> · Équipe attribuée automatiquement</p>
-<details id="guide"><summary>Comment jouer ?</summary>
+<p id="teams"></p>
+<details id="guide"><summary data-i18n="rush.howTo"></summary>
 <p id="detail"></p>
-<p> Les buissons te cachent et réduisent ta vision. Les bonus améliorent temporairement la vitesse, le blindage ou la cadence.</p>
+<p data-i18n="rush.basics"></p>
 <p id="controls"></p></details>
-<label for="nick">Indicatif</label><input id="nick" placeholder="Ton pseudo" maxlength="18">
-<div id="training"><select id="size" aria-label="Taille de la partie"></select><button id="bots">Jouer avec IA　→</button></div>
-<button class="primary" id="create" disabled>Créer un salon　→</button>
-<div class="join"><input id="code" maxlength="5" placeholder="CODE" aria-label="Code"><button id="join" disabled>Rejoindre</button></div>
-<a class="rush-link" href="./">←　Modes de jeu</a>
+<label for="nick" data-i18n="rush.nick"></label><input id="nick" data-i18n-placeholder="rush.nickPlaceholder" maxlength="18">
+<div id="training"><select id="size" data-i18n-aria-label="rush.size"></select><button id="bots" data-i18n="rush.playBots"></button></div>
+<button class="primary" id="create" disabled data-i18n="rush.create"></button>
+<div class="join"><input id="code" maxlength="5" data-i18n-placeholder="rush.codePlaceholder" data-i18n-aria-label="rush.code"><button id="join" disabled data-i18n="rush.join"></button></div>
+<a class="rush-link" href="./" data-i18n="rush.modes"></a>
 </div>
 <div id="room" hidden>
-<h2 id="format"></h2><p id="mission"></p><label>Scanne pour rejoindre</label><h2 id="pin"></h2>
-<canvas id="qr"></canvas><button class="link" id="share" hidden>Partager</button><button class="link" id="copy">Copier le lien</button>
+<h2 id="format"></h2><p id="mission"></p><label data-i18n="rush.scan"></label><h2 id="pin"></h2>
+<canvas id="qr"></canvas><button class="link" id="share" hidden data-i18n="rush.share"></button><button class="link" id="copy" data-i18n="rush.copy"></button>
 <strong id="count"></strong><p id="names"></p>
-<button id="start" class="primary">Lancer la partie　→</button>
-<p id="wait">En attente du départ…</p>
-<button class="link" id="back">Quitter</button>
+<button id="start" class="primary"></button>
+<p id="wait" data-i18n="rush.waitStart"></p>
+<button class="link" id="back" data-i18n="rush.leave"></button>
 </div>
 </aside>
 <section id="race" hidden>
-<div id="bar"><strong id="clock"></strong><div><span id="unit">QG</span> <b id="score"></b><meter id="bank"></meter></div><div>Batterie <b id="charge"></b><meter id="battery"></meter></div>
-<button id="full" hidden>⛶</button><button id="pause" hidden aria-label="Pause">Ⅱ</button><button id="sound" aria-pressed="false" title="Activer les sons">♫</button><button id="exit" aria-label="Quitter">×</button></div>
-<div id="rotate" hidden>↻ Tourne ton téléphone en paysage</div><div id="top"></div><div id="upgrades" hidden><div>Relais indestructibles · derrière le QG</div>${perks.map((name, i) => `<span style="color:${relayColors[i]}">${relayIcons[i]} ${name} <b id="progress${i}"></b><small>${relayEffects[i]}</small></span>`).join('')}</div><div id="buff" hidden></div><div id="hint"><div id="goal"></div><span id="action"></span></div>
-<div id="keys">ZQSD / WASD ou flèches　·　Souris pour viser　·　Clic pour tirer</div>
-<div id="move" class="stick" aria-label="Déplacement">✥</div><div id="fire" class="stick" aria-label="Viser et tirer">◎</div>
-<button id="retry" hidden>↻ Rejouer</button><div id="paused" hidden>Pause · <button id="resume">Reprendre</button> <button id="restart">Rejouer</button></div>
-<div id="end" hidden><label>Fin de partie</label><h2 id="winner"></h2><ol id="results"></ol><button id="replay" hidden>Rejouer avec IA</button><button id="again" class="primary">Retour aux salons</button></div>
+<div id="bar"><strong id="clock"></strong><div><span id="unit"></span> <b id="score"></b><meter id="bank"></meter></div><div><span data-i18n="rush.battery"></span> <b id="charge"></b><meter id="battery"></meter></div>
+<button id="full" hidden>⛶</button><button id="pause" hidden data-i18n-aria-label="rush.pause">Ⅱ</button><button id="sound" aria-pressed="false" data-i18n-title="hud.soundOn">♫</button><button id="exit" data-i18n-aria-label="rush.leave">×</button></div>
+<div id="rotate" hidden data-i18n="rush.rotate"></div><div id="top"></div><div id="upgrades" hidden><div data-i18n="rush.relays"></div>${relayIcons.map((icon, i) => `<span style="color:${relayColors[i]}">${icon} <span data-i18n="rush.perk${i}"></span> <b id="progress${i}"></b><small data-i18n="rush.relayEffect${i}"></small></span>`).join('')}</div><div id="buff" hidden></div><div id="hint"><div id="goal"></div><span id="action"></span></div>
+<div id="keys" data-i18n="rush.keys"></div>
+<div id="move" class="stick" data-i18n-aria-label="rush.moveStick">✥</div><div id="fire" class="stick" data-i18n-aria-label="rush.fireStick">◎</div>
+<button id="retry" hidden data-i18n="rush.retry"></button><div id="paused" hidden><span data-i18n="rush.pause"></span> · <button id="resume" data-i18n="rush.resume"></button> <button id="restart" data-i18n="rush.restart"></button></div>
+<div id="end" hidden><label data-i18n="rush.end"></label><h2 id="winner"></h2><ol id="results"></ol><button id="replay" hidden data-i18n="rush.replay"></button><button id="again" class="primary"></button></div>
 </section><output id="message" hidden></output>`
+const picker = languagePicker()
+picker.style.marginLeft = 'auto'
+$('connection').append(picker)
 const enterScreen = gameScreen($('full'), $('rotate'))
 const briefing = objective($('race'))
 const goalText = (siege: boolean) =>
-  siege ? 'Détruis le QG adverse' : 'Sois le dernier char en vie'
+  t(siege ? 'rush.goalSiege' : 'rush.goalSolo')
 const instructions = (siege: boolean) =>
-  siege
-    ? 'Ramasse les batteries au centre. Active deux relais derrière ton QG avec deux batteries chacun, puis tire sur le QG ennemi.'
-    : 'Les énergies fossiles ont créé un nuage de pollution. Fuis vers le centre ! Les batteries donnent +1 PV et les éoliennes te soignent.'
+  t(siege ? 'rush.instructionsSiege' : 'rush.instructionsSolo')
 const render = field(
   $('ground') as HTMLCanvasElement,
   $('tags') as HTMLCanvasElement,
@@ -99,7 +107,7 @@ const render = field(
 const sound = sounds()
 const demo = race(Math.random)
 for (let i = 0; i < 9; i++) {
-  enter(demo, String(i), 'Pilote', 2)
+  enter(demo, String(i), t('rush.demoPilot'), 2)
 }
 let owner = '',
   code = '',
@@ -111,16 +119,16 @@ const params = new URLSearchParams(location.search)
 const size = $('size') as HTMLSelectElement
 let local: ReturnType<typeof practice> | undefined
 let paused = false
-$('controls').textContent = matchMedia('(pointer: coarse)').matches
-  ? 'Le joystick gauche dirige le char. À droite, touche pour viser automatiquement ou glisse pour viser puis relâche pour tirer. Reviens au centre pour annuler.'
-  : 'ZQSD, WASD ou flèches pour rouler. Vise à la souris et clique pour tirer.'
-function mode(siege: boolean) {
+// Textes du lobby qui dépendent du mode choisi.
+function modeTexts(siege: boolean) {
   const selected = Number(size.value || params.get('bots'))
   size.replaceChildren(
     ...config.sizes.map(
       (n) =>
         new Option(
-          siege ? n / 2 + ' contre ' + n / 2 : n - 1 + ' IA',
+          siege
+            ? t('rush.sizeSiege', { n: n / 2 })
+            : t('rush.sizeSolo', { n: n - 1 }),
           String(n),
         ),
     ),
@@ -128,6 +136,20 @@ function mode(siege: boolean) {
   size.value = String(
     config.sizes.includes(selected) ? selected : config.defaultSize,
   )
+  $('solo').setAttribute('aria-pressed', String(!siege))
+  $('siege').setAttribute('aria-pressed', String(siege))
+  $('title').textContent = t(siege ? 'rush.titleSiege' : 'rush.titleSolo')
+  $('teams').hidden = !siege
+  $('rules').textContent = t('rush.rules', {
+    goal: goalText(siege),
+    instructions: instructions(siege),
+  })
+  $('detail').textContent = siege
+    ? t('rush.detailSiege', { hp: c.coreHp })
+    : t('rush.detailSolo')
+  $('legend').textContent = t(siege ? 'rush.legendSiege' : 'rush.legendSolo')
+}
+function mode(siege: boolean) {
   demo.siege = siege
   layout(demo)
   if (!siege)
@@ -136,23 +158,38 @@ function mode(siege: boolean) {
       p.y *= 0.8
       p.angle = i
     }
-  $('solo').setAttribute('aria-pressed', String(!siege))
-  $('siege').setAttribute('aria-pressed', String(siege))
-  $('title').textContent = siege ? 'Siège du réseau' : 'Survie · Dernier char'
-  $('teams').hidden = !siege
-  $('rules').textContent = goalText(siege) + '. ' + instructions(siege)
-  $('detail').textContent = siege
-    ? 'Porte jusqu’à 3 batteries. Un KO fait tomber ta cargaison et tu réapparais après 4 s. Les relais sont indestructibles. Turbo augmente la vitesse de 20 %, Blindage ajoute 1 PV et Rafale réduit le temps de recharge de 25 %. Le troisième relais est facultatif. Le QG a ' +
-      c.coreHp +
-      ' PV.'
-    : 'Une seule vie. Chaque batterie donne 1 PV, jusqu’à 7. Les éoliennes soignent jusqu’à 4 PV. Le nuage violet te coûte 1 PV par seconde.'
-  $('legend').textContent = siege
-    ? 'ϟ Siège　 /　 2 – 30 pilotes'
-    : 'ϟ Survie solo　 /　 2 – 30 pilotes　 /　Une seule vie'
+  modeTexts(siege)
 }
 $('solo').onclick = () => mode(false)
 $('siege').onclick = () => mode(true)
 mode(new URLSearchParams(location.search).has('siege'))
+let status: MessageKey = 'rush.connecting'
+// Le DOM est construit une seule fois : un changement de langue réécrit ses textes en place.
+function texts() {
+  applyTranslations(app)
+  document.title = t('rush.pageTitle')
+  $('status').textContent = t(status)
+  $('teams').replaceChildren(
+    ...sides().flatMap((name, i) => {
+      const b = document.createElement('b')
+      b.style.color = tint[i]
+      b.textContent = '● ' + name
+      return i ? ['　/　', b] : [b]
+    }),
+    ' · ' + t('rush.teamsAuto'),
+  )
+  $('controls').textContent = t(
+    matchMedia('(pointer: coarse)').matches
+      ? 'rush.controlsTouch'
+      : 'rush.controlsKeys',
+  )
+  $('again').textContent = t(local ? 'rush.changeMode' : 'rush.again')
+  for (const p of demo.pilots) p.name = t('rush.demoPilot')
+  modeTexts(demo.siege)
+  if (match) displayRace(match)
+}
+texts()
+onLocaleChange(texts)
 const invite = new URLSearchParams(location.search).get('rush') || ''
 input('code').value = invite
 input('nick').value = localStorage.rushNick || ''
@@ -162,7 +199,7 @@ if (invite) {
 }
 let timer = 0
 function error(e: unknown) {
-  $('message').textContent = String(e)
+  $('message').textContent = fromServer(String(e))
   $('message').hidden = false
   clearTimeout(timer)
   timer = window.setTimeout(() => ($('message').hidden = true), 3500)
@@ -173,7 +210,8 @@ const db = import.meta.env.VITE_DATABASE || 'surge-frontier'
 const key = uri + '/' + db + '/rush'
 function online(ok: boolean) {
   $('connection').classList.toggle('ok', ok)
-  $('status').textContent = ok ? 'Réseau connecté' : 'Réseau indisponible'
+  status = ok ? 'rush.online' : 'rush.offline'
+  $('status').textContent = t(status)
   input('create').disabled = input('join').disabled = !ok
 }
 const conn = DbConnection.builder()
@@ -192,7 +230,7 @@ const conn = DbConnection.builder()
   .onConnectError(() => online(false))
   .onDisconnect(() => {
     online(false)
-    if (!local) error('Connexion interrompue')
+    if (!local) error(t('rush.disconnected'))
   })
   .build()
 function watchUrl(siege: boolean) {
@@ -208,13 +246,14 @@ function watch(room: string) {
   conn
     .subscriptionBuilder()
     .onApplied(sync)
-    .onError(() => error('Salon indisponible'))
+    .onError(() => error(t('rush.roomUnavailable')))
     .subscribe(tables.rush.where((r) => r.code.eq(code)))
 }
 async function join(create: boolean) {
   if (!create) enterScreen()
   const name =
-    input('nick').value.trim() || 'Pilote ' + Math.floor(Math.random() * 1000)
+    input('nick').value.trim() ||
+    t('rush.defaultNick', { n: Math.floor(Math.random() * 1000) })
   const room = create
     ? Array.from(
         crypto.getRandomValues(new Uint8Array(5)),
@@ -245,7 +284,7 @@ if (typeof navigator.share === 'function') {
   $('share').onclick = async () => {
     try {
       await navigator.share({
-        title: 'Power Rush · ' + code,
+        title: t('rush.shareTitle', { code }),
         url: location.href,
       })
     } catch (e) {
@@ -256,9 +295,9 @@ if (typeof navigator.share === 'function') {
 $('copy').onclick = async () => {
   try {
     await navigator.clipboard.writeText(location.href)
-    $('copy').textContent = 'Lien copié ✓'
+    $('copy').textContent = t('rush.copied')
   } catch {
-    prompt('Lien du salon', location.href)
+    prompt(t('rush.roomLink'), location.href)
   }
 }
 $('start').onclick = () => {
@@ -300,7 +339,9 @@ function displayRace(m: Race) {
     heading = aim = p.angle
     $('clock').style.color = m.siege ? tint[p.side] : ''
     briefing.show(
-      m.siege ? 'Siège · ' + sides[p.side] : 'Survie solo',
+      m.siege
+        ? t('rush.formatSiege', { side: sides()[p.side] })
+        : t('rush.modeSolo'),
       goalText(m.siege),
       instructions(m.siege),
     )
@@ -316,31 +357,33 @@ function displayRace(m: Race) {
   app.classList.toggle('racing', !ready)
   if (ready) {
     $('format').style.color = m.siege ? tint[p.side] : ''
-    $('mission').textContent =
-      goalText(m.siege) +
-      ' · ' +
-      (m.siege ? 'Active deux relais pour lever le bouclier.' : 'Une seule vie')
-    $('count').textContent = m.pilots.length + ' / ' + c.slots + ' pilotes'
+    $('mission').textContent = t(
+      m.siege ? 'rush.missionSiege' : 'rush.missionSolo',
+      { goal: goalText(m.siege) },
+    )
+    $('count').textContent = t('rush.count', {
+      n: m.pilots.length,
+      max: c.slots,
+    })
     $('format').textContent = m.siege
-      ? 'Siège · ' + sides[p.side]
-      : 'Survie solo'
+      ? t('rush.formatSiege', { side: sides()[p.side] })
+      : t('rush.modeSolo')
     $('names').textContent = m.siege
-      ? sides
-          .map(
-            (name, i) =>
-              name +
-              ' · ' +
-              m.pilots
-                .filter((q) => q.side === i)
-                .map((q) => q.name)
-                .join(', '),
+      ? sides()
+          .map((side, i) =>
+            t('rush.roster', {
+              side,
+              names: list(
+                m.pilots.filter((q) => q.side === i).map((q) => q.name),
+              ),
+            }),
           )
           .join(' / ')
       : m.pilots.map((q) => q.name).join(' · ')
     input('start').disabled = m.pilots.length < 2
-    $('start').textContent = input('start').disabled
-      ? 'En attente d’un adversaire'
-      : 'Lancer la partie　→'
+    $('start').textContent = t(
+      input('start').disabled ? 'rush.waitOpponent' : 'rush.start',
+    )
     if (demo.siege !== m.siege) {
       demo.siege = m.siege
       watchUrl(m.siege)
@@ -350,7 +393,7 @@ function displayRace(m: Race) {
     return
   }
   const order = ranking(m)
-  $('unit').textContent = m.siege ? 'QG' : 'PV'
+  $('unit').textContent = t(m.siege ? 'rush.hq' : 'rush.hp')
   $('charge').parentElement!.hidden = !m.siege
   $('charge').textContent = p.load + ' / ' + c.capacity
   ;($('battery') as HTMLMeterElement).value = p.load / c.capacity
@@ -358,10 +401,10 @@ function displayRace(m: Race) {
   $('retry').hidden = !(local && !m.siege && p.wait && m.phase === 'live')
   if (!m.siege) {
     const alive = m.pilots.filter((q) => !q.wait).length
-    $('clock').textContent = alive + ' en vie'
+    $('clock').textContent = t('rush.alive', { n: alive })
     $('score').textContent = p.hp + ' / ' + (c.hp + c.capacity)
     ;($('bank') as HTMLMeterElement).value = p.hp / (c.hp + c.capacity)
-    $('top').textContent = p.kills + ' KO · ' + code
+    $('top').textContent = t('rush.topSolo', { kills: p.kills, code })
     const margin = safeRadius(m) - Math.hypot(p.x, p.y)
     const stations = turbines(m)
       .filter((t) => !polluted(m, t))
@@ -379,32 +422,37 @@ function displayRace(m: Race) {
             8
         ]
       : ''
-    $('goal').textContent = p.wait ? 'Éliminé · Spectateur' : goalText(false)
+    $('goal').textContent = p.wait ? t('rush.spectator') : goalText(false)
     $('action').textContent = p.wait
-      ? alive + ' en vie'
+      ? t('rush.alive', { n: alive })
       : danger
-        ? arrow + ' Pollution · Fuis vers le centre !'
+        ? t('rush.pollution', { arrow })
         : p.hp < c.hp && heal
           ? healingZone(m, p)
-            ? '✚ Soin en cours'
-            : arrow + ' Éolienne · ' + Math.round(dist(p, heal)) + ' m'
+            ? t('rush.healing')
+            : t('rush.heading', {
+                arrow,
+                target: t('rush.targetTurbine'),
+                distance: Math.round(dist(p, heal)),
+              })
           : m.tick < c.clearSeconds * c.hz
-            ? 'Batterie +1 PV · Éolienne = soins'
-            : 'Reste dans le cercle clair'
+            ? t('rush.tipSolo')
+            : t('rush.stayInside')
   }
   const available = [...readyCells(m), ...m.packs]
   const nearest = (available.length ? available : m.nodes).reduce((a, b) =>
     dist(p, a) < dist(p, b) ? a : b,
   )
   if (m.siege && p.wait)
-    $('action').textContent = 'Retour dans ' + Math.ceil(p.wait / c.hz) + ' s'
+    $('action').textContent = t('rush.respawn', {
+      seconds: Math.ceil(p.wait / c.hz),
+    })
   $('buff').hidden = !p.duration
-  $('buff').textContent =
-    perks[p.buff] +
-    ' · ' +
-    Math.ceil(p.duration / c.hz) +
-    ' s' +
-    (p.armor ? ' · ' + p.armor + ' coups' : '')
+  $('buff').textContent = t(p.armor ? 'rush.buffArmor' : 'rush.buff', {
+    perk: perk(p.buff),
+    seconds: Math.ceil(p.duration / c.hz),
+    hits: p.armor,
+  })
   if (m.siege) {
     const ally = m.cores[p.side],
       enemy = m.cores[1 - p.side]
@@ -412,8 +460,8 @@ function displayRace(m: Race) {
     const relays = m.relays.filter((r) => r.side === p.side)
     const completed = relays.filter((r) => r.energy >= c.relayCost).length
     $('goal').textContent = open
-      ? 'Détruis le QG adverse · ' + enemy.hp + ' PV'
-      : 'Active 2 relais · ' + completed + '/2 pour attaquer le QG'
+      ? t('rush.goalSiegeOpen', { hp: enemy.hp })
+      : t('rush.goalSiegeRelays', { done: completed })
     const next = relays
       .filter((r) => r.energy < c.relayCost)
       .sort((a, b) => dist(p, a) - dist(p, b))[0]
@@ -422,53 +470,59 @@ function displayRace(m: Race) {
       (Math.round((Math.atan2(dest.y - p.y, dest.x - p.x) * 4) / Math.PI) + 8) %
         8
     ]
-    $('clock').textContent = sides[p.side]
+    $('clock').textContent = sides()[p.side]
     $('score').textContent = ally.hp + ' / ' + c.coreHp
     ;($('bank') as HTMLMeterElement).value = ally.hp / c.coreHp
-    $('top').textContent =
-      'QG adverse · ' + enemy.hp + ' PV ' + (open ? '' : '🔒') + '　' + code
+    $('top').textContent = t('rush.topSiege', {
+      hp: enemy.hp,
+      lock: open ? '' : '🔒',
+      code,
+    })
     $('upgrades').hidden = false
     for (const r of relays)
       $('progress' + r.kind).textContent =
         r.energy >= c.relayCost ? '✓' : r.energy + '/' + c.relayCost
     if (!p.wait)
-      $('action').textContent =
-        direction +
-        ' ' +
-        (open
-          ? 'Tire sur le QG'
+      $('action').textContent = t('rush.heading', {
+        arrow: direction,
+        target: open
+          ? t('rush.targetCore')
           : dest === nearest
-            ? available.length
-              ? 'Batterie'
-              : 'Prochaine batterie'
-            : relayIcons[next.kind] +
-              ' ' +
-              perks[next.kind] +
-              ' · derrière le QG') +
-        ' · ' +
-        Math.round(dist(p, dest)) +
-        ' m'
+            ? t(
+                available.length
+                  ? 'rush.targetBattery'
+                  : 'rush.targetNextBattery',
+              )
+            : t('rush.targetRelay', {
+                icon: relayIcons[next.kind],
+                perk: perk(next.kind),
+              }),
+        distance: Math.round(dist(p, dest)),
+      })
   }
   if (m.phase === 'done') {
     $('hint').hidden = true
     $('end').hidden = false
     $('winner').textContent = m.siege
       ? m.cores.every((b) => !b.hp)
-        ? 'Égalité'
-        : sides[m.cores[0].hp ? 0 : 1] + ' · Victoire !'
+        ? t('rush.draw')
+        : t('rush.teamWins', { side: sides()[m.cores[0].hp ? 0 : 1] })
       : order[0].wait
-        ? 'Égalité'
-        : order[0].name + ' gagne !'
+        ? t('rush.draw')
+        : t('rush.pilotWins', { name: order[0].name })
     $('results').replaceChildren(
       ...order.map((q) => {
         const li = document.createElement('li')
-        li.textContent =
-          q.name +
-          ' · ' +
-          (m.siege ? sides[q.side] : q.wait ? 'Éliminé' : 'Survivant') +
-          ' · ' +
-          q.kills +
-          ' KO'
+        li.textContent = m.siege
+          ? t('rush.resultSiege', {
+              name: q.name,
+              side: sides()[q.side],
+              kills: q.kills,
+            })
+          : t(q.wait ? 'rush.resultEliminated' : 'rush.resultSurvivor', {
+              name: q.name,
+              kills: q.kills,
+            })
         return li
       }),
     )
@@ -498,7 +552,7 @@ function playSolo() {
   if (name) localStorage.rushNick = name
   local = practice(demo.siege, Number(size.value), name)
   $('pause').hidden = $('replay').hidden = false
-  $('again').textContent = 'Changer de mode'
+  $('again').textContent = t('rush.changeMode')
   $('end').hidden = $('paused').hidden = true
   paused = false
   $('pause').textContent = 'Ⅱ'
