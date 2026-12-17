@@ -6,11 +6,36 @@
   overflow: hidden;
   color: var(--milk);
   background: #000;
-  transition: opacity 0.8s;
+  transition: opacity 1.4s ease-in;
 }
 .intro.out {
   opacity: 0;
   pointer-events: none;
+}
+.intro canvas {
+  transition: opacity 1.2s;
+}
+.intro canvas.dim {
+  opacity: 0.22;
+}
+.intro .title {
+  transition:
+    scale 1.5s ease-in,
+    filter 1.5s ease-in;
+}
+.intro.out .title {
+  scale: 1.12;
+  filter: blur(6px);
+}
+/* Le salon émerge sous l'intro qui s'efface. */
+body.after-intro #lobby {
+  animation: intro-reveal 1.6s ease-out;
+}
+@keyframes intro-reveal {
+  from {
+    opacity: 0;
+    filter: blur(8px) brightness(0.4);
+  }
 }
 .intro canvas,
 .intro .flash {

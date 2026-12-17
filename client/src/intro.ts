@@ -317,7 +317,8 @@ export function playIntro(replay = false) {
     [
       TITLE,
       () => {
-        canvas.style.visibility = 'hidden'
+        // Le dernier plan reste en fond, assombri, sous le titre (pas de noir sec).
+        canvas.classList.add('dim')
         title.classList.add('on')
       },
     ],
@@ -453,13 +454,16 @@ export function playIntro(replay = false) {
     removeEventListener('keydown', keys, true)
     removeEventListener('resize', resize)
     root.classList.add('out')
+    // Le salon apparaît en fondu pendant que l'intro s'efface.
+    document.body.classList.add('after-intro')
+    setTimeout(() => document.body.classList.remove('after-intro'), 1800)
     setTimeout(() => {
       cancelAnimationFrame(raf)
       composer.dispose()
       renderer.dispose()
       renderer.forceContextLoss()
       root.remove()
-    }, 800)
+    }, 1500)
   }
   // En capture : aucun raccourci n'atteint le jeu tant que l'intro est affichée.
   function keys(e: KeyboardEvent) {
