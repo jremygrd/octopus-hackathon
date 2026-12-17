@@ -20,7 +20,7 @@ oidc="$(aws iam list-open-id-connect-providers --output text --query 'OpenIDConn
 cert_arn="" zone_id=""
 if [[ -n "$DOMAIN" ]]; then
   zone_id="$(aws route53 list-hosted-zones-by-name --dns-name "$ZONE." \
-    --query "HostedZones[?Name=='$ZONE.' && !Config.PrivateZone].Id | [0]" --output text)"
+    --query "HostedZones[?Name=='$ZONE.' && Config.PrivateZone==\`false\`].Id | [0]" --output text)"
   zone_id="${zone_id#/hostedzone/}"
   # CloudFront only accepts certificates from us-east-1. Waits until DNS validation succeeds.
   aws cloudformation deploy --region us-east-1 --stack-name "$STACK-cert" --template-file infra/cert.yml \
