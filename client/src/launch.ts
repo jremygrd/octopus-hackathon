@@ -28,8 +28,9 @@ app.innerHTML = `
 <p data-i18n="launch.rushDo"></p>
 <strong data-i18n="launch.pilot"></strong>
 </a>
-</nav>`
-app.append(languagePicker())
+</nav>
+<div id="corner"><a id="shop" href="/shop.html">Shop</a></div>`
+app.querySelector('#corner')!.append(languagePicker())
 applyTranslations()
 const renderer = new WebGLRenderer({ alpha: true })
 const draw = portraits(renderer)

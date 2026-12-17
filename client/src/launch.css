@@ -132,11 +132,34 @@
   height: 100%;
 }
 
-/* Sélecteur de langue en haut à droite de l'écran de choix du mode. */
-#launch #language {
+/* Boutique et sélecteur de langue en haut à droite de l'écran de choix du mode. */
+#launch #corner {
   position: absolute;
   top: 16px;
   right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#launch #shop {
+  color: var(--gold);
+  border: 1px solid var(--line);
+  border-bottom: 2px solid var(--gold);
+  background: var(--violet);
+  font: 700 15px var(--title);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+  padding: 6px 12px;
+}
+#launch #shop:hover {
+  background: var(--steel);
+}
+#launch #shop:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+#launch #language {
   color: var(--muted);
   width: auto;
   border: 1px solid var(--line);
