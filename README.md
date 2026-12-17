@@ -16,7 +16,9 @@ An isometric, Age-of-Empires-style real-time strategy game built for the Octopus
 ## Setup
 
 ```sh
-scripts/setup.sh
+scripts/setup.sh   # git hooks
+npm install
+npm run dev        # http://localhost:5173
 ```
 
 Stack, run and test commands are listed in [AGENTS.md](AGENTS.md#commands) (single source of truth).

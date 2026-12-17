@@ -5,7 +5,16 @@
 
 ## Overview
 
-_TBD — what the system does in 3-5 lines._
+Isometric RTS rendered in the browser with Three.js (orthographic camera, true isometric angle, flat-shaded low-poly diorama).
+`src/sim` holds pure game logic (no rendering imports); `src/render` holds Three.js code; `src/main.ts` wires them together.
+
+```
+src/
+  sim/      grid <-> world coordinates (+ tests)      <- no three.js imports
+  render/   terrain (procedural slab), models (GLB)   <- three.js only here
+  palette.ts  shared colours (single source of truth)
+public/models/  GLB assets (see docs/assets.md)
+```
 
 ## Components
 

@@ -6,8 +6,8 @@ Claude Code reads this through `CLAUDE.md`. Keep this file short; put detail in 
 ## Project
 
 An **isometric, Age-of-Empires-style real-time strategy game** built for the Octopus hackathon.
-<!-- TODO(owner): demo date, target platform (web/desktop), engine/stack once chosen. -->
-Stack and commands: see [Commands](#commands) (fill in as soon as the stack is chosen).
+Stack: TypeScript + Vite + Three.js (browser), Vitest — see [ADR 0002](docs/decisions/0002-stack-and-art-style.md).
+<!-- TODO(owner): demo date. -->
 
 Game-specific rules:
 - **Keep simulation and rendering separate.** Game logic (units, resources, pathfinding, combat, tick/update) must not depend on the renderer, so it stays testable and agents can work on it in parallel with art/UI.
@@ -44,15 +44,16 @@ Game-specific rules:
 
 ## Commands
 
-<!-- TODO(owner): fill in once the stack is decided. Agents rely on these exact commands. -->
 | Task | Command |
 | --- | --- |
-| Setup (hooks + deps) | `scripts/setup.sh` |
-| Run | _TBD_ |
-| Test | _TBD_ |
-| Lint / format | _TBD_ |
+| Setup (hooks) | `scripts/setup.sh` |
+| Install deps | `npm install` (run in each new worktree) |
+| Run (dev server, http://localhost:5173) | `npm run dev` |
+| Test | `npm test` |
+| Typecheck | `npm run typecheck` |
+| Production build | `npm run build` |
 
-Run test + lint before opening a PR. CI must be green (`ci` check) before review.
+Run test + typecheck before opening a PR. CI must be green (`ci` check) before review.
 
 ## Definition of done
 
