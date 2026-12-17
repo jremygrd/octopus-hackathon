@@ -1,13 +1,16 @@
 // SpacetimeDB module: the authoritative game simulation.
 // Clients only call reducers and render the public tables; no game logic lives in the client.
+// Rules live in ./rules (pure functions, ADR 0004); this file only wires tables, reducers and the tick.
 import { ScheduleAt } from 'spacetimedb';
 import { schema, table, t, SenderError } from 'spacetimedb/server';
 import content from '../../content/units.json';
+import { factionDef, isFactionId, peonPositions, pickSlot, spawnPoint, type FactionId } from './rules/factions';
+import { newBase, stepBase } from './rules/base';
 
 const TICK_MICROS = 100_000n; // 10 simulation ticks per second
 const TICK_SECONDS = Number(TICK_MICROS) / 1_000_000;
 const MAP_SIZE = content.map.size;
-const PALETTE = [0xe6194b, 0x3cb44b, 0xffe119, 0x4363d8, 0xf58231, 0x911eb4, 0x42d4f4, 0xf032e6];
+const NEUTRAL_COLOR = 0xcccccc;
 
 type UnitKind = keyof typeof content.units;
 
@@ -18,6 +21,26 @@ const player = table(
     name: t.string(),
     color: t.u32(),
     online: t.bool(),
+    /** '' until the player picks a faction (see content/factions.json). */
+    faction: t.string(),
+    kwh: t.f64(),
+  }
+);
+
+/** A player's base: the plug ("prise"). Destroy it to unplug the player. */
+const base = table(
+  { name: 'base', public: true },
+  {
+    id: t.u64().primaryKey().autoInc(),
+    owner: t.identity().unique(),
+    faction: t.string(),
+    slot: t.u8(),
+    x: t.f32(),
+    y: t.f32(),
+    hp: t.f32(),
+    maxHp: t.f32(),
+    /** Seconds of construction left; 0 = active. */
+    buildRemaining: t.f32(),
   }
 );
 
@@ -42,7 +65,7 @@ const tickTimer = table(
   }
 );
 
-const spacetimedb = schema({ player, unit, tickTimer });
+const spacetimedb = schema({ player, base, unit, tickTimer });
 export default spacetimedb;
 
 function clampToMap(v: number): number {
@@ -61,27 +84,21 @@ export const onConnect = spacetimedb.clientConnected(ctx => {
     ctx.db.player.insert({
       identity: ctx.sender,
       name: `Player ${ctx.sender.toHexString().slice(0, 6)}`,
-      color: PALETTE[ctx.random.integerInRange(0, PALETTE.length - 1)],
+      color: NEUTRAL_COLOR,
       online: true,
+      faction: '',
+      kwh: 0,
     });
-  }
-
-  if ([...ctx.db.unit.owner.filter(ctx.sender)].length > 0) return;
-  const cx = ctx.random.integerInRange(3, MAP_SIZE - 4);
-  const cy = ctx.random.integerInRange(3, MAP_SIZE - 4);
-  for (const { kind, count } of content.startingUnits) {
-    for (let i = 0; i < count; i++) {
-      const x = clampToMap(cx + ctx.random() * 2 - 1);
-      const y = clampToMap(cy + ctx.random() * 2 - 1);
-      ctx.db.unit.insert({ id: 0n, owner: ctx.sender, kind, x, y, targetX: x, targetY: y });
-    }
   }
 });
 
+/** Leaving forfeits the seat: units and base are removed and the faction is freed. */
 export const onDisconnect = spacetimedb.clientDisconnected(ctx => {
   const existing = ctx.db.player.identity.find(ctx.sender);
-  if (existing) ctx.db.player.identity.update({ ...existing, online: false });
+  if (existing) ctx.db.player.identity.update({ ...existing, online: false, faction: '', kwh: 0, color: NEUTRAL_COLOR });
   for (const u of [...ctx.db.unit.owner.filter(ctx.sender)]) ctx.db.unit.id.delete(u.id);
+  const b = ctx.db.base.owner.find(ctx.sender);
+  if (b) ctx.db.base.id.delete(b.id);
 });
 
 export const setName = spacetimedb.reducer({ name: t.string() }, (ctx, { name }) => {
@@ -90,6 +107,27 @@ export const setName = spacetimedb.reducer({ name: t.string() }, (ctx, { name })
   const existing = ctx.db.player.identity.find(ctx.sender);
   if (!existing) throw new SenderError('unknown player');
   ctx.db.player.identity.update({ ...existing, name: trimmed });
+});
+
+/** Joins the match with a faction: one player per faction, one base per player. */
+export const chooseFaction = spacetimedb.reducer({ faction: t.string() }, (ctx, { faction }) => {
+  if (!isFactionId(faction)) throw new SenderError('unknown faction');
+  const me = ctx.db.player.identity.find(ctx.sender);
+  if (!me) throw new SenderError('unknown player');
+  if (ctx.db.base.owner.find(ctx.sender)) throw new SenderError('already in the match');
+  const bases = [...ctx.db.base.iter()];
+  if (bases.some(b => b.faction === faction)) throw new SenderError('faction already taken');
+  const slot = pickSlot(bases.map(b => b.slot));
+  if (slot === null) throw new SenderError('match is full');
+
+  const def = factionDef(faction);
+  const pos = spawnPoint(slot, MAP_SIZE);
+  const b = newBase(faction);
+  ctx.db.base.insert({ id: 0n, owner: ctx.sender, faction, slot, x: pos.x, y: pos.y, ...b });
+  for (const p of peonPositions(pos, def.peons, MAP_SIZE)) {
+    ctx.db.unit.insert({ id: 0n, owner: ctx.sender, kind: def.peon, x: p.x, y: p.y, targetX: p.x, targetY: p.y });
+  }
+  ctx.db.player.identity.update({ ...me, faction, kwh: def.startKwh, color: def.color });
 });
 
 export const moveUnit = spacetimedb.reducer(
@@ -116,6 +154,10 @@ export const tick = spacetimedb.reducer(
       const speed = content.units[u.kind as UnitKind]?.speed ?? 2;
       const step = Math.min(dist, speed * TICK_SECONDS);
       ctx.db.unit.id.update({ ...u, x: u.x + (dx / dist) * step, y: u.y + (dy / dist) * step });
+    }
+    for (const b of [...ctx.db.base.iter()]) {
+      const next = stepBase(b, b.faction as FactionId, TICK_SECONDS);
+      if (next.hp !== b.hp || next.buildRemaining !== b.buildRemaining) ctx.db.base.id.update({ ...b, ...next });
     }
   }
 );

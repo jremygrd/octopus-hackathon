@@ -24,7 +24,7 @@ export function connect({ onReady, onStatus }: ConnectHandlers): DbConnection {
       conn
         .subscriptionBuilder()
         .onApplied(() => onReady(conn, identity))
-        .subscribe([tables.player, tables.unit]);
+        .subscribe([tables.player, tables.base, tables.unit]);
     })
     .onAutomaticReconnect((_conn, _identity, token) => {
       localStorage.setItem(TOKEN_KEY, token);

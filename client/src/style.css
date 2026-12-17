@@ -48,3 +48,69 @@ body {
   background: rgb(244 239 225 / 15%);
   pointer-events: none;
 }
+
+#faction-picker {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 8px;
+  text-align: center;
+  color: #f4efe1;
+  background: rgb(20 18 12 / 70%);
+}
+
+#faction-picker[hidden] {
+  display: none;
+}
+
+#faction-picker h2 {
+  margin: 0;
+  font-size: 40px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+#faction-picker .tagline {
+  margin: 0 0 12px;
+  opacity: 0.8;
+  font-style: italic;
+}
+
+#faction-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+  max-width: 100vw;
+}
+
+#faction-buttons button {
+  width: 200px;
+  padding: 14px;
+  color: #f4efe1;
+  text-align: left;
+  font: inherit;
+  background: rgb(20 18 12 / 85%);
+  border: 2px solid var(--c);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+#faction-buttons button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+#faction-buttons button b {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--c);
+  font-size: 18px;
+}
+
+#faction-buttons button small {
+  display: block;
+  font-size: 12px;
+  opacity: 0.85;
+}

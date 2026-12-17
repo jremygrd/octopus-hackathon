@@ -1,10 +1,9 @@
 {
-  "map": { "size": 32 },
-  "startingUnits": [
-    { "kind": "villager", "count": 3 },
-    { "kind": "soldier", "count": 1 }
-  ],
+  "map": { "size": 96 },
   "units": {
+    "tadmorv": { "speed": 2.2, "size": 0.4 },
+    "chernob": { "speed": 2.6, "size": 0.35 },
+    "constantine": { "speed": 2.4, "size": 0.4 },
     "villager": { "speed": 2.5, "size": 0.35 },
     "soldier": { "speed": 3.0, "size": 0.45 }
   }

@@ -1,0 +1,39 @@
+{
+  "match": { "slots": 3, "spawnRadius": 34, "peonSpawnDistance": 3 },
+  "base": { "hp": 300, "size": 2 },
+  "factions": {
+    "total": {
+      "name": "Total",
+      "color": 15764004,
+      "peon": "tadmorv",
+      "peons": 1,
+      "startKwh": 400,
+      "baseBuildSeconds": 30,
+      "pollutionHpPerMinute": 1,
+      "damage": 1,
+      "nightProductionMultiplier": 1
+    },
+    "edf": {
+      "name": "EDF",
+      "color": 3134432,
+      "peon": "chernob",
+      "peons": 2,
+      "startKwh": 200,
+      "baseBuildSeconds": 90,
+      "pollutionHpPerMinute": 0,
+      "damage": 1,
+      "nightProductionMultiplier": 1
+    },
+    "octopus": {
+      "name": "Octopus",
+      "color": 15478425,
+      "peon": "constantine",
+      "peons": 1,
+      "startKwh": 200,
+      "baseBuildSeconds": 30,
+      "pollutionHpPerMinute": 0,
+      "damage": 2,
+      "nightProductionMultiplier": 0.5
+    }
+  }
+}

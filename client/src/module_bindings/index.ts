@@ -34,12 +34,14 @@ import {
 } from "spacetimedb";
 
 // Import all reducer arg schemas
+import ChooseFactionReducer from "./choose_faction_reducer";
 import MoveUnitReducer from "./move_unit_reducer";
 import SetNameReducer from "./set_name_reducer";
 
 // Import all procedure arg schemas
 
 // Import all table schema definitions
+import BaseRow from "./base_table";
 import PlayerRow from "./player_table";
 import UnitRow from "./unit_table";
 
@@ -47,6 +49,21 @@ import UnitRow from "./unit_table";
 
 /** The schema information for all tables in this module. This is defined the same was as the tables would have been defined in the server. */
 const tablesSchema = __schema({
+  base: __table({
+    name: 'base',
+    indexes: [
+      { accessor: 'id', name: 'base_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+      { accessor: 'owner', name: 'base_owner_idx_btree', algorithm: 'btree', columns: [
+        'owner',
+      ] },
+    ],
+    constraints: [
+      { name: 'base_id_key', constraint: 'unique', columns: ['id'] },
+      { name: 'base_owner_key', constraint: 'unique', columns: ['owner'] },
+    ],
+  }, BaseRow),
   player: __table({
     name: 'player',
     indexes: [
@@ -76,6 +93,7 @@ const tablesSchema = __schema({
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
+  __reducerSchema("choose_faction", ChooseFactionReducer),
   __reducerSchema("move_unit", MoveUnitReducer),
   __reducerSchema("set_name", SetNameReducer),
 );

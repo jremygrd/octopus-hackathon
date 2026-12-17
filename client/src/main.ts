@@ -3,11 +3,24 @@ import type { Identity } from 'spacetimedb';
 import { connect } from './net';
 import { IsoScene } from './scene';
 import type { DbConnection } from './module_bindings';
-import type { Unit } from './module_bindings/types';
+import type { Base, Unit } from './module_bindings/types';
+import factions from '../../content/factions.json';
+
+type FactionId = keyof typeof factions.factions;
+const FACTION_BLURB: Record<FactionId, string> = {
+  total: 'Riche : plus de kWh au départ · Pollution : la base perd 1 PV/min',
+  edf: 'Nombreux : 2 péons au départ · Validation administrative : base plus longue à construire',
+  octopus: "Pouvoir de l'amitié : 2 dégâts au lieu de 1 · Intermittence : produit moins la nuit",
+};
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const statusEl = document.querySelector<HTMLParagraphElement>('#status')!;
 const playersEl = document.querySelector<HTMLParagraphElement>('#players')!;
+const economyEl = document.querySelector<HTMLParagraphElement>('#economy')!;
+const baseEl = document.querySelector<HTMLParagraphElement>('#base-status')!;
+const picker = document.querySelector<HTMLDivElement>('#faction-picker')!;
+const pickerButtons = document.querySelector<HTMLDivElement>('#faction-buttons')!;
+let focusedOnBase = false;
 const scene = new IsoScene(canvas);
 const selected = new Set<bigint>();
 
@@ -32,6 +45,41 @@ function show(c: DbConnection, u: Unit): void {
 function refreshPlayers(c: DbConnection): void {
   const online = [...c.db.player.iter()].filter(p => p.online);
   playersEl.textContent = `${online.length} joueur(s) en ligne`;
+  const mine = me ? c.db.player.identity.find(me) : undefined;
+  economyEl.textContent = mine?.faction ? `${factions.factions[mine.faction as FactionId].name} · ${Math.floor(mine.kwh)} kWh` : '';
+  refreshPicker(c);
+}
+
+function showBase(c: DbConnection, b: Base): void {
+  scene.upsertBase({ id: b.id, x: b.x, y: b.y, color: colorOf(c, b.owner), built: b.buildRemaining <= 0 });
+  if (!me || !b.owner.isEqual(me)) return;
+  baseEl.textContent =
+    b.buildRemaining > 0
+      ? `Prise en construction : ${Math.ceil(b.buildRemaining)} s`
+      : `Prise : ${Math.ceil(b.hp)} / ${b.maxHp} PV`;
+  if (!focusedOnBase) {
+    scene.focus(b.x, b.y);
+    focusedOnBase = true;
+  }
+}
+
+/** Faction picker: shown until the player has a base; taken factions are disabled. */
+function refreshPicker(c: DbConnection): void {
+  const inMatch = me !== null && [...c.db.base.iter()].some(b => b.owner.isEqual(me!));
+  picker.hidden = inMatch;
+  if (inMatch) return;
+  const taken = new Set([...c.db.base.iter()].map(b => b.faction));
+  pickerButtons.replaceChildren(
+    ...(Object.keys(factions.factions) as FactionId[]).map(id => {
+      const def = factions.factions[id];
+      const btn = document.createElement('button');
+      btn.style.setProperty('--c', `#${def.color.toString(16).padStart(6, '0')}`);
+      btn.disabled = taken.has(id);
+      btn.innerHTML = `<b>${def.name}</b><small>${FACTION_BLURB[id]}</small>`;
+      btn.addEventListener('click', () => c.reducers.chooseFaction({ faction: id }));
+      return btn;
+    })
+  );
 }
 
 connect({
@@ -45,6 +93,16 @@ connect({
     c.db.unit.onDelete((_ctx, u) => {
       selected.delete(u.id);
       scene.removeUnit(u.id);
+    });
+    for (const b of c.db.base.iter()) showBase(c, b);
+    c.db.base.onInsert((_ctx, b) => {
+      showBase(c, b);
+      refreshPicker(c);
+    });
+    c.db.base.onUpdate((_ctx, _old, b) => showBase(c, b));
+    c.db.base.onDelete((_ctx, b) => {
+      scene.removeBase(b.id);
+      refreshPicker(c);
     });
     c.db.player.onInsert(() => refreshPlayers(c));
     c.db.player.onUpdate(() => refreshPlayers(c));

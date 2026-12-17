@@ -15,4 +15,6 @@ export default __t.row({
   name: __t.string(),
   color: __t.u32(),
   online: __t.bool(),
+  faction: __t.string(),
+  kwh: __t.f64(),
 });

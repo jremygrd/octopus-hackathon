@@ -21,6 +21,10 @@ export class IsoScene {
   private readonly scene = new THREE.Scene();
   private readonly ground: THREE.Mesh;
   private readonly units = new Map<bigint, { mesh: THREE.Mesh; ring: THREE.Mesh; target: THREE.Vector3 }>();
+  private readonly bases = new Map<bigint, { group: THREE.Group; site: THREE.Mesh; plug: THREE.Mesh }>();
+  private readonly focusPoint: THREE.Vector3;
+  private readonly offset = new THREE.Vector3(20, 20, 20); // classic isometric angle
+  private readonly keys = new Set<string>();
   private zoom = 1;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -29,9 +33,10 @@ export class IsoScene {
     this.scene.background = new THREE.Color(0x1d2a1f);
 
     this.camera = new THREE.OrthographicCamera();
-    const center = new THREE.Vector3(MAP_SIZE / 2, 0, MAP_SIZE / 2);
-    this.camera.position.copy(center).add(new THREE.Vector3(20, 20, 20)); // classic isometric angle
-    this.camera.lookAt(center);
+    this.focusPoint = new THREE.Vector3(MAP_SIZE / 2, 0, MAP_SIZE / 2);
+    this.placeCamera();
+    window.addEventListener('keydown', e => this.keys.add(e.key.toLowerCase()));
+    window.addEventListener('keyup', e => this.keys.delete(e.key.toLowerCase()));
 
     this.scene.add(new THREE.HemisphereLight(0xfff6e0, 0x2a3a20, 1.6));
     const sun = new THREE.DirectionalLight(0xffffff, 1.4);
@@ -74,6 +79,62 @@ export class IsoScene {
     this.camera.far = 200;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
+  }
+
+  private placeCamera(): void {
+    this.camera.position.copy(this.focusPoint).add(this.offset);
+    this.camera.lookAt(this.focusPoint);
+  }
+
+  /** Centres the camera on a grid position. */
+  focus(x: number, y: number): void {
+    this.focusPoint.set(x, 0, y);
+    this.placeCamera();
+  }
+
+  /** Arrow keys / WASD pan along the screen axes. */
+  private pan(dt: number): void {
+    const k = this.keys;
+    const right = (k.has('arrowright') || k.has('d') ? 1 : 0) - (k.has('arrowleft') || k.has('q') || k.has('a') ? 1 : 0);
+    const up = (k.has('arrowup') || k.has('z') || k.has('w') ? 1 : 0) - (k.has('arrowdown') || k.has('s') ? 1 : 0);
+    if (!right && !up) return;
+    const speed = (18 / this.zoom) * dt;
+    // Screen right = world (+1, 0, -1), screen up = world (-1, 0, -1) for this camera.
+    const dx = (right - up) * speed * Math.SQRT1_2;
+    const dz = (-right - up) * speed * Math.SQRT1_2;
+    const clamp = (v: number) => Math.min(MAP_SIZE, Math.max(0, v));
+    this.focus(clamp(this.focusPoint.x + dx), clamp(this.focusPoint.z + dz));
+  }
+
+  /** Base (plug): grey construction site until built, then a faction-coloured plug with two pins. */
+  upsertBase(b: { id: bigint; x: number; y: number; color: number; built: boolean }): void {
+    let entry = this.bases.get(b.id);
+    if (!entry) {
+      const group = new THREE.Group();
+      const site = new THREE.Mesh(new THREE.BoxGeometry(2, 0.3, 2), new THREE.MeshLambertMaterial({ color: 0x8a8070 }));
+      site.position.y = 0.15;
+      const plug = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1, 1.2, 12), new THREE.MeshLambertMaterial({ color: b.color }));
+      plug.position.y = 0.6;
+      for (const side of [-0.35, 0.35]) {
+        const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.8, 8), new THREE.MeshLambertMaterial({ color: 0xd8d8d8 }));
+        pin.position.set(side, 0.9, 0);
+        plug.add(pin);
+      }
+      group.add(site, plug);
+      this.scene.add(group);
+      entry = { group, site, plug };
+      this.bases.set(b.id, entry);
+    }
+    entry.group.position.set(b.x, 0, b.y);
+    entry.plug.visible = b.built;
+    (entry.plug.material as THREE.MeshLambertMaterial).color.setHex(b.color);
+  }
+
+  removeBase(id: bigint): void {
+    const entry = this.bases.get(id);
+    if (!entry) return;
+    this.scene.remove(entry.group);
+    this.bases.delete(id);
   }
 
   /** Screen pixel → grid coordinates on the ground, or null if off the map. */
@@ -127,6 +188,7 @@ export class IsoScene {
 
   /** Smoothly moves meshes toward the latest server position (server ticks at 10 Hz). */
   render(dt: number): void {
+    this.pan(dt);
     const t = 1 - Math.exp(-dt * 12);
     for (const { mesh, target } of this.units.values()) mesh.position.lerp(target, t);
     this.renderer.render(this.scene, this.camera);
