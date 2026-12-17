@@ -595,7 +595,13 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       v.tank.visible = !p.wait && !p.hidden
       const pos =
         live === p && m.phase === 'live' && !p.wait
-          ? move(m, p, dx, dy, Math.min(1 / c.hz, (now - sample) / 1000))
+          ? move(
+              m,
+              p,
+              dx,
+              dy,
+              Math.min(c.publishEvery / c.hz, (now - sample) / 1000),
+            )
           : p
       const oldX = v.tank.position.x,
         oldZ = v.tank.position.z
@@ -710,13 +716,18 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     )
     drawPool(beacon, m.nodes, 0)
     drawPool(cargo, carried, 3)
-    // Keep a continuous render clock despite jitter in 20 Hz snapshots.
-    // Never extrapolate beyond one tick or keep a shell after impact.
-    const expected = m.tick + Math.min(1, ((now - sample) * c.hz) / 1000)
+    // Keep a continuous render clock between snapshots, which arrive every
+    // `publishEvery` ticks. Never extrapolate past the next snapshot or keep a
+    // shell after impact.
+    const ahead = c.publishEvery
+    const expected = m.tick + Math.min(ahead, ((now - sample) * c.hz) / 1000)
     const next = flightTick + dt * c.hz
     flightTick = Math.max(
       m.tick - 1,
-      Math.min(m.tick + 1, next + (expected - next) * (1 - Math.exp(-dt * 12))),
+      Math.min(
+        m.tick + ahead,
+        next + (expected - next) * (1 - Math.exp(-dt * 12)),
+      ),
     )
     const travel = ((flightTick - m.tick) * c.bulletSpeed) / c.hz
     drawPool(pack, readyCells(m), 1)

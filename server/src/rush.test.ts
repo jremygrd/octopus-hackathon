@@ -13,6 +13,7 @@ import {
   safeRadius,
   layout,
   perspectiveRace,
+  publishes,
 } from './rush.ts'
 import { dist, inside } from './navigation.ts'
 function setup() {
@@ -602,4 +603,20 @@ test('each burst round can hit a different target', () => {
   shoot(m, a, 0, true)
   run(m, 27)
   for (const p of [b, d, f]) assert.equal(p.hp, c.hp - 1)
+})
+
+test('the room publishes every publishEvery ticks, briefing included', () => {
+  const m = setup()
+  m.phase = 'ready'
+  assert.ok(publishes(m))
+  begin(m)
+  let published = 0
+  const total = (c.briefingSeconds + 3) * c.hz
+  for (let i = 0; i < total; i++) {
+    advance(m, new Map(), Math.random)
+    if (publishes(m)) published++
+  }
+  assert.equal(published, total / c.publishEvery)
+  m.phase = 'done'
+  assert.ok(publishes(m))
 })
