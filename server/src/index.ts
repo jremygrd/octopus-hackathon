@@ -68,9 +68,17 @@ const timer = table(
     code: t.string(),
   },
 )
-import { advance, c, enter, race, type Race } from './rush.ts'
-const rush = table(
-  { public: true },
+import {
+  advance,
+  c,
+  enter,
+  layout,
+  perspectiveRace,
+  race,
+  type Race,
+} from './rush.ts'
+const rushState = table(
+  {},
   { code: t.string().primaryKey(), state: t.string() },
 )
 const drive = table(
@@ -93,8 +101,21 @@ const pulse = table(
     expire: t.bool(),
   },
 )
-const db = schema({ simulation, board, timer, rush, drive, pulse })
+const db = schema({ simulation, board, timer, rushState, drive, pulse })
 export default db
+export const rush = db.view(
+  { name: 'rush', public: true },
+  t.array(rushState.rowType),
+  (ctx) => {
+    const id = ctx.sender.toHexString()
+    const rows = []
+    for (const row of ctx.db.rushState.iter()) {
+      const view = perspectiveRace(JSON.parse(row.state), id)
+      if (view) rows.push({ code: row.code, state: JSON.stringify(view) })
+    }
+    return rows
+  },
+)
 export const arena = db.view(
   { name: 'arena', public: true },
   t.array(simulation.rowType),
@@ -222,12 +243,12 @@ export const clock = db.reducer(
 )
 
 function readRace(ctx: Ctx, code: string): Race {
-  const row = ctx.db.rush.code.find(code)
+  const row = ctx.db.rushState.code.find(code)
   if (!row) throw new SenderError('Salon introuvable')
   return JSON.parse(row.state)
 }
 function writeRace(ctx: Ctx, code: string, m: Race) {
-  ctx.db.rush.code.update({ code, state: JSON.stringify(m) })
+  ctx.db.rushState.code.update({ code, state: JSON.stringify(m) })
 }
 function expiry(ctx: Ctx, code: string, seconds: number) {
   ctx.db.pulse.insert({
@@ -249,9 +270,9 @@ export const rushJoin = db.reducer(
     if (!/^[A-Z0-9]{5}$/.test(code))
       throw new SenderError('Code à cinq caractères requis')
     if (create) {
-      if (ctx.db.rush.code.find(code))
+      if (ctx.db.rushState.code.find(code))
         throw new SenderError('Code déjà utilisé')
-      ctx.db.rush.insert({
+      ctx.db.rushState.insert({
         code,
         state: JSON.stringify(race(() => ctx.random())),
       })
@@ -284,11 +305,12 @@ export const rushLeave = db.reducer({ code: t.string() }, (ctx, { code }) => {
   const m = readRace(ctx, code),
     id = ctx.sender.toHexString()
   m.pilots = m.pilots.filter((p) => p.id !== id)
+  layout(m)
   ctx.db.drive.key.delete(code + id)
   if (m.pilots.length) writeRace(ctx, code, m)
   else {
     clearTimers(ctx, code)
-    ctx.db.rush.code.delete(code)
+    ctx.db.rushState.code.delete(code)
   }
 })
 export const rushDrive = db.reducer(
@@ -331,7 +353,7 @@ export const rushTick = db.reducer(
       m = readRace(ctx, code)
     if (event.expire) {
       for (const p of m.pilots) ctx.db.drive.key.delete(code + p.id)
-      ctx.db.rush.code.delete(code)
+      ctx.db.rushState.code.delete(code)
       return
     }
     const inputs = new Map()

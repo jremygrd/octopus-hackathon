@@ -1,6 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { advance, enter, race, c, ranking } from './rush.ts'
+import {
+  advance,
+  enter,
+  race,
+  c,
+  ranking,
+  layout,
+  perspectiveRace,
+} from './rush.ts'
 import { dist, inside } from './navigation.ts'
 function setup() {
   let seed = 42
@@ -17,11 +25,14 @@ function run(m: ReturnType<typeof setup>, count: number) {
 }
 test('30 distinct safe bases, idempotent reconnect and capacity', () => {
   const m = setup()
+  m.phase = 'ready'
   for (let i = 2; i < 30; i++) enter(m, String(i), 'Player', i % 3)
   enter(m, 'a', 'Alice', 0)
   assert.throws(() => enter(m, '31', 'Full', 1))
   for (const p of m.pilots) {
-    assert.ok(inside(p.home, 15))
+    assert.ok(
+      inside({ x: p.home.x / m.scale, y: p.home.y / m.scale }, 15 / m.scale),
+    )
     assert.ok(m.nodes.every((n) => dist(n, p.home) > c.range * 2))
     assert.ok(
       m.pilots.every((q) => q === p || dist(p.home, q.home) > c.range * 2),
@@ -53,7 +64,9 @@ test('KO drops carried charge, pickup respects capacity and victim respawns', ()
   b.load = 55
   b.bank = 32
   a.load = 80
-  a.x = 190
+  m.rocks = []
+  m.nodes = []
+  a.x = a.home.x - 11
   Object.assign(b, { x: a.x - 10, y: a.y })
   advance(
     m,
@@ -86,4 +99,63 @@ test('target and time limit both freeze scores', () => {
   run(n, 1)
   assert.equal(n.phase, 'done')
   assert.equal(ranking(n)[0].id, 'b')
+})
+test('the lobby scales and every adjacent gap stays equal at all player counts', () => {
+  const m = race(() => 0.32)
+  let previous = 0
+  for (let n = 1; n <= c.slots; n++) {
+    enter(m, String(n), 'Pilot', 0)
+    assert.ok(m.scale > previous)
+    previous = m.scale
+    const homes = m.pilots.map((p) => p.home)
+    const gap = dist(homes[0], homes[1 % n])
+    homes.forEach((h, i) => {
+      assert.ok(Math.abs(dist(h, homes[(i + 1) % n]) - gap) < 1e-8)
+      assert.ok(m.bushes.every((b) => dist(h, b) > c.range + c.bushRadius))
+      assert.ok(m.nodes.every((s) => dist(h, s) > 2 * c.range))
+    })
+    assert.ok(m.nodes.length >= 3)
+  }
+  m.pilots.pop()
+  layout(m)
+  assert.ok(m.scale < previous)
+  m.phase = 'live'
+  const scale = m.scale
+  m.pilots.pop()
+  layout(m)
+  assert.equal(m.scale, scale)
+  assert.throws(() => enter(m, 'other', 'New', 1))
+  enter(m, '1', 'Pilot', 0)
+})
+test('bushes hide coordinates except up close, firing or taking damage', () => {
+  const m = setup(),
+    [a, b] = m.pilots
+  Object.assign(a, m.bushes[0])
+  const seen = () => perspectiveRace(m, b.id)!.pilots[0]
+  assert.equal(perspectiveRace(m, 'stranger'), undefined)
+  assert.equal(seen().hidden, true)
+  assert.equal(dist(seen(), a.home), 0)
+  assert.equal(perspectiveRace(m, a.id)!.pilots[0].x, a.x)
+  Object.assign(b, { x: a.x + 10, y: a.y })
+  assert.ok(!seen().hidden)
+  Object.assign(b, b.home)
+  advance(
+    m,
+    new Map([['a', { dx: 0, dy: 0, angle: 0, fire: true }]]),
+    Math.random,
+  )
+  assert.ok(!seen().hidden)
+  run(m, c.hz * c.revealSeconds)
+  assert.equal(seen().hidden, true)
+  a.shield = 0
+  m.shots.push({
+    owner: b.id,
+    x: a.x,
+    y: a.y - c.bulletSpeed / c.hz,
+    life: 2,
+    angle: 0,
+  })
+  run(m, 1)
+  assert.equal(a.hp, c.hp - 1)
+  assert.ok(!seen().hidden)
 })

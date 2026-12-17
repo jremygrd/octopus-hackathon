@@ -17,5 +17,10 @@
   "dropLife": 35,
   "bulletSpeed": 105,
   "bulletLife": 1.6,
-  "reload": 0.4
+  "reload": 0.4,
+  "innerRadius": 74,
+  "radiusPerPilot": 4.5,
+  "bushRadius": 15,
+  "detectRange": 20,
+  "revealSeconds": 1.2
 }

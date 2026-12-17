@@ -87,11 +87,14 @@ export const Rock = __t.object("Rock", {
 });
 export type Rock = __Infer<typeof Rock>;
 
-export const Rush = __t.object("Rush", {
+export const Rush = __t.object("Rush", {});
+export type Rush = __Infer<typeof Rush>;
+
+export const RushState = __t.object("RushState", {
   code: __t.string(),
   state: __t.string(),
 });
-export type Rush = __Infer<typeof Rush>;
+export type RushState = __Infer<typeof RushState>;
 
 export const Simulation = __t.object("Simulation", {
   code: __t.string(),

@@ -65,17 +65,6 @@ const tablesSchema = __schema({
       { name: 'board_code_key', constraint: 'unique', columns: ['code'] },
     ],
   }, BoardRow),
-  rush: __table({
-    name: 'rush',
-    indexes: [
-      { accessor: 'code', name: 'rush_code_idx_btree', algorithm: 'btree', columns: [
-        'code',
-      ] },
-    ],
-    constraints: [
-      { name: 'rush_code_key', constraint: 'unique', columns: ['code'] },
-    ],
-  }, RushRow),
   arena: __table({
     name: 'arena',
     indexes: [
@@ -83,6 +72,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, ArenaRow),
+  rush: __table({
+    name: 'rush',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, RushRow),
 });
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */

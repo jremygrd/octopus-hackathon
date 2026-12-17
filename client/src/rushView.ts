@@ -1,6 +1,12 @@
 import * as T from 'three'
 import { group, planet, base, truck } from './models'
-import { c, type Race, type Pilot } from '../../server/src/rush'
+import {
+  c,
+  move,
+  concealed,
+  type Race,
+  type Pilot,
+} from '../../server/src/rush'
 import { dist, type Point } from '../../server/src/navigation'
 
 export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
@@ -28,6 +34,46 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     h = 0,
     land: T.Group | undefined,
     layout = ''
+  const focus = new T.Vector3()
+  let sample = 0,
+    tick = -1,
+    last = performance.now(),
+    following = ''
+  // One instanced draw for clustered, faceted foliage across the whole arena.
+  const leaves = new T.InstancedMesh(
+    new T.IcosahedronGeometry(1, 0),
+    new T.MeshStandardMaterial({ flatShading: true }),
+    c.slots * 31,
+  )
+  leaves.castShadow = leaves.receiveShadow = true
+  leaves.frustumCulled = false
+  scene.add(leaves)
+  const leaf = new T.Object3D()
+  function plant(m: Race) {
+    let i = 0
+    for (const b of m.bushes)
+      for (let j = 0; j < 31; j++) {
+        const a = j * 2.4,
+          r = Math.sqrt(j / 30) * (c.bushRadius - 2)
+        const height = 3 + Math.sin(j * 5) * 1.3
+        leaf.position.set(
+          b.x + Math.cos(a) * r,
+          height * 0.67,
+          b.y + Math.sin(a) * r,
+        )
+        leaf.scale.set(4.2, height, 4.2)
+        leaf.rotation.y = a
+        leaf.updateMatrix()
+        leaves.setMatrixAt(i, leaf.matrix)
+        leaves.setColorAt(
+          i++,
+          new T.Color([0x207863, 0x459450, 0x87b841, 0x51a54d][j % 4]),
+        )
+      }
+    leaves.count = i
+    leaves.instanceMatrix.needsUpdate = true
+    if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true
+  }
   const bursts: { x: number; y: number; at: number; ko: boolean }[] = []
   const health = new Map<string, number>()
   const pilots = new Map<
@@ -137,20 +183,43 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     function dot(p: Point, color: string, size: number) {
       ink.fillStyle = color
       ink.beginPath()
-      ink.arc((p.x * r) / 260, (p.y * r) / 260, size, 0, 7)
+      ink.arc(
+        (p.x * r) / (260 * m.scale),
+        (p.y * r) / (260 * m.scale),
+        size,
+        0,
+        7,
+      )
       ink.fill()
     }
-    m.rocks.forEach((n) => dot(n, '#927d68', (n.r * r) / 260))
+    m.bushes.forEach((n) =>
+      dot(n, '#538d55', (c.bushRadius * r) / (260 * m.scale)),
+    )
+    m.rocks.forEach((n) => dot(n, '#927d68', (n.r * r) / (260 * m.scale)))
     m.nodes.forEach((n) => dot(n, '#40ffdc', 2.6))
     m.packs.forEach((n) => dot(n, '#ffb545', 3))
     for (const p of m.pilots) {
       dot(p.home, p === me ? '#ffcd53' : '#f67b5e', p === me ? 5 : 3)
-      if (!p.wait) dot(p, p === me ? 'white' : '#dfadad', p === me ? 3.5 : 1.6)
+      if (!p.wait && !p.hidden)
+        dot(p, p === me ? 'white' : '#dfadad', p === me ? 3.5 : 1.6)
     }
     ink.restore()
   }
-  return (m: Race, me: Pilot | undefined, aim: number) => {
+  return (
+    m: Race,
+    me: Pilot | undefined,
+    aim: number,
+    dx: number,
+    dy: number,
+  ) => {
     if (!canvas.clientWidth || !canvas.clientHeight) return
+    const now = performance.now(),
+      dt = Math.min(0.1, (now - last) / 1000)
+    last = now
+    if (m.tick !== tick) {
+      tick = m.tick
+      sample = now
+    }
     const live = m.phase !== 'ready' && me
     if (w !== canvas.clientWidth || h !== canvas.clientHeight) {
       w = canvas.clientWidth
@@ -163,11 +232,29 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       ink.setTransform(d, 0, 0, d, 0, 0)
     }
     ink.clearRect(0, 0, w, h)
-    const key = JSON.stringify(m.rocks)
+    const key = JSON.stringify([m.scale, m.rocks])
     if (layout !== key) {
-      if (land) scene.remove(land)
+      if (land) {
+        scene.remove(land)
+        land.traverse((o) => {
+          if (o instanceof T.Mesh) o.geometry.dispose()
+        })
+      }
       land = group(scene)
-      planet(land, { nodes: [], rocks: m.rocks }, 101)
+      planet(
+        land,
+        {
+          nodes: [],
+          rocks: m.rocks.map((p) => ({
+            x: p.x / m.scale,
+            y: p.y / m.scale,
+            r: p.r / m.scale,
+          })),
+        },
+        101,
+      )
+      land.scale.set(m.scale, 1, m.scale)
+      plant(m)
       layout = key
     }
     for (const [id, v] of pilots)
@@ -192,8 +279,17 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         pilots.set(p.id, (v = { hq, tank, fans }))
       }
       v.fans.forEach((f) => (f.rotation.z = performance.now() / 450))
-      v.tank.visible = !p.wait
-      v.tank.position.lerp(new T.Vector3(p.x, 0, p.y), p === me ? 0.72 : 0.36)
+      v.hq.position.set(p.home.x, 0, p.home.y)
+      const snap = !v.tank.visible || !live
+      v.tank.visible = !p.wait && !p.hidden
+      const pos =
+        live === p && m.phase === 'live' && !p.wait
+          ? move(m, p, dx, dy, Math.min(1 / c.hz, (now - sample) / 1000))
+          : p
+      v.tank.position.lerp(
+        new T.Vector3(pos.x, 0, pos.y),
+        snap ? 1 : 1 - Math.exp(-dt * (p === me ? 60 : 19)),
+      )
       v.tank.rotation.y = p === me && live ? aim : p.angle
       v.hq.children[0].visible =
         !live || dist(live, { x: p.home.x, y: p.home.y - 10 }) > 7
@@ -201,10 +297,27 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     drawPool(beacon, m.nodes, 0)
     drawPool(shot, m.shots, 6)
     drawPool(pack, m.packs, 1)
-    const focus = live ? pilots.get(live.id)!.tank.position : new T.Vector3()
+    // Ease toward the direction of travel, independently of the turret.
+    if (live) {
+      const target = pilots.get(live.id)!.tank.position.clone()
+      const norm = Math.max(1, Math.hypot(dx, dy))
+      if (!live.wait)
+        target.add(new T.Vector3(dx, 0, dy).multiplyScalar(11 / norm))
+      // Bias inward near the rim, but keep the tank clear of edge controls.
+      const distance = target.length()
+      const overflow = Math.max(0, distance - (228 * m.scale - 62))
+      target.setLength(Math.max(0, distance - Math.min(27, overflow * 0.8)))
+      if (following !== live.id || focus.distanceTo(target) > 55)
+        focus.copy(target)
+      else focus.lerp(target, 1 - Math.exp(-dt * 9))
+      following = live.id
+    } else {
+      following = ''
+      focus.set(0, 0, 0)
+    }
     const span = live
       ? Math.max(124, ((w < 600 ? 130 : 178) * h) / w)
-      : Math.max(367, (540 * h) / w)
+      : m.scale * Math.max(420, (540 * h) / w)
     camera.position.set(focus.x, 480, focus.z + 360)
     camera.lookAt(focus)
     Object.assign(camera, {
@@ -216,6 +329,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     camera.updateProjectionMatrix()
     gl.render(scene, camera)
     if (!live) return
+    const center = pilots.get(live.id)!.tank.position.clone().project(camera)
     m.nodes.forEach((n) => tag(n, 19, 'ϟ SOURCE', '#55ffdc'))
     m.packs.forEach((b) =>
       tag(b, 12, '+' + Math.ceil(b.amount) + ' ϟ', '#ffc76a'),
@@ -227,11 +341,13 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         (p === me ? 'MON QG' : p.name) + ' · ' + Math.floor(p.bank),
         p === me ? '#ffda79' : '#ff9676',
       )
-      if (!p.wait)
+      if (!p.wait && !p.hidden)
         tag(
           p,
           13,
-          (p === me ? 'MOI' : p.name) + '  ' + '▮'.repeat(p.hp),
+          (p === me ? (concealed(m, p) ? 'CAMOUFLÉ' : 'MOI') : p.name) +
+            '  ' +
+            '▮'.repeat(p.hp),
           p.shield ? '#76dfff' : 'white',
         )
     }
@@ -259,5 +375,6 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       ink.restore()
     }
     radar(m, live)
+    return { x: ((1 + center.x) * w) / 2, y: ((1 - center.y) * h) / 2 }
   }
 }

@@ -31,7 +31,7 @@ app.innerHTML = `
 <div id="connection"><i></i><span id="status">Connexion…</span></div>
 <div id="setup">
 <h2>La course au courant</h2>
-<p>Recharge ton blindé aux cristaux turquoise ou siphonne un QG adverse. Rapporte ${c.target} ϟ au tien pour gagner. Tire sur tes rivaux et récupère leur batterie !</p>
+<p>Recharge ton blindé aux cristaux turquoise ou siphonne un QG adverse. Rapporte ${c.target} ϟ au tien pour gagner. Récupère les batteries des pilotes KO. Cache-toi dans les buissons, mais un tir te révèle !</p>
 <div id="choices" class="trio"><button class="c0">EDF</button><button class="c1">Total</button><button class="c2">Octopus</button></div>
 <label for="nick">Indicatif</label><input id="nick" placeholder="Ton pseudo" maxlength="18">
 <button class="primary" id="create" disabled>Créer un salon　→</button>
@@ -63,7 +63,8 @@ const sound = sounds()
 const demo = race(Math.random)
 for (let i = 0; i < 9; i++) {
   enter(demo, String(i), 'Pilote', i % 3)
-  const p = demo.pilots[i]
+}
+for (const [i, p] of demo.pilots.entries()) {
   p.x *= 0.8
   p.y *= 0.8
   p.angle = i
@@ -174,7 +175,7 @@ async function leave() {
 }
 $('back').onclick = $('exit').onclick = $('again').onclick = leave
 function sync() {
-  const row = conn.db.rush.code.find(code)
+  const row = Array.from(conn.db.rush.iter()).find((r) => r.code === code)
   if (!row) {
     sessionStorage.removeItem(key + '/room')
     if (match) location.href = '?rush'
@@ -281,12 +282,10 @@ onblur = () => {
   x = y = 0
 }
 const active = () => match?.phase === 'live'
+let mouse: { x: number; y: number } | undefined
 onpointermove = (e) => {
   if (active() && e.pointerType === 'mouse')
-    aim = Math.atan2(
-      e.clientX - innerWidth / 2,
-      (e.clientY - innerHeight / 2) / 0.8,
-    )
+    mouse = { x: e.clientX, y: e.clientY }
 }
 $('arena').onpointerdown = (e) => {
   if (active() && e.pointerType === 'mouse' && e.button === 0)
@@ -301,12 +300,18 @@ for (const id of ['move', 'fire']) {
     const b = pad.getBoundingClientRect(),
       dx = e.clientX - b.left - b.width / 2,
       dy = e.clientY - b.top - b.height / 2
+    const length = Math.hypot(dx, dy)
+    const radius = b.width * 0.33
+    const ratio = radius / Math.max(radius, length)
+    pad.style.setProperty('--x', dx * ratio + 'px')
+    pad.style.setProperty('--y', dy * ratio + 'px')
     if (id === 'move') {
-      const r = Math.max(24, Math.hypot(dx, dy))
+      const r = length < 5 ? Infinity : Math.max(radius, length)
       x = dx / r
       y = dy / r
     } else {
-      aim = Math.atan2(dx, dy / 0.8)
+      mouse = undefined
+      if (length > 5) aim = Math.atan2(dx, dy / 0.8)
       firing = true
     }
   }
@@ -319,15 +324,21 @@ for (const id of ['move', 'fire']) {
     if (pad.hasPointerCapture(e.pointerId)) drag(e)
   }
   pad.onlostpointercapture = () => {
+    pad.style.removeProperty('--x')
+    pad.style.removeProperty('--y')
     if (id === 'move') x = y = 0
     else firing = false
   }
 }
 const pressed = (...codes: string[]) => Number(codes.some((k) => keys.has(k)))
-setInterval(() => {
-  if (!active() || !conn.isActive) return
+function movement() {
   const dx = x || pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft')
   const dy = y || pressed('KeyS', 'ArrowDown') - pressed('KeyW', 'ArrowUp')
+  return { dx, dy }
+}
+setInterval(() => {
+  if (!active() || !conn.isActive) return
+  const { dx, dy } = movement()
   conn.reducers
     .rushDrive({
       code,
@@ -340,7 +351,10 @@ setInterval(() => {
   tap = false
 }, 1000 / c.hz)
 function frame() {
-  render(match ?? demo, me, aim)
+  const { dx, dy } = movement()
+  const origin = render(match ?? demo, me, aim, dx, dy)
+  if (mouse && origin)
+    aim = Math.atan2(mouse.x - origin.x, (mouse.y - origin.y) / 0.8)
   requestAnimationFrame(frame)
 }
 frame()
