@@ -4,7 +4,7 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
   push:
-    branches: [main]
+    branches: [main, surge-louis, surge-jeremy]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -32,13 +32,13 @@ jobs:
           echo "$TITLE" | grep -Eq '^(feat|fix|docs|chore|refactor|test|perf|ci|build|hotfix|revert)(\([a-z0-9._-]+\))?!?: .+' \
             || { echo "::error::PR title must look like 'feat: …' or 'fix(scope): …' (got: $TITLE)"; exit 1; }
 
-      - name: Branch name is <type>/<kebab-desc>
+      - name: Branch name is <type>/<kebab-desc> (or an environment branch)
         if: github.event_name == 'pull_request'
         env:
           BRANCH: ${{ github.head_ref }}
         run: |
-          echo "$BRANCH" | grep -Eq '^(feat|fix|docs|chore|refactor|test|perf|ci|build|hotfix)/[a-z0-9][a-z0-9._-]*$' \
-            || { echo "::error::Branch must be <type>/<kebab-desc> (got: $BRANCH)"; exit 1; }
+          echo "$BRANCH" | grep -Eq '^((feat|fix|docs|chore|refactor|test|perf|ci|build|hotfix)/[a-z0-9][a-z0-9._-]*|surge-[a-z0-9-]+)$' \
+            || { echo "::error::Branch must be <type>/<kebab-desc> or surge-<name> (got: $BRANCH)"; exit 1; }
 
       - name: No secrets (gitleaks)
         run: |

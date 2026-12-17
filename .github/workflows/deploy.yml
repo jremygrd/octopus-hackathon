@@ -1,13 +1,14 @@
 name: deploy
 
-# Every merge to main goes live (single public environment, no staging).
+# Every push to a deploy branch goes live in that branch's environment (infra/environments.tsv):
+#   main → surge.unergie.com, surge-louis → surge-louis.unergie.com, surge-jeremy → surge-jeremy.unergie.com
 on:
   push:
-    branches: [main]
+    branches: [main, surge-louis, surge-jeremy]
   workflow_dispatch:
 
 concurrency:
-  group: deploy
+  group: deploy-${{ github.ref_name }}
   cancel-in-progress: false
 
 permissions:
@@ -23,7 +24,7 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # No `environment:` here: it would change the OIDC subject the AWS role trusts (ref:refs/heads/main).
+    # No `environment:` here: it would change the OIDC subject the AWS role trusts (ref:refs/heads/<branch>).
     steps:
       - uses: actions/checkout@v7
       - uses: aws-actions/configure-aws-credentials@v6

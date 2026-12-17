@@ -27,6 +27,7 @@ Game-specific rules:
 - **Never commit or push to `main`.** Every change goes through a branch and a PR. Humans merge; agents do not run `gh pr merge`.
 - **One task = one branch = one worktree = one PR.** Create it with `scripts/wt.sh new <type>/<short-desc>`. Never switch branches inside a shared checkout.
 - **Branch names:** `<type>/<kebab-desc>` where type is `feat|fix|docs|chore|refactor|test|perf|ci|build|hotfix`.
+  Exception: `surge-<name>` environment branches ([ADR 0004](docs/decisions/0004-per-person-environment-branches.md)); pushing them deploys.
 - **PR titles use Conventional Commits** (`feat: add login`) — they become the squash-commit message on `main`.
 - **Never commit secrets.** No `.env`, keys, tokens, or credentials in code, docs, logs or tests. Use `.env.example` for variable names only.
 - **Stay in scope.** Touch only files the task needs. No drive-by reformatting, renames or dependency bumps — open a separate PR.
@@ -55,7 +56,7 @@ Needs Docker and Node 22+.
 | Test | `npm --prefix server test` |
 | Lint / typecheck | `npm --prefix server run typecheck && npm --prefix client run typecheck` |
 | Regenerate client bindings (after any table/reducer change) | `scripts/gen-bindings.sh`, then commit `client/src/module_bindings/` |
-| Deploy | automatic on merge to `main` (`.github/workflows/deploy.yml`); manual/infra: see `docs/deploy.md` |
+| Deploy | automatic on push to `main` / `surge-louis` / `surge-jeremy` (`infra/environments.tsv`); manual/infra: `docs/deploy.md` |
 
 Run test + lint before opening a PR. CI must be green (`ci` check) before review.
 
