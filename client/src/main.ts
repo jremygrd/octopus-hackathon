@@ -32,8 +32,10 @@ import { perspective } from '../../server/src/vision'
 import { trainingMatch, lessonStep, type LessonStep } from './tutorial'
 import { objective, shortcuts, shortage } from './guidance'
 import { world } from './world'
+import { playIntro } from './intro'
 
 declare const __DEMO_BOARD__: Board
+playIntro()
 const $ = (id: string) => document.getElementById(id)!
 const input = (id: string) => $(id) as HTMLInputElement
 const button = (id: string) => $(id) as HTMLButtonElement

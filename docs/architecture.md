@@ -20,6 +20,7 @@ browser ──HTTP/WS──▶ web (nginx) ──/v1 subscribe + websocket-token
 | Component | Responsibility | Owner / area | Path |
 | --- | --- | --- | --- |
 | Client | Render, camera, selection/move input, reducer calls | Rendering, Input & UI | `client/src/` |
+| Intro | Opening cinematic: overlay with its own renderer and synthesised audio. Once per tab; `?intro` replays, Esc skips; off under automation and reduced motion | Rendering | `client/src/intro*.{ts,css}` |
 | Module | Tables, reducers, 10 Hz `tick` simulation (`ticks` in `server/src/game.ts`) | Simulation core | `server/src/` |
 | Content | Map generation, equipment and balance | Content / data | `design/terrain.js`, `server/src/{game,equipment}.ts` |
 | Bindings | Generated TS client API for the module (don't edit) | — | `client/src/module_bindings/` |

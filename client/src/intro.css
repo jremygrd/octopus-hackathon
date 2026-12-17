@@ -1,0 +1,186 @@
+/* Cinématique d'ouverture (intro.ts). */
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  color: var(--milk);
+  background: #000;
+  transition: opacity 0.8s;
+}
+.intro.out {
+  opacity: 0;
+  pointer-events: none;
+}
+.intro canvas,
+.intro .flash {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.intro .flash {
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+.intro .caption {
+  position: absolute;
+  inset: auto 0 14vh;
+  font: 700 clamp(18px, 2.6vw, 34px) / 1.2 var(--title);
+  letter-spacing: 0.12em;
+  text-align: center;
+  text-shadow: 0 0 18px #000;
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+.intro .caption.on {
+  opacity: 1;
+}
+.intro .card {
+  position: absolute;
+  left: 7vw;
+  bottom: 12vh;
+  padding-left: 18px;
+  border-left: 6px solid var(--c);
+  visibility: hidden;
+}
+.intro .card.on {
+  visibility: visible;
+  animation: intro-slam 0.22s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.intro h2,
+.intro h1 {
+  font: italic 800 1px/0.9 var(--title);
+  text-transform: uppercase;
+}
+.intro h2 {
+  font-size: clamp(64px, 13vw, 190px);
+  letter-spacing: 0;
+  color: var(--c);
+  text-shadow: 0 0 40px var(--c);
+}
+.intro .card p {
+  margin-top: 8px;
+  font: 700 clamp(15px, 1.9vw, 26px) / 1.2 var(--title);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.intro .title {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  visibility: hidden;
+}
+.intro .title.on {
+  visibility: visible;
+}
+.intro h1 {
+  font-size: clamp(100px, 26vw, 380px);
+  text-shadow:
+    -6px 0 var(--c1),
+    6px 0 var(--c0),
+    0 0 60px var(--c2);
+}
+.intro .title.on h1 {
+  animation:
+    intro-slam 0.28s cubic-bezier(0.2, 1.5, 0.4, 1),
+    intro-glitch 1.7s steps(1) 0.3s infinite;
+}
+.intro .title p {
+  margin-top: 12px;
+  font: 700 clamp(17px, 2.7vw, 36px) / 1.2 var(--title);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  opacity: 0;
+}
+.intro .title.on p {
+  animation: intro-fade 0.6s 0.9s forwards;
+}
+.intro button {
+  position: absolute;
+  background: rgb(0 0 0 / 45%);
+  border: 1px solid currentcolor;
+}
+.intro .gate {
+  top: 50%;
+  left: 50%;
+  padding: 18px 34px;
+  font-size: clamp(18px, 2.2vw, 28px);
+  letter-spacing: 0.25em;
+  translate: -50% -50%;
+  animation: intro-pulse 1.6s ease-in-out infinite;
+}
+.intro .hint {
+  position: absolute;
+  inset: calc(50% + 56px) 0 auto;
+  font-size: 13px;
+  text-align: center;
+  opacity: 0.6;
+}
+.intro .skip {
+  right: 20px;
+  bottom: 20px;
+  min-height: 0;
+  padding: 6px 12px;
+  font-size: 13px;
+  letter-spacing: 0.15em;
+  opacity: 0.6;
+}
+.intro.playing .gate,
+.intro.playing .hint {
+  display: none;
+}
+@keyframes intro-slam {
+  from {
+    opacity: 0;
+    scale: 2.6;
+  }
+}
+@keyframes intro-fade {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes intro-pulse {
+  50% {
+    box-shadow: 0 0 36px 4px var(--c0);
+  }
+}
+@keyframes intro-glitch {
+  0%,
+  100% {
+    translate: 0;
+    text-shadow:
+      -6px 0 var(--c1),
+      6px 0 var(--c0),
+      0 0 60px var(--c2);
+  }
+  6% {
+    translate: -8px 3px;
+    text-shadow:
+      10px 0 var(--c2),
+      -10px 0 var(--c0),
+      0 0 90px #fff;
+  }
+  9% {
+    translate: 6px -2px;
+    opacity: 0.6;
+  }
+  12% {
+    translate: 0;
+    opacity: 1;
+  }
+  55% {
+    translate: 4px 0;
+    text-shadow:
+      -12px 0 var(--c0),
+      12px 0 var(--c1),
+      0 0 60px var(--c2);
+  }
+  58% {
+    translate: 0;
+  }
+}
