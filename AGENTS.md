@@ -5,7 +5,7 @@ Claude Code reads this through `CLAUDE.md`. Keep this file short; put detail in 
 
 ## Project
 
-An **isometric, Age-of-Empires-style real-time strategy game** built for the Octopus hackathon.
+**Surge**: an isometric, Age-of-Empires-style real-time strategy game built for the Octopus hackathon.
 Browser game: Three.js client (`client/`) + SpacetimeDB TypeScript module (`server/`), all in Docker
 ([ADR 0002](docs/decisions/0002-threejs-client-spacetimedb-server.md)). Content/balance in `content/*.json`.
 The module is the authoritative simulation; the client only renders and calls reducers.
