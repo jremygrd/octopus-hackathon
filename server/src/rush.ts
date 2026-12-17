@@ -27,6 +27,7 @@ export type Pilot = Point & {
   cool: number
 }
 type Shot = Point & {
+  ultimate?: boolean
   side?: number
   owner: string
   angle: number
@@ -483,11 +484,12 @@ export function shoot(m: Race, p: Pilot, angle: number, ultimate = false) {
   p.shield = 0
   p.cool = Math.max(1, Math.round(c.reload * c.hz * reloadTempo(m, p)))
   if (ultimate) p.burst = { angle, elapsed: 0 }
-  fireRound(m, p, angle)
+  fireRound(m, p, angle, ultimate)
   return true
 }
-function fireRound(m: Race, p: Pilot, angle: number) {
+function fireRound(m: Race, p: Pilot, angle: number, ultimate: boolean) {
   m.shots.push({
+    ultimate,
     owner: p.id,
     side: p.side,
     x: p.x,
@@ -572,7 +574,7 @@ export function advance(
       burst.elapsed++
       if (burst.elapsed % c.burstTicks === 0) {
         const last = burst.elapsed === 2 * c.burstTicks
-        fireRound(m, p, burst.angle + (last ? 1 : -1) * c.burstSpread)
+        fireRound(m, p, burst.angle + (last ? 1 : -1) * c.burstSpread, true)
         if (last) delete p.burst
       }
     }

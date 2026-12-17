@@ -541,6 +541,7 @@ test('Ultimate fires during movement and does not interrupt the next movement ti
     m.shots[2].x,
     p.x + (Math.cos(c.burstSpread) * c.bulletSpeed) / c.hz,
   )
+  assert.ok(m.shots.every((s) => s.ultimate))
   assert.equal(p.burst, undefined)
 })
 
