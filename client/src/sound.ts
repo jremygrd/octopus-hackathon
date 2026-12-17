@@ -1,3 +1,4 @@
+import { t } from './i18n/index.ts'
 // Les pics sont limités par type pour garder les batailles de groupe lisibles.
 export function sounds() {
   const button = document.getElementById('sound') as HTMLButtonElement
@@ -10,7 +11,8 @@ export function sounds() {
     if (enabled) await audio.resume()
     else await audio.suspend()
     button.setAttribute('aria-pressed', String(enabled))
-    button.title = enabled ? 'Couper les sons' : 'Activer les sons'
+    button.setAttribute('data-i18n-title', enabled ? 'hud.soundOff' : 'hud.soundOn')
+    button.title = t(enabled ? 'hud.soundOff' : 'hud.soundOn')
     if (enabled) play('ore')
   }
   function play(kind: 'shot' | 'boom' | 'ore' | 'drill') {

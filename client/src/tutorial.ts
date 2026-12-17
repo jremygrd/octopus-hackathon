@@ -1,14 +1,13 @@
 import {
   initial,
   names,
-  plants,
-  products,
   stats,
   type Board,
   type Entity,
   type Match,
 } from '../../server/src/game.ts'
-import { equipment } from '../../server/src/equipment.ts'
+import { faction, t } from './i18n/index.ts'
+import { tap } from './touch.ts'
 
 // Missions locales courtes. Le plateau de démonstration et les règles multijoueur restent intacts.
 export function trainingMatch(demo: Board, team: number, lesson: number) {
@@ -73,13 +72,11 @@ export function lessonStep(
   const own = m.entities.filter((e) => e.team === team)
   const selected = selection[0]?.kind
   const worker = own.find((e) => e.kind === 'worker')!
-  const kit = equipment[team]
   const p = m.players[team]
   const chooseWorker = {
     focus: 'worker',
-    title: 'Sélectionne ton ' + kit.drone,
-    detail:
-      'Clique sur l’ouvrier entouré en jaune. Ta mission est de détruire le QG adverse.',
+    title: t('lesson.chooseWorker', { drone: faction(team, 'drone') }),
+    detail: t('lesson.chooseWorkerDo'),
   }
   if (
     lesson === 1 &&
@@ -89,16 +86,15 @@ export function lessonStep(
     if (worker.mode === 'mine')
       return {
         focus: 'metal',
-        title: 'Première livraison',
-        detail:
-          'Ton ouvrier rapporte 20 métal au QG. Regarde ton stock en haut à gauche.',
+        title: t('lesson.firstDelivery'),
+        detail: t('lesson.firstDeliveryDo'),
         run: true,
       }
     if (selected !== 'worker') return chooseWorker
     return {
       focus: 'mine',
-      title: 'Récolte du métal',
-      detail: 'Fais un clic droit sur le filon jaune pour envoyer ton ouvrier.',
+      title: t('lesson.mine'),
+      detail: t(tap('lesson.mineDo', 'lesson.mineDoTouch')),
       order: 'mine',
     }
   }
@@ -107,85 +103,77 @@ export function lessonStep(
     const site = own.find((e) => e.kind === kind)
     const name =
       kind === 'factory'
-        ? 'Usine'
+        ? t('unit.factory')
         : kind === 'plant'
-          ? plants[team]
-          : kit.defense
+          ? faction(team, 'plant')
+          : faction(team, 'defense')
     if (site?.mode === 'site')
       return {
         focus: 'site',
-        title: name + ' en construction',
-        detail: 'La barre au-dessus du chantier indique sa progression.',
+        title: t('lesson.siteBuilding', { name }),
+        detail: t('lesson.siteBuildingDo'),
         run: true,
       }
     if (site) continue
     if (p.energy < stats[kind].energy)
       return {
         focus: 'energy',
-        title: 'Stocke la ressource de faction',
-        detail:
-          plants[team] +
-          ' fournit la ressource ' +
-          products[team] +
-          '. Ta défense en demande ' +
-          stats[kind].energy +
-          '.',
+        title: t('lesson.stockEnergy'),
+        detail: t('lesson.stockEnergyDo', {
+          plant: faction(team, 'plant'),
+          product: faction(team, 'product'),
+          n: stats[kind].energy,
+        }),
         run: true,
       }
     if (selected !== 'worker') return chooseWorker
     if (mode !== kind)
       return {
         focus: kind,
-        title: 'Choisis « ' + name + ' »',
-        detail:
-          kind === 'tower'
-            ? 'Clique sur la défense en bas pour protéger ton QG.'
-            : 'Clique sur son bouton dans la barre du bas.',
+        title: t('lesson.pick', { name }),
+        detail: t(kind === 'tower' ? 'lesson.pickTower' : 'lesson.pickOther'),
         product: kind,
       }
     return {
       focus: 'place',
-      title: 'Place le bâtiment',
-      detail:
-        'Clique sur du sable libre près de ta base quand la silhouette est verte.',
+      title: t('lesson.place'),
+      detail: t('lesson.placeDo'),
       order: 'build',
       product: kind,
     }
   }
   const kind = lesson === 1 ? 'scout' : 'tank'
-  const name = lesson === 1 ? 'Éclaireur' : kit.vehicle
+  const name = lesson === 1 ? t('unit.scout') : faction(team, 'vehicle')
   const army = own.find((e) => e.kind === kind)
   if (!army) {
     const factory = own.find((e) => e.kind === 'factory')!
     if (factory.queue.length)
       return {
         focus: 'production',
-        title: 'Production en cours',
-        detail: 'Le temps restant s’affiche au-dessus de ton usine.',
+        title: t('lesson.producing'),
+        detail: t('lesson.producingDo'),
         run: true,
       }
     if (p.energy < stats[kind].energy)
       return {
         focus: 'energy',
-        title: 'Prépare ton blindé',
-        detail:
-          'Il consomme ' +
-          stats[kind].energy +
-          ' ' +
-          products[team] +
-          '. La réserve se remplit en haut à gauche.',
+        title: t('lesson.prepareTank'),
+        detail: t('lesson.prepareTankDo', {
+          n: stats[kind].energy,
+          product: faction(team, 'product'),
+        }),
         run: true,
       }
     if (selected !== 'factory')
       return {
         focus: 'selectFactory',
-        title: 'Sélectionne ton usine',
-        detail: 'Clique sur le bâtiment entouré en jaune.',
+        title: t('lesson.selectFactory'),
+        detail: t('lesson.selectFactoryDo'),
       }
     return {
       focus: kind,
-      title: 'Produis un véhicule',
-      detail: 'Clique sur « ' + name + ' » en bas.',
+      title: t('lesson.produce'),
+      detail: t('lesson.produceDo', { name }),
       product: kind,
       order: 'train',
     }
@@ -193,21 +181,22 @@ export function lessonStep(
   if (army.mode === 'attack' || army.mode === 'advance')
     return {
       focus: 'enemy',
-      title: 'Assaut en cours',
-      detail:
-        'Les tirs font baisser les PV du QG. Sa destruction te donne la victoire.',
+      title: t('lesson.assault'),
+      detail: t('lesson.assaultDo'),
       run: true,
     }
   if (selected !== kind)
     return {
       focus: 'army',
-      title: 'Sélectionne ton véhicule',
-      detail: 'Clique sur ton ' + name + ' ou appuie sur F2.',
+      title: t('lesson.selectVehicle'),
+      detail: t(tap('lesson.selectVehicleDo', 'lesson.selectVehicleDoTouch'), {
+        name,
+      }),
     }
   return {
     focus: 'enemy',
-    title: 'Détruis le QG adverse',
-    detail: 'Fais un clic droit sur le QG affaibli à droite pour l’attaquer.',
+    title: t('lesson.destroyHq'),
+    detail: t(tap('lesson.destroyHqDo', 'lesson.destroyHqDoTouch')),
     order: 'attack',
   }
 }

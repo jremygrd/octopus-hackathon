@@ -1,56 +1,50 @@
 import { equipment } from '../../server/src/equipment'
-import { names, plants, products, plantOutput } from '../../server/src/game'
+import { names, plantOutput } from '../../server/src/game'
+import { faction, t } from './i18n/index.ts'
 
 import type { Portrait } from './portraits'
 export function gear(i: number) {
   const k = equipment[i]
-  const drone = k.heal
-    ? 'Répare une unité proche de 1 PV/s.'
-    : k.droneDamage
-      ? 'Ouvrier armé · 6 dégâts/s sur ordre.'
-      : 'Ouvrier rapide · 14 m/s.'
-  const shield =
-    'Tour · ' +
-    (13 + k.turret) +
-    ' dégâts/s · −' +
-    k.reduction +
-    ' % de dégâts subis à proximité.'
+  const drone = t(
+    k.heal ? 'gear.heal' : k.droneDamage ? 'gear.armedWorker' : 'gear.fastWorker',
+  )
+  const shield = t('gear.tower', {
+    damage: 13 + k.turret,
+    reduction: k.reduction,
+  })
   const stats =
-    k.hp +
-    ' PV · ' +
-    k.speed +
-    ' m/s · ' +
-    k.damage +
-    ' dégâts/s' +
-    (k.intercept ? ' · +3 contre une unité en déplacement.' : '')
+    t('gear.vehicle', { hp: k.hp, speed: k.speed, damage: k.damage }) +
+    (k.intercept ? t('gear.intercept') : '')
   return [
-    { name: k.drone, info: drone },
-    { name: k.defense, info: shield },
-    { name: k.vehicle, info: stats },
+    { name: faction(i, 'drone'), info: drone },
+    { name: faction(i, 'defense'), info: shield },
+    { name: faction(i, 'vehicle'), info: stats },
   ]
 }
 export function titles(team: number): Record<string, string> {
-  const kit = equipment[team]
   return {
-    hq: 'QG',
-    worker: kit.drone,
-    plant: plants[team],
-    tower: kit.defense,
-    factory: 'Usine',
-    scout: 'Éclaireur',
-    tank: kit.vehicle,
+    hq: t('unit.hq'),
+    worker: faction(team, 'drone'),
+    plant: faction(team, 'plant'),
+    tower: faction(team, 'defense'),
+    factory: t('unit.factory'),
+    scout: t('unit.scout'),
+    tank: faction(team, 'vehicle'),
   }
 }
 
 export function roles(team: number): Record<string, string> {
   return {
-    hq: 'Quartier général · forme les ouvriers',
-    worker: 'Ouvrier · mine et construit',
-    plant: '+' + plantOutput + ' ' + products[team] + ' par seconde',
-    tower: 'Tour de défense automatique',
-    factory: 'Produit des véhicules de combat',
-    scout: 'Véhicule léger de reconnaissance',
-    tank: 'Blindé · attaque les bases et les unités',
+    hq: t('role.hq'),
+    worker: t('role.worker'),
+    plant: t('role.plant', {
+      n: plantOutput,
+      product: faction(team, 'product'),
+    }),
+    tower: t('role.tower'),
+    factory: t('role.factory'),
+    scout: t('role.scout'),
+    tank: t('role.tank'),
   }
 }
 
@@ -58,7 +52,11 @@ export function showKit(i: number, portrait: Portrait) {
   const panel = document.getElementById('loadout')!
   if (i === 3) {
     panel.innerHTML =
-      '<strong>Tirage au sort</strong><span>La roue attribue une compagnie libre et son équipement à ton entrée dans le salon.</span>'
+      '<strong>' +
+      t('lobby.randomTitle') +
+      '</strong><span>' +
+      t('lobby.randomInfo') +
+      '</span>'
     panel.className = 'random'
     return
   }
@@ -67,7 +65,7 @@ export function showKit(i: number, portrait: Portrait) {
     '<strong>' +
     names[i] +
     '<small>' +
-    equipment[i].role +
+    faction(i, 'role') +
     '</small></strong>' +
     gear(i)
       .map(

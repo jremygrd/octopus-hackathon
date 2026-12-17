@@ -15,13 +15,14 @@
       <section id="field">
         <header>
           <h1>SU<span>R</span>GE</h1>
-          <div id="brand">Guerre des concessions</div>
+          <div id="brand" data-i18n="page.brand">Guerre des concessions</div>
           <span id="sector">SECTEUR 101</span>
         </header>
         <div id="sky">
           <canvas
             id="terrain"
             aria-label="Plateau désertique de Surge"
+            data-i18n-aria-label="page.terrain"
           ></canvas>
           <div id="markers"></div>
           <div id="radar">
@@ -30,10 +31,17 @@
               width="512"
               height="512"
               aria-label="Mini-carte tactique"
+              data-i18n-aria-label="page.minimap"
               title="Clic gauche pour déplacer la caméra, clic droit pour envoyer tes unités"
+              data-i18n-title="page.minimapTip"
             ></canvas>
-            <button id="home" title="Recentrer la caméra sur ton QG">
-              ⌖　QG <span>ESPACE</span>
+            <button
+              id="home"
+              title="Recentrer la caméra sur ton QG"
+              data-i18n-title="page.homeTip"
+            >
+              <b data-i18n="page.home">⌖　QG</b>
+              <span data-i18n="page.spaceKey">ESPACE</span>
             </button>
           </div>
         </div>
@@ -41,32 +49,48 @@
       </section>
       <aside id="lobby">
         <div id="connection">
-          <i></i><span>Connexion au réseau…</span
-          ><button id="film" title="Revoir la cinématique d’ouverture">
+          <i></i><span data-i18n="net.connecting">Connexion au réseau…</span
+          ><button
+            id="film"
+            title="Revoir la cinématique d’ouverture"
+            data-i18n-title="lobby.introTip"
+            data-i18n="lobby.intro"
+          >
             Intro　▷</button
-          ><button id="learn" title="S’entraîner en solo sans créer de salon">
+          ><button
+            id="learn"
+            title="S’entraîner en solo sans créer de salon"
+            data-i18n-title="lobby.tutorialTip"
+            data-i18n="lobby.tutorial"
+          >
             Tutoriel　▷
           </button>
         </div>
         <div id="setup">
-          <h2>Bureau des concessions</h2>
-          <p>Choisis ta compagnie ou laisse tourner la roue.</p>
+          <h2 data-i18n="lobby.setupTitle">Bureau des concessions</h2>
+          <p data-i18n="lobby.setupIntro">Choisis ta compagnie ou laisse tourner la roue.</p>
           <div id="dial">
             <div id="wheel"><b>EDF</b><b>Total</b><b>Octopus</b></div>
             <div class="bolt">ϟ</div>
             <div class="needle"></div>
           </div>
           <div id="choices" class="trio"></div>
-          <div class="recommend">★ Octopus · Recommandé pour débuter</div>
+          <div class="recommend" data-i18n="lobby.recommend">★ Octopus · Recommandé pour débuter</div>
           <button id="spin" class="link">⟳　Tirer au sort</button>
-          <label for="nick">Indicatif</label>
+          <label for="nick" data-i18n="lobby.nick">Indicatif</label>
           <input
             id="nick"
             maxlength="18"
             autocomplete="off"
             placeholder="Ton pseudo"
+            data-i18n-placeholder="lobby.nickPlaceholder"
           />
-          <button id="create" class="primary" disabled>
+          <button
+            id="create"
+            class="primary"
+            disabled
+            data-i18n="lobby.create"
+          >
             Créer un salon　→
           </button>
           <div class="join">
@@ -76,40 +100,56 @@
               autocomplete="off"
               placeholder="CODE"
               aria-label="Code du salon"
-            /><button id="join" disabled>Rejoindre</button>
+              data-i18n-placeholder="lobby.codePlaceholder"
+              data-i18n-aria-label="lobby.roomCode"
+            /><button id="join" disabled data-i18n="lobby.join">Rejoindre</button>
           </div>
         </div>
         <div id="waiting" hidden>
-          <label>Code du salon</label>
+          <label data-i18n="lobby.roomCode">Code du salon</label>
           <h2 id="room"></h2>
-          <button id="copy">Copier le lien</button>
+          <button id="copy" data-i18n="lobby.copy">Copier le lien</button>
           <div id="seats"></div>
-          <p>
+          <p data-i18n="lobby.waitingHelp">
             Les pilotes IA prennent les places libres. Construis une usine avec
             ton ouvrier, produis des unités et détruis les QG adverses. Envoie
             un éclaireur explorer les zones d’ombre. Clic gauche pour
             sélectionner, clic droit pour donner un ordre.
           </p>
-          <button id="start" class="primary">Lancer la partie　→</button>
-          <button class="exit link">Quitter le salon</button>
+          <button id="start" class="primary" data-i18n="lobby.start">Lancer la partie　→</button>
+          <button class="exit link" data-i18n="lobby.leave">
+            Quitter le salon
+          </button>
         </div>
         <div id="result" hidden>
-          <label>Fin de concession</label>
+          <label data-i18n="result.title">Fin de concession</label>
           <h2 id="win"></h2>
           <p id="scores"></p>
-          <button id="nextLesson" class="primary" hidden>
+          <button
+            id="nextLesson"
+            class="primary"
+            hidden
+            data-i18n="result.nextLesson"
+          >
             Mission 2 · Énergie et défense →
           </button>
-          <button class="exit primary">Retour au lobby</button>
+          <button class="exit primary" data-i18n="result.back">
+            Retour au lobby
+          </button>
         </div>
       </aside>
       <section id="hud" hidden>
         <div id="top">
-          <div id="stock" aria-label="Ressources et rythme de production">
+          <div
+            id="stock"
+            aria-label="Ressources et rythme de production"
+            data-i18n-aria-label="hud.stock"
+          >
             <div
               class="resource"
               id="metal"
               title="Métal livré au QG par seconde, moyenne sur les 10 dernières secondes observées"
+              data-i18n-title="hud.metalTip"
             >
               <img alt="" /><label>Métal</label><b></b><output></output
               ><canvas width="112" height="28" aria-hidden="true"></canvas>
@@ -118,6 +158,7 @@
               class="resource"
               id="energy"
               title="Production par seconde des installations opérationnelles"
+              data-i18n-title="hud.energyTip"
             >
               <img alt="" /><label></label><b></b><output></output
               ><canvas width="112" height="28" aria-hidden="true"></canvas>
@@ -125,13 +166,15 @@
           </div>
           <div id="teams" class="trio"></div>
           <div id="timebar">
-            <b id="clock"></b>
+            <b id="clock" data-i18n-data-solo="hud.solo"></b>
             <button
               id="help"
               aria-controls="guide"
               aria-expanded="false"
               aria-label="Aide-mémoire des commandes"
               title="Aide-mémoire des commandes"
+              data-i18n-aria-label="hud.help"
+              data-i18n-title="hud.help"
             >
               ?
             </button>
@@ -139,6 +182,8 @@
               id="sound"
               title="Activer les sons"
               aria-label="Effets sonores"
+              data-i18n-title="hud.soundOn"
+              data-i18n-aria-label="hud.sound"
               aria-pressed="false"
             >
               <svg
@@ -160,6 +205,8 @@
               id="replay"
               title="Revoir la cinématique d’ouverture. La mission solo se met en pause, une partie multijoueur continue."
               aria-label="Revoir la cinématique d’ouverture"
+              data-i18n-title="hud.replayTip"
+              data-i18n-aria-label="hud.replay"
             >
               <svg
                 width="20"
@@ -178,65 +225,110 @@
               class="exit"
               title="Quitter la partie"
               aria-label="Quitter la partie"
+              data-i18n-title="hud.quit"
+              data-i18n-aria-label="hud.quit"
             >
               ↪
             </button>
           </div>
         </div>
         <dialog id="guide" aria-labelledby="guideTitle">
-          <h2 id="guideTitle">Commandes</h2>
-          <dl>
-            <dt>Clic gauche</dt>
-            <dd>Sélectionner · glisser pour grouper</dd>
-            <dt>Maj + clic</dt>
-            <dd>Ajouter ou retirer une unité</dd>
-            <dt>Clic droit</dt>
-            <dd>Déplacer, miner, construire ou attaquer selon la cible</dd>
+          <h2 id="guideTitle" data-i18n="guide.title">Commandes</h2>
+          <dl class="touch">
+            <dt data-i18n="guide.tap">Toucher</dt>
+            <dd data-i18n="guide.tapDo">Sélectionner une unité · toucher le sol ou une cible pour donner l’ordre</dd>
+            <dt data-i18n="guide.doubleTap">Double toucher</dt>
+            <dd data-i18n="guide.doubleTapDo">Toutes tes unités du même type</dd>
+            <dt data-i18n="guide.longPress">Appui long</dt>
+            <dd data-i18n="guide.longPressDo">Puis glisser pour sélectionner un groupe</dd>
+            <dt data-i18n="guide.oneFinger">Un doigt</dt>
+            <dd data-i18n="guide.oneFingerDo">Glisser pour déplacer la caméra</dd>
+            <dt data-i18n="guide.twoFingers">Deux doigts</dt>
+            <dd data-i18n="guide.twoFingersDo">Pincer pour zoomer</dd>
+            <dt data-i18n="guide.placement">Placement</dt>
+            <dd data-i18n="guide.placementDo">Glisser l’aperçu puis lever le doigt · retoucher l’ordre pour annuler</dd>
+            <dt data-i18n="guide.minimap">Mini-carte</dt>
+            <dd data-i18n="guide.minimapDo">Toucher pour déplacer la caméra · appui long pour y envoyer la sélection</dd>
+          </dl>
+          <dl class="mouse">
+            <dt data-i18n="guide.leftClick">Clic gauche</dt>
+            <dd data-i18n="guide.leftClickDo">Sélectionner · glisser pour grouper</dd>
+            <dt data-i18n="guide.shiftClick">Maj + clic</dt>
+            <dd data-i18n="guide.shiftClickDo">Ajouter ou retirer une unité</dd>
+            <dt data-i18n="guide.rightClick">Clic droit</dt>
+            <dd data-i18n="guide.rightClickDo">
+              Déplacer, miner, construire ou attaquer selon la cible
+            </dd>
             <dt>1 · 2 · 3</dt>
-            <dd>Usine, énergie, défense</dd>
+            <dd data-i18n="guide.buildKeysDo">Usine, énergie, défense</dd>
             <dt>4 · 5 · R</dt>
-            <dd>Éclaireur, blindé, ouvrier au QG</dd>
+            <dd data-i18n="guide.trainKeysDo">Éclaireur, blindé, ouvrier au QG</dd>
             <dt>O · F2</dt>
-            <dd>Ouvrier inactif · toute l’armée</dd>
-            <dt>A puis clic</dt>
-            <dd>Avancer en combattant</dd>
+            <dd data-i18n="guide.selectKeysDo">Ouvrier inactif · toute l’armée</dd>
+            <dt data-i18n="guide.advanceKey">A puis clic</dt>
+            <dd data-i18n="guide.advanceKeyDo">Avancer en combattant</dd>
             <dt>P · S</dt>
-            <dd>Patrouiller · arrêter</dd>
-            <dt>Espace</dt>
-            <dd>Revenir au QG</dd>
-            <dt>Molette</dt>
-            <dd>Zoom · glisser avec le clic droit pour déplacer la caméra</dd>
-            <dt>Échap</dt>
-            <dd>Sortir du placement ou désélectionner</dd>
+            <dd data-i18n="guide.patrolKeysDo">Patrouiller · arrêter</dd>
+            <dt data-i18n="guide.space">Espace</dt>
+            <dd data-i18n="guide.spaceDo">Revenir au QG</dd>
+            <dt data-i18n="guide.wheel">Molette</dt>
+            <dd data-i18n="guide.wheelDo">
+              Zoom · glisser avec le clic droit pour déplacer la caméra
+            </dd>
+            <dt data-i18n="guide.escape">Échap</dt>
+            <dd data-i18n="guide.escapeDo">Sortir du placement ou désélectionner</dd>
           </dl>
           <p id="helpTime"></p>
           <form method="dialog">
-            <button id="guideClose" autofocus>Retour au jeu</button>
+            <button id="guideClose" autofocus data-i18n="guide.close">
+              Retour au jeu
+            </button>
           </form>
         </dialog>
         <dialog id="abandon" aria-labelledby="exitTitle">
-          <h2 id="exitTitle">Abandonner la partie ?</h2>
+          <h2 id="exitTitle" data-i18n="exit.title">Abandonner la partie ?</h2>
           <p id="exitInfo"></p>
           <div>
-            <button id="stay" autofocus>Continuer</button
-            ><button id="leave">Abandonner</button>
+            <button id="stay" autofocus data-i18n="exit.stay">Continuer</button
+            ><button id="leave" data-i18n="exit.leave">Abandonner</button>
           </div>
         </dialog>
-        <button id="idle" title="Sélectionner un ouvrier inactif (O)" hidden>
-          <img alt="" /><span>Ouvrier inactif</span><b></b><kbd>O</kbd>
+        <button
+          id="idle"
+          title="Sélectionner un ouvrier inactif (O)"
+          data-i18n-title="idle.tip"
+          hidden
+        >
+          <img alt="" /><span data-i18n="idle.label">Ouvrier inactif</span><b></b><kbd>O</kbd>
+        </button>
+        <button
+          id="army"
+          title="Sélectionner toute l’armée (F2)"
+          data-i18n-title="army.tip"
+          hidden
+        >
+          <img alt="" /><span data-i18n="army.label">Armée</span><b></b>
         </button>
         <aside id="reason" hidden>
           <span></span
-          ><button id="chooseBuilder">Sélectionner un ouvrier →</button>
+          ><button id="chooseBuilder" data-i18n="reason.chooseBuilder">
+            Sélectionner un ouvrier →
+          </button>
         </aside>
-        <section id="production" aria-label="Production des unités" hidden>
+        <section
+          id="production"
+          aria-label="Production des unités"
+          data-i18n-aria-label="production.label"
+          hidden
+        >
           <button
             id="productionToggle"
             aria-expanded="true"
             aria-controls="productionList"
           >
             <i class="signal" aria-hidden="true"></i>
-            Production <span id="productionCount"></span>
+            <b data-i18n="production.title">Production</b>
+            <span id="productionCount"></span>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="m6 15 6-6 6 6" />
             </svg>
@@ -254,6 +346,7 @@
           <section
             id="queueDetail"
             aria-label="File du bâtiment sélectionné"
+            data-i18n-aria-label="queue.label"
             hidden
           >
             <div>
