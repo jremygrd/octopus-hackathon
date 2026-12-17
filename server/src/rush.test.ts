@@ -468,7 +468,7 @@ test('Ultimate needs a full clip, spends it once and carries damage through prot
   m.rocks = []
   Object.assign(a, { x: 0, y: 0, ammo: c.magazine - 1 })
   Object.assign(b, {
-    x: 7,
+    x: 0,
     y: 15,
     shield: 0,
     solar: 1,
@@ -486,7 +486,7 @@ test('Ultimate needs a full clip, spends it once and carries damage through prot
   assert.equal(a.ammo, 0)
   assert.equal(shoot(m, a, 0, true), false)
   assert.equal(m.shots.length, 1)
-  run(m, 4)
+  run(m, 8)
   assert.equal(b.armor + b.solar, 0)
   assert.equal(b.hp, c.survivalHp - 1)
   assert.equal(m.shots.length, 0)
@@ -500,7 +500,7 @@ test('Ultimate counts an elimination only once and stops at walls', () => {
   Object.assign(b, { x: 0, y: 24, hp: 1, shield: 0 })
   m.rocks = [{ x: 0, y: 12, r: 3 }]
   shoot(m, a, 0, true)
-  run(m, 5)
+  run(m, 8)
   assert.equal(b.hp, 1)
   m.rocks = []
   run(m, Math.ceil(c.refill * c.hz * c.magazine))
@@ -526,5 +526,73 @@ test('Ultimate fires during movement and does not interrupt the next movement ti
   assert.ok(p.x > pos)
   assert.equal(p.ammo, 0)
   assert.equal(m.shots.length, 1)
-  assert.equal(m.shots[0].ultimate, true)
+  for (let i = 1; i < 2 * c.burstTicks; i++) advance(m, held, Math.random)
+  assert.deepEqual(
+    m.shots.map((s) => s.angle),
+    [Math.PI / 2, Math.PI / 2 - c.burstSpread, Math.PI / 2 + c.burstSpread],
+  )
+  assert.equal(
+    m.shots[2].x,
+    p.x + (Math.cos(c.burstSpread) * c.bulletSpeed) / c.hz,
+  )
+  assert.equal(p.burst, undefined)
+})
+
+test('all lobby sizes leave navigable gaps between rocks, boundaries and spawns', () => {
+  for (const teams of [false, true]) {
+    const m = race(() => 0.53, teams)
+    for (let i = 0; i < c.slots; i++) {
+      enter(m, String(i), 'Player ' + i, 0)
+      for (const rock of m.rocks) {
+        assert.ok(
+          inside(
+            { x: rock.x / m.scale, y: rock.y / m.scale },
+            (rock.r + 15) / m.scale,
+          ),
+        )
+        for (const other of m.rocks)
+          if (other !== rock)
+            assert.ok(dist(rock, other) >= rock.r + other.r + 15)
+        for (const p of [...m.pilots, ...m.nodes, ...m.relays, ...m.cores])
+          assert.ok(
+            dist(rock, p) > rock.r + 10,
+            'clear spawn or objective at ' + (i + 1) + ' players',
+          )
+      }
+    }
+  }
+})
+
+test('movement slides past a curved edge and recovers from overlap', () => {
+  const m = setup(),
+    p = m.pilots[0]
+  m.rocks = [{ x: 0, y: 0, r: 10 }]
+  Object.assign(p, { x: -14, y: 6 })
+  for (let i = 0; i < 30; i++) {
+    Object.assign(p, move(m, p, 1, 0, 1 / c.hz))
+    assert.ok(dist(p, m.rocks[0]) > 15)
+  }
+  assert.ok(p.x > 15)
+  Object.assign(p, { x: 0, y: 0 })
+  assert.ok(move(m, p, 0, -1, 1 / c.hz).y < -15)
+})
+
+test('each burst round can hit a different target', () => {
+  const m = siege(6),
+    [a, b, , d, , f] = m.pilots
+  m.rocks = []
+  Object.assign(a, { x: 0, y: 0 })
+  for (const [p, angle] of [
+    [b, 0],
+    [d, -c.burstSpread],
+    [f, c.burstSpread],
+  ] as const)
+    Object.assign(p, {
+      x: Math.sin(angle) * 110,
+      y: Math.cos(angle) * 110,
+      shield: 0,
+    })
+  shoot(m, a, 0, true)
+  run(m, 27)
+  for (const p of [b, d, f]) assert.equal(p.hp, c.hp - 1)
 })

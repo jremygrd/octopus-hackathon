@@ -85,7 +85,7 @@ export function showcase(siege: boolean) {
       } else {
         if (!i) {
           Object.assign(p, { x: core.x - 53, y: 0, angle: Math.PI / 2 })
-          core.hp = c.ultimateDamage
+          core.hp = c.magazine
         }
         if (i < 35) dx = 0.4
         if (i === 25) shoot(m, p, p.angle, true)
@@ -123,7 +123,7 @@ export function showcase(siege: boolean) {
       } else {
         if (!i) {
           Object.assign(p, { x: -36, y: 52, angle: Math.PI / 2 })
-          Object.assign(q, { x: 33, y: 52, hp: c.ultimateDamage })
+          Object.assign(q, { x: 33, y: 52, hp: c.magazine })
         }
         if (p.x < 9) dx = 0.55
         if (i === 37) shoot(m, p, Math.PI / 2, true)

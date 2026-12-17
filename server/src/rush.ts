@@ -23,10 +23,10 @@ export type Pilot = Point & {
   refill: number
   solar: number
   healing: number
+  burst?: { angle: number; elapsed: number }
   cool: number
 }
 type Shot = Point & {
-  ultimate?: boolean
   side?: number
   owner: string
   angle: number
@@ -85,6 +85,17 @@ function spot(m: Race, random: () => number) {
       return p
   }
 }
+// Leave room for a pilot and steering corrections on both sides.
+const pilotRadius = 5
+const passage = 2 * pilotRadius + 5
+function addRock(m: Race, rock: Point & { r: number }) {
+  if (
+    onMap(m, rock, rock.r + passage) &&
+    m.rocks.every((w) => dist(w, rock) >= w.r + rock.r + passage)
+  )
+    m.rocks.push(rock)
+}
+
 export function layout(m: Race) {
   if (m.phase !== 'ready') return
   const count = m.pilots.length
@@ -131,7 +142,7 @@ export function layout(m: Race) {
           [0.62, 1.04, 9],
         ]) {
           const rock = { x: sign * x * span, y: sy * y * span, r }
-          if (onMap(m, rock, r + 12)) m.rocks.push(rock)
+          addRock(m, rock)
         }
         for (const [x, y] of [
           [0.52, 0.18],
@@ -180,19 +191,17 @@ export function layout(m: Race) {
   for (let i = 0; i < sectors; i++) {
     const angle = i * turn
     m.bushes.push(polar(angle, radius - 37))
-    if (sectors <= 12) {
-      m.bushes.push(polar(angle + 0.17 * turn, radius - 38))
-      m.rocks.push({ ...polar(angle + 0.46 * turn, radius * 0.76), r: 8 })
-      if (sectors <= 8 && radius > 135)
-        m.rocks.push({ ...polar(angle + 0.5 * turn, radius * 0.31), r: 5 })
-    }
-    m.rocks.push({ ...polar(angle + turn / 2, radius * 0.93), r: 10 })
-    m.rocks.push({
-      ...polar(angle + turn / 2, radius * (sectors <= 12 ? 0.18 : 0.32)),
-      r: Math.min(10, radius * turn * (sectors <= 12 ? 0.055 : 0.085)),
-    })
+    if (sectors <= 12) m.bushes.push(polar(angle + 0.17 * turn, radius - 38))
+    // Stagger the rings so that each spawn has a clear route inward.
+    addRock(m, { ...polar(angle + turn / 2, radius * 0.93), r: 10 })
     if (sectors <= 12)
-      m.rocks.push({ ...polar(angle + turn / 2, radius * 0.61), r: 8 })
+      addRock(m, { ...polar(angle + turn * 0.27, radius * 0.66), r: 8 })
+    const inner = radius * (sectors <= 12 ? 0.38 : 0.49)
+    const halfGap = inner * Math.sin(turn / 2)
+    addRock(m, {
+      ...polar(angle + turn / 2, inner),
+      r: Math.min(9, Math.floor(halfGap - passage / 2)),
+    })
   }
 }
 function polar(angle: number, r: number) {
@@ -416,10 +425,28 @@ export function move(
       multiplier(m, p.side, 0, c.teamSpeed)) /
     Math.max(1, Math.hypot(dx, dy))
   const next = { x: p.x, y: p.y }
-  const x = p.x + dx * step,
-    y = p.y + dy * step
-  if (free(m, { x, y: p.y }, 5)) next.x = x
-  if (free(m, { x: next.x, y }, 5)) next.y = y
+  const steps = Math.max(
+    1,
+    Math.ceil((Math.hypot(dx, dy) * step) / pilotRadius),
+  )
+  for (let i = 0; i < steps; i++) {
+    const target = {
+      x: next.x + (dx * step) / steps,
+      y: next.y + (dy * step) / steps,
+    }
+    // Project onto the rim, preserving tangential movement even on diagonals.
+    for (const rock of m.rocks) {
+      const d = dist(target, rock)
+      const radius = rock.r + pilotRadius + 0.001
+      if (d >= radius) continue
+      const angle = Math.atan2(target.y - rock.y, target.x - rock.x)
+      target.x = rock.x + radius * Math.cos(angle)
+      target.y = rock.y + radius * Math.sin(angle)
+    }
+    if (onMap(m, target, pilotRadius)) Object.assign(next, target)
+    else if (free(m, { x: target.x, y: next.y }, pilotRadius)) next.x = target.x
+    else if (free(m, { x: next.x, y: target.y }, pilotRadius)) next.y = target.y
+  }
   return next
 }
 function damage(m: Race, p: Pilot) {
@@ -427,6 +454,7 @@ function damage(m: Race, p: Pilot) {
   if (p.hp > 0) return
   const amount = m.siege ? p.load : 0
   if (amount) m.packs.push({ x: p.x, y: p.y, amount, life: c.dropLife * c.hz })
+  delete p.burst
   p.buff = -1
   p.duration = p.load = p.armor = p.solar = 0
   // Survival records elimination time for placement. Siege counts down to respawn.
@@ -454,6 +482,11 @@ export function shoot(m: Race, p: Pilot, angle: number, ultimate = false) {
   p.revealed = c.hz * c.revealSeconds
   p.shield = 0
   p.cool = Math.max(1, Math.round(c.reload * c.hz * reloadTempo(m, p)))
+  if (ultimate) p.burst = { angle, elapsed: 0 }
+  fireRound(m, p, angle)
+  return true
+}
+function fireRound(m: Race, p: Pilot, angle: number) {
   m.shots.push({
     owner: p.id,
     side: p.side,
@@ -461,9 +494,7 @@ export function shoot(m: Race, p: Pilot, angle: number, ultimate = false) {
     y: p.y,
     angle,
     life: c.bulletLife * c.hz,
-    ultimate,
   })
-  return true
 }
 export function begin(m: Race) {
   m.phase = 'live'
@@ -536,6 +567,15 @@ export function advance(
       p.angle = d.angle
       if (d.fire) shoot(m, p, d.angle)
     }
+    if (p.burst) {
+      const burst = p.burst
+      burst.elapsed++
+      if (burst.elapsed % c.burstTicks === 0) {
+        const last = burst.elapsed === 2 * c.burstTicks
+        fireRound(m, p, burst.angle + (last ? 1 : -1) * c.burstSpread)
+        if (last) delete p.burst
+      }
+    }
     if (!m.siege) {
       if (polluted(m, p) && m.tick % (c.hz * c.pollutionInterval) === 0)
         damage(m, p)
@@ -587,37 +627,33 @@ export function advance(
   m.shots = m.shots.filter((s) => {
     s.x += (Math.sin(s.angle) * c.bulletSpeed) / c.hz
     s.y += (Math.cos(s.angle) * c.bulletSpeed) / c.hz
-    const extra = s.ultimate ? c.ultimateExtraRadius : 0
-    const power = s.ultimate ? c.ultimateDamage : 1
-    if (!free(m, s, 1 + extra)) return false
+    if (!free(m, s, 1)) return false
     const hit = m.pilots.find(
       (p) =>
         p.id !== s.owner &&
         (!m.siege || p.side !== s.side) &&
         !p.wait &&
         !p.shield &&
-        dist(p, s) < 6 + extra,
+        dist(p, s) < 6,
     )
     if (!hit) {
       if (m.siege && s.side !== undefined) {
         const core = m.cores[1 - s.side]
-        if (dist(core, s) <= 12 + extra) {
-          if (armed(m, s.side)) core.hp = Math.max(0, core.hp - power)
+        if (dist(core, s) <= 12) {
+          if (armed(m, s.side)) core.hp = Math.max(0, core.hp - 1)
           return false
         }
       }
       return --s.life > 0
     }
     hit.revealed = c.hz * c.revealSeconds
-    for (let i = 0; i < power && hit.hp > 0; i++) {
-      if (hit.armor) {
-        if (!--hit.armor) {
-          hit.buff = -1
-          hit.duration = 0
-        }
-      } else if (hit.solar) hit.solar--
-      else damage(m, hit)
-    }
+    if (hit.armor) {
+      if (!--hit.armor) {
+        hit.buff = -1
+        hit.duration = 0
+      }
+    } else if (hit.solar) hit.solar--
+    else damage(m, hit)
     if (!hit.hp) {
       const shooter = m.pilots.find((p) => p.id === s.owner)
       if (shooter) shooter.kills++
