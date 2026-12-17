@@ -17,7 +17,9 @@ import {
   type Entity,
   type Match,
   type Order,
+  ticks,
 } from '../../server/src/game'
+import { Motion } from './motion'
 
 export function world(
   canvas: HTMLCanvasElement,
@@ -182,6 +184,7 @@ export function world(
     scene.add(beam)
     return {
       root,
+      motion: new Motion(e.x, e.y, 1000 / ticks),
       body,
       halo,
       label,
@@ -323,6 +326,7 @@ export function world(
         a.training.style.setProperty('--done', 100 * production.progress + '%')
       }
       a.e = e
+      a.motion.push(e.x, e.y, now)
       a.label.hidden = !playing
       a.label.dataset.mode = e.mode
       a.label.dataset.hp = String(e.hp)
@@ -640,15 +644,17 @@ export function world(
     overlay.classList.toggle('distant', scale() < 3)
     flag.hidden = true
     for (const a of actors.values()) {
-      const { e, root, body, bar, label } = a,
+      const { e, root, body, bar, label, motion } = a,
+        v = root.position,
         selected = ids.includes(e.id)
-      const v = root.position,
-        dx = e.x - v.x,
-        dz = e.y - v.z
-      if (mobile(e) && Math.hypot(dx, dz) > 0.1) {
-        body.rotation.y = Math.atan2(dx, dz)
-        v.x += dx * 0.32
-        v.z += dz * 0.32
+      if (mobile(e)) {
+        // Constant speed between server ticks instead of easing, which stopped units at every tick.
+        motion.at(now)
+        const dx = motion.targetX - motion.x,
+          dz = motion.targetY - motion.y
+        if (Math.hypot(dx, dz) > 0.1) body.rotation.y = Math.atan2(dx, dz)
+        root.position.x = motion.x
+        root.position.z = motion.y
       }
       if (e.kind === 'worker')
         body.position.y = 2.4 + Math.sin(now * 0.004 + e.id) * 0.34
