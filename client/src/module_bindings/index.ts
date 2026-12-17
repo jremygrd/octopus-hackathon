@@ -43,6 +43,7 @@ import RushJoinReducer from "./rush_join_reducer";
 import RushLeaveReducer from "./rush_leave_reducer";
 import RushStartReducer from "./rush_start_reducer";
 import RushUltimateReducer from "./rush_ultimate_reducer";
+import SetDifficultyReducer from "./set_difficulty_reducer";
 
 // Import all procedure arg schemas
 
@@ -50,6 +51,7 @@ import RushUltimateReducer from "./rush_ultimate_reducer";
 import ArenaRow from "./arena_table";
 import BoardRow from "./board_table";
 import RushRow from "./rush_table";
+import StandingsRow from "./standings_table";
 
 /** Type-only namespace exports for generated type groups. */
 
@@ -80,6 +82,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, RushRow),
+  standings: __table({
+    name: 'standings',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, StandingsRow),
 });
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
@@ -93,6 +102,7 @@ const reducersSchema = __reducers(
   __reducerSchema("rush_leave", RushLeaveReducer),
   __reducerSchema("rush_start", RushStartReducer),
   __reducerSchema("rush_ultimate", RushUltimateReducer),
+  __reducerSchema("set_difficulty", SetDifficultyReducer),
 );
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */

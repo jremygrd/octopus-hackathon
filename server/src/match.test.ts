@@ -404,3 +404,53 @@ test('Patrouille en groupe, des secteurs différents et des mineurs laissés au 
   assert.equal(scout.mode, 'move')
   assert.equal(tank.mode, 'patrol')
 })
+
+test('Un assaut groupé vers un secteur adverse détruit son QG', () => {
+  const m = game(101),
+    hq = pick(m, 'hq'),
+    target = pick(m, 'hq', 1)
+  // Treize véhicules envoyés comme depuis la mini-carte : vers le centre du QG adverse.
+  const ids = Array.from({ length: 13 }, (_, i) => {
+    const u = structuredClone(pick(m, 'scout'))
+    Object.assign(u, {
+      id: m.nextId++,
+      kind: i % 2 ? 'tank' : 'scout',
+      x: hq.x + (i % 4) * 5 - 8,
+      y: hq.y + Math.floor(i / 4) * 5 + 16,
+    })
+    u.hp = maxHp(u)
+    m.entities.push(u)
+    return u.id
+  })
+  const { x, y } = m.board.nodes[1]
+  assert.equal(
+    order(m, 0, { kind: 'advance', ids, target: 0, x, y, value: '' }),
+    '',
+  )
+  run(m, 60 * ticks)
+  assert.ok(!m.entities.includes(target))
+  assert.equal(m.players[1].alive, false)
+})
+
+test('L’IA attaque à 90, 60 ou 40 secondes selon le niveau, facile par défaut', () => {
+  for (const [level, first, wave] of [
+    [undefined, 90, 3],
+    [1, 60, 5],
+    [2, 40, 8],
+  ] as const) {
+    const m = game(101)
+    m.players[0].owner = 'bot'
+    const attackers = () =>
+      m.entities.filter((e) => e.team === 0 && e.mode === 'advance')
+    for (let i = 0; i < first * ticks - 1; i++) {
+      step(m, level)
+      assert.equal(attackers().length, 0)
+    }
+    step(m, level)
+    assert.ok(attackers().length > 0 && attackers().length <= wave)
+    assert.equal(
+      m.entities.filter((e) => e.team === 0 && e.kind === 'worker').length,
+      level === 2 ? 5 : 3,
+    )
+  }
+})

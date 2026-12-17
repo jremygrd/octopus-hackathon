@@ -1,4 +1,4 @@
-# 0007. Translate the client UI with typed in-repo dictionaries
+# 0006. Translate the client UI with typed in-repo dictionaries
 
 - Status: proposed
 - Date: 2026-12-17
@@ -17,9 +17,7 @@ A dependency-free module in `client/src/i18n/`: `fr.ts` is the source dictionary
 (`en.ts`, `es.ts`, `de.ts`, `it.ts`, `ja.ts`) is typed `Messages`, so the compiler rejects a missing or
 unknown key. Code calls `t('key', { param })`; static HTML uses `data-i18n="key"` for text and
 `data-i18n-<attribute>="key"` for `title`, `aria-label`, `placeholder`… The language is the saved choice
-(`localStorage` `surge-locale`), else the browser's, else French, and can be changed from the mode
-selection screen and from the strategy and Power Rush lobbies. Power Rush texts live in `rush.fr.ts`,
-spread into `fr.ts`, so one key set (and one compile-time check) covers both modes.
+(`localStorage` `surge-locale`), else the browser's, else French, and can be changed from the lobby.
 
 The module stays language-agnostic: faction names (`faction.N.*`) are translated on the client by team
 index, and server messages are matched against the `server.*` keys, whose French text is the exact message

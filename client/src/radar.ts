@@ -6,10 +6,13 @@ import {
   type Point,
 } from '../../server/src/navigation'
 import { sight, visible } from '../../server/src/vision'
-import { type Match, mobile } from '../../server/src/game'
+import { type Match, mobile, names } from '../../server/src/game'
 
 const span = 2 * extent
-export function radar(center: (p: Point) => void, move: (p: Point) => void) {
+export function radar(
+  center: (p: Point) => void,
+  move: (p: Point, tolerance: number) => void,
+) {
   const canvas = document.getElementById('minimap') as HTMLCanvasElement
   const ctx = canvas.getContext('2d')!
   const mask = document.createElement('canvas')
@@ -49,17 +52,40 @@ export function radar(center: (p: Point) => void, move: (p: Point) => void) {
       y: span * ((e.clientY - box.top) / box.height - 0.5),
     }
   }
+  const order = (p: Point) => {
+    if (inside(p, 0)) move(p, Math.max(17, (7 * span) / canvas.clientWidth))
+  }
+  // Au doigt, l'appui long remplace le clic droit : il envoie la sélection.
+  let hold = 0,
+    held: Point | undefined
+  const release = () => {
+    clearTimeout(hold)
+    held = undefined
+  }
   canvas.oncontextmenu = (e) => e.preventDefault()
   canvas.onpointerdown = (e) => {
     const p = point(e)
     if (e.button === 0) {
       canvas.setPointerCapture(e.pointerId)
       center(p)
-    } else if (e.button === 2 && inside(p, 0)) move(p)
+      if (e.pointerType === 'touch') {
+        release()
+        held = p
+        hold = window.setTimeout(() => {
+          if (!held) return
+          navigator.vibrate?.(12)
+          order(held)
+        }, 450)
+      }
+    } else if (e.button === 2) order(p)
   }
   canvas.onpointermove = (e) => {
-    if (canvas.hasPointerCapture(e.pointerId)) center(point(e))
+    if (!canvas.hasPointerCapture(e.pointerId)) return
+    const p = point(e)
+    if (held && Math.hypot(p.x - held.x, p.y - held.y) > span * 0.03) release()
+    center(p)
   }
+  canvas.onpointerup = canvas.onpointercancel = release
   const back = document.createElement('canvas')
   back.width = back.height = span
   const map = back.getContext('2d')!
@@ -124,6 +150,30 @@ export function radar(center: (p: Point) => void, move: (p: Point) => void) {
       map.fillStyle = ['#3998ff', '#ff623d', '#ff4299'][e.team]
       map.fillRect(e.x - d, e.y - d, d * 2, d * 2)
     }
+    // Seules les coordonnées initiales sont publiques, jamais les PV dans la brume.
+    m.board.nodes.slice(0, 3).forEach((base, i) => {
+      if (i === local || !m.players[i].alive) return
+      const seen = m.entities.some((e) => e.kind === 'hq' && e.team === i)
+      map.save()
+      map.translate(base.x, base.y)
+      map.lineWidth = 4
+      map.strokeStyle = ['#7dd4ff', '#ff9970', '#ff89cc'][i]
+      if (!seen) map.setLineDash([8, 5])
+      map.beginPath()
+      map.arc(0, 0, 20, 0, 2 * Math.PI)
+      map.stroke()
+      map.setLineDash([])
+      map.font = 'bold 28px sans-serif'
+      map.textAlign = 'center'
+      map.lineWidth = 7
+      map.strokeStyle = '#0a1a29'
+      map.fillStyle = '#fff0c1'
+      const label = names[i].toUpperCase()
+      const y = base.y < 0 ? 50 : -29
+      map.strokeText(label, 0, y)
+      map.fillText(label, 0, y)
+      map.restore()
+    })
     map.restore()
     last = ''
   }

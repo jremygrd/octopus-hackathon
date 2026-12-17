@@ -1,11 +1,12 @@
 import * as T from 'three'
-import { mapScale, extent } from '../../server/src/navigation'
+import { mapScale, extent, inside, dist } from '../../server/src/navigation'
 import { visible } from '../../server/src/vision'
 import { titles, roles } from './loadout'
 import { motion } from './motion'
 import { construction, schedule } from './production'
 import { sounds } from './sound'
 import { effects } from './effects'
+import { intent, radarHit, type Hit } from './commands'
 import { radar } from './radar'
 import { colors, group, planet, model } from './models'
 import { portraits } from './portraits'
@@ -72,6 +73,7 @@ export function world(
     })
     g.clear()
   }
+  let training = false
   let m: Match,
     local = -1,
     playing = false,
@@ -94,6 +96,7 @@ export function world(
     if (w !== viewportWidth || h !== viewportHeight) {
       viewportWidth = w
       viewportHeight = h
+      if (playing) measureHud()
       gl.setDrawingBufferSize(
         w,
         h,
@@ -117,23 +120,38 @@ export function world(
       zoom = 3.25
       fit()
     }
-    focus(building)
+    if (training) home()
+    else focus(building)
     select([id])
   }
   function home() {
     const base = m.entities.find((e) => e.kind === 'hq' && e.team === local)
     if (!base) return
-    zoom = 3.25
+    zoom = training ? Math.min(4, Math.max(2, viewportHeight / 160)) : 3.05
     fit()
+    if (training) return focus({ x: 0, y: 0 })
     focus({ x: base.x * 0.84, y: base.y * 0.84 })
   }
   document.getElementById('home')!.onclick = home
-  const chart = radar(focus, (p) => {
-    const lead = current()[0]
-    if (!lead || (mode && mode !== 'advance')) return
-    if (mobile(lead)) command(mode || 'move', '', p)
-    else if (['hq', 'factory'].includes(lead.kind)) command('rally', '', p)
+  const chart = radar(focus, (p, tolerance) => {
+    if (mode && mode !== 'advance') return setMode('')
+    const hit = radarHit(m, local, p, tolerance)
+    issueAt(hit, hit.base ?? p)
   })
+  function issueAt(hit: Hit, p: Point) {
+    const action = intent(current(), hit, mode === 'advance')
+    if (!action) return
+    command(action.kind, '', p, action.target)
+    if (training) return
+    if (action.kind === 'attack')
+      notify(
+        t('notify.attack', {
+          unit: titles(hit.unit!.team)[hit.unit!.kind],
+          company: names[hit.unit!.team],
+        }),
+      )
+    else if (action.kind === 'advance') notify(t('notify.assault'))
+  }
   new ResizeObserver(fit).observe(canvas)
   function tag(cls: string) {
     const el = document.createElement('span')
@@ -146,18 +164,76 @@ export function world(
     flag = tag('flag')
   marquee.hidden = ping.hidden = flag.hidden = true
   const deposits: HTMLElement[] = []
+  // Repères au bord de l’écran vers les secteurs de départ adverses, publics comme sur la mini-carte.
+  const beacons = names.map((name, i) => {
+    const b = document.createElement('button')
+    b.className = 'beacon c' + i
+    b.hidden = true
+    b.innerHTML = '<i aria-hidden="true">➤</i><b></b>'
+    b.onclick = () => focus(m.board.nodes[i])
+    overlay.append(b)
+    return b
+  })
+  // Zone utile entre la barre du haut et le panneau du bas, mesurée hors de la boucle d’animation.
+  const safe = { top: 0, bottom: 0 }
+  function measureHud() {
+    const top = document.getElementById('top')?.getBoundingClientRect()
+    const low = document.getElementById('controls')?.getBoundingClientRect()
+    const box = canvas.getBoundingClientRect()
+    safe.top = top?.height ? top.bottom - box.top : 0
+    safe.bottom = low?.height ? box.bottom - low.top : 0
+  }
+  function placeBeacons() {
+    const left = 80,
+      right = viewportWidth - 80,
+      top = safe.top + 26,
+      bottom = viewportHeight - safe.bottom - 26
+    const c = { x: (left + right) / 2, y: (top + bottom) / 2 }
+    beacons.forEach((b, i) => {
+      const base = m.board.nodes[i]
+      const s = screen(base, 6)
+      const show =
+        playing &&
+        i !== local &&
+        m.players[i].alive &&
+        right > left &&
+        bottom > top &&
+        (s.x < left || s.x > right || s.y < top || s.y > bottom)
+      b.hidden = !show
+      if (!show) return
+      const dx = s.x - c.x,
+        dy = s.y - c.y
+      const reach = Math.min(
+        dx ? (dx > 0 ? right - c.x : left - c.x) / dx : Infinity,
+        dy ? (dy > 0 ? bottom - c.y : top - c.y) / dy : Infinity,
+      )
+      position(b, { x: c.x + dx * reach, y: c.y + dy * reach })
+      b.style.setProperty('--angle', Math.atan2(dy, dx) + 'rad')
+      b.title = t('map.beaconTip', { company: names[i] })
+      const label = names[i] + ' · ' + Math.round(dist(pan, base)) + ' m'
+      const text = b.querySelector('b')!
+      if (text.textContent !== label) text.textContent = label
+    })
+  }
   const tooltip = tag('contact')
   tooltip.setAttribute('role', 'tooltip')
   tooltip.hidden = true
   const heading = document.createElement('b'),
     detail = document.createElement('small')
-  tooltip.append(heading, detail)
+  const instruction = document.createElement('em')
+  tooltip.append(heading, detail, instruction)
   let contact = ''
   function showContact(p?: Point, unit?: Entity, mine = -1) {
     if (!p || (!unit && mine < 0)) {
       if (!tooltip.hidden) tooltip.hidden = true
       contact = ''
       return
+    }
+    const action = intent(current(), { unit, mine }, false)
+    instruction.hidden = !action
+    if (action) {
+      const label = t('map.rightClick', { action: action.label })
+      if (instruction.textContent !== label) instruction.textContent = label
     }
     const key = unit
       ? [unit.id, unit.hp, unit.mode].join()
@@ -184,13 +260,13 @@ export function world(
           amount: m.mines[mine] || t('map.mineDepleted'),
         })
         detail.textContent = t(
-          m.mines[mine] ? 'map.mineWorkerHint' : 'map.mineFindAnother',
+          m.mines[mine] ? 'map.mineShared' : 'map.mineFindAnother',
         )
       }
     }
     position(tooltip, {
       x: Math.max(4, Math.min(viewportWidth - 244, p.x + 16)),
-      y: p.y > 88 ? p.y - 84 : p.y + 16,
+      y: p.y > 112 ? p.y - 105 : p.y + 16,
     })
   }
   function ring(parent: T.Object3D, r: number, color: number, fill = false) {
@@ -234,6 +310,59 @@ export function world(
   scene.add(perimeter)
   const ghost = ring(scene, 1, 0x52ffa4, true)
   ghost.visible = false
+  const footprint = tag('footprint')
+  footprint.hidden = true
+  const blueprint = group(scene)
+  const tint = new T.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0.62,
+    depthWrite: false,
+    depthTest: false,
+  })
+  let previewKind = ''
+  // Dire pourquoi la silhouette est rouge : un clic refusé sans explication passe pour un bug.
+  function placeIssue(p: Point) {
+    const r = stats[mode].r
+    if (!priceOk(m.players[local], mode)) return t('place.noResources')
+    if (training && !(p.x < -5 && p.x > -78 && Math.abs(p.y) < 55))
+      return t('place.tooFar')
+    if (!inside(p, r + 1)) return t('place.offMap')
+    if (m.entities.some((e) => mobile(e) && dist(p, e) <= r + 1.6))
+      return t('place.unitInWay')
+    if (!placement(m, mode, p)) return t('place.tooClose')
+    return ''
+  }
+  function previewBuilding(p: Point) {
+    const kind = local + mode
+    if (previewKind !== kind) {
+      clear(blueprint)
+      const shell = group(blueprint)
+      model(shell, local, mode)
+      shell.traverse((o) => {
+        if (o instanceof T.Mesh) {
+          o.material = tint
+          o.castShadow = false
+          o.renderOrder = 5
+        }
+      })
+      previewKind = kind
+    }
+    const radius = stats[mode].r
+    const issue = placeIssue(p)
+    const valid = !issue
+    ghost.position.set(p.x, 0.3, p.y)
+    ghost.scale.setScalar(radius)
+    blueprint.position.set(p.x, 0.4, p.y)
+    tint.color.setHex(valid ? 0x36ff99 : 0xff392a)
+    ghost.material.color.copy(tint.color)
+    const width = Math.max(42, scale() * radius * 2.35)
+    footprint.style.width = width + 'px'
+    footprint.style.height = width * tilt + 'px'
+    position(footprint, screen(p))
+    footprint.classList.toggle('blocked', !valid)
+    footprint.dataset.label =
+      issue || t('map.place', { name: titles(local)[mode] })
+  }
   function make(e: Entity) {
     const root = group(scene, e.x, 0, e.y),
       body = group(root),
@@ -308,7 +437,8 @@ export function world(
     a.beam.material.dispose()
     actors.delete(id)
   }
-  function update(next: Match, team: number) {
+  function update(next: Match, team: number, practice = false) {
+    training = practice
     const fresh = m?.board !== next.board || m.phase !== next.phase
     m = next
     local = team
@@ -329,6 +459,7 @@ export function world(
       })
       zoom = 1
       pan.x = pan.y = 0
+      measureHud()
       mode = ''
       ids = []
       ghost.visible = false
@@ -339,7 +470,7 @@ export function world(
           (e) => e.team === team && e.kind === 'worker' && e.mode === 'idle',
         ) ?? m.entities.find((e) => e.team === team && e.kind === 'hq')
       if (playing && builder) {
-        ids = [builder.id]
+        ids = training ? [] : [builder.id]
         home()
       }
     }
@@ -368,7 +499,7 @@ export function world(
     deposits.forEach((d, i) => {
       d.hidden = !playing || !visible(m.entities, local, m.board.nodes[i + 3])
       d.textContent = m.mines[i]
-        ? t('map.mineAmount', { amount: m.mines[i] })
+        ? t('map.mineMarker', { amount: m.mines[i] })
         : t('map.mineDepleted')
     })
     let delivered = 0
@@ -449,6 +580,11 @@ export function world(
       a.label.hidden = !playing
       a.label.dataset.mode = e.mode
       a.label.dataset.hp = String(e.hp)
+      a.label.classList.toggle(
+        'underFire',
+        e.team !== local &&
+          m.entities.some((u) => u.team === local && u.shot === e.id),
+      )
       a.bar.className = e.mode === 'site' ? 'construction' : ''
       const fraction =
         e.mode === 'site' ? e.work / costTime(e.kind) : e.hp / maxHp(e)
@@ -506,7 +642,7 @@ export function world(
     list = ids,
   ) {
     if (list.length) send({ kind, value, x: p.x, y: p.y, target, ids: list })
-    if (kind !== 'build') mode = ''
+    if (kind !== 'build' || training) mode = ''
     changed()
   }
   function setMode(s: string) {
@@ -534,7 +670,10 @@ export function world(
       unit: Entity | undefined,
       mine = -1
     for (const { e, screen: s, height, body, size } of actors.values()) {
-      const r = Math.max(10, scale() * (stats[e.kind].r + 0.8))
+      const r =
+        e.kind === 'worker'
+          ? Math.max(17, scale() * 4.1)
+          : Math.max(10, scale() * (stats[e.kind].r + 0.8))
       // Inclure les superstructures hautes, notamment les pales des éoliennes.
       const rise =
         Math.max(
@@ -547,9 +686,10 @@ export function world(
         s.x - p.x,
         s.y - p.y - Math.max(0, Math.min(s.y - p.y, rise - r * 0.6)),
       )
-      if (d < r && d < best) {
+      const score = e.kind === 'worker' ? d * 0.65 : d
+      if (d < r && score < best) {
         unit = e
-        best = d
+        best = score
       }
     }
     for (let i = 0; i < m.mines.length; i++) {
@@ -558,9 +698,17 @@ export function world(
         dx = Math.abs(s.x - p.x),
         dy = Math.abs(s.y - p.y)
       const d = Math.hypot(dx, dy)
-      if (dx < 24 && Math.abs(screen(m.board.nodes[i + 3], 12).y - p.y) < 10)
+      if (
+        dx < 42 &&
+        Math.abs(screen(m.board.nodes[i + 3], 12).y - p.y) < 10 &&
+        (!unit || best > 8)
+      )
         return { mine: i, unit: undefined }
-      if (d < Math.max(10, scale() * 5.5) && d < best) {
+      if (
+        d < Math.max(10, scale() * 5.5) &&
+        d < best &&
+        !(unit?.kind === 'worker' && best < 8)
+      ) {
         mine = i
         best = d
         unit = undefined
@@ -572,6 +720,28 @@ export function world(
     down: Point | undefined,
     dragging = false,
     panStart: Point | undefined
+  // Tactile : un doigt déplace la caméra, deux doigts zooment, un appui long
+  // puis un glissé trace un cadre de sélection.
+  const touches = new Map<number, Point>()
+  let pinch: { span: number; zoom: number; anchor: Point } | undefined,
+    gesture = false,
+    lasso = false,
+    holdTimer = 0
+  function touchCenter() {
+    const [a, b] = [...touches.values()]
+    return {
+      mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+      span: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+    }
+  }
+  function zoomAround(p: Point, anchor: Point, level: number) {
+    zoom = T.MathUtils.clamp(level, 1, 6)
+    fit()
+    const after = groundAt(p)
+    pan.x += anchor.x - after.x
+    pan.y += anchor.y - after.y
+    clampPan()
+  }
   function point(evt: MouseEvent) {
     const r = canvas.getBoundingClientRect()
     return { x: evt.clientX - r.left, y: evt.clientY - r.top }
@@ -590,15 +760,55 @@ export function world(
   canvas.onpointerdown = (e) => {
     if (!playing) return
     canvas.setPointerCapture(e.pointerId)
+    if (e.pointerType === 'touch') {
+      touches.set(e.pointerId, point(e))
+      clearTimeout(holdTimer)
+      if (touches.size > 1) {
+        // Le deuxième doigt annule le geste en cours et passe au zoom.
+        gesture = true
+        down = panStart = cursor = undefined
+        dragging = lasso = false
+        marquee.hidden = true
+        const { mid, span } = touchCenter()
+        pinch = { span, zoom, anchor: groundAt(mid) }
+        return
+      }
+      gesture = lasso = false
+      holdTimer = window.setTimeout(() => {
+        if (!down || panStart || mode) return
+        lasso = true
+        navigator.vibrate?.(12)
+      }, 420)
+    }
     down = cursor = point(e)
     dragging = false
     if (e.button === 1) panStart = { ...pan }
   }
   canvas.onpointermove = (e) => {
+    if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
+      touches.set(e.pointerId, point(e))
+      if (pinch && touches.size > 1) {
+        const { mid, span } = touchCenter()
+        zoomAround(mid, pinch.anchor, (pinch.zoom * span) / pinch.span)
+        return
+      }
+      if (gesture) return
+    }
     cursor = point(e)
     if (!down) return
     const dx = cursor.x - down.x,
       dy = cursor.y - down.y
+    if (
+      e.pointerType === 'touch' &&
+      !lasso &&
+      !panStart &&
+      // En placement, le doigt guide l'aperçu du bâtiment au lieu de la caméra.
+      !(mode && mode !== 'advance') &&
+      Math.hypot(dx, dy) > 10
+    ) {
+      clearTimeout(holdTimer)
+      panStart = { ...pan }
+    }
     if (e.buttons === 2 && !panStart && Math.hypot(dx, dy) > 6)
       panStart = { ...pan }
     if (panStart) {
@@ -607,7 +817,12 @@ export function world(
       clampPan()
       return
     }
-    if (e.buttons === 1 && !mode && Math.hypot(dx, dy) > 5) {
+    if (
+      e.buttons === 1 &&
+      !mode &&
+      (e.pointerType !== 'touch' || lasso) &&
+      Math.hypot(dx, dy) > 5
+    ) {
       dragging = true
       marquee.hidden = false
       position(marquee, {
@@ -618,14 +833,37 @@ export function world(
       marquee.style.height = Math.abs(dy) + 'px'
     }
   }
-  canvas.onpointercancel = () => {
+  function releaseTouch(e: PointerEvent) {
+    if (e.pointerType !== 'touch') return false
+    touches.delete(e.pointerId)
+    clearTimeout(holdTimer)
+    if (touches.size < 2) pinch = undefined
+    // Après un pincement, on ignore le doigt restant jusqu'au relâchement complet.
+    if (gesture) {
+      if (!touches.size) gesture = false
+      down = panStart = cursor = undefined
+      return true
+    }
+    return false
+  }
+  canvas.onpointercancel = (e) => {
+    releaseTouch(e)
     down = panStart = undefined
+    lasso = false
     marquee.hidden = true
   }
   canvas.onpointerleave = () => {
     cursor = undefined
   }
   canvas.onpointerup = (e) => {
+    if (releaseTouch(e)) return
+    if (e.pointerType === 'touch') {
+      lasso = false
+      // Pas de survol au doigt : on efface le curseur pour masquer l'infobulle.
+      requestAnimationFrame(() => {
+        if (!down) cursor = undefined
+      })
+    }
     const start = down,
       panning = !!panStart
     down = panStart = undefined
@@ -655,17 +893,15 @@ export function world(
       )
       return
     }
-    if (e.button === 2 && mode) {
+    if (e.button === 2 && mode && mode !== 'advance') {
       setMode('')
       return
     }
     const group = current(),
       first = group[0]
     if (mode && mode !== 'advance') {
-      if (!priceOk(m.players[local], mode))
-        return notify(t('place.noResources'))
-      if (!placement(m, mode, world))
-        return notify(t('place.freeSpot'))
+      const issue = placeIssue(world)
+      if (issue) return notify(issue)
       const builders = group.filter((u) => u.kind === 'worker')
       command(
         'build',
@@ -707,14 +943,7 @@ export function world(
       ],
       { duration: 540, fill: 'forwards' },
     )
-    if (!mobile(first)) {
-      if (['factory', 'hq'].includes(first.kind)) command('rally', '', world)
-    } else if (unit && !own) command('attack', '', world, unit.id)
-    else if (mode) command(mode, '', world)
-    else if (unit?.mode === 'site') command('resume', '', world, unit.id)
-    else if (mine >= 0 && group.some((u) => u.kind === 'worker'))
-      command('mine', '', world, mine)
-    else command('move', '', world)
+    issueAt({ unit, mine }, world)
   }
   function clampPan() {
     const limit = extent * (1 - 1 / zoom)
@@ -725,6 +954,7 @@ export function world(
   window.addEventListener('keydown', (e) => {
     if (
       !playing ||
+      document.querySelector('dialog[open]') ||
       !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)
     )
       return
@@ -755,22 +985,24 @@ export function world(
   canvas.onwheel = (e) => {
     if (!playing) return
     e.preventDefault()
-    const p = point(e),
-      before = groundAt(p)
-    zoom = T.MathUtils.clamp(zoom * Math.exp(-e.deltaY * 0.0015), 1, 6)
-    fit()
-    const after = groundAt(p)
-    pan.x += before.x - after.x
-    pan.y += before.y - after.y
-    clampPan()
+    const p = point(e)
+    zoomAround(p, groundAt(p), zoom * Math.exp(-e.deltaY * 0.0015))
   }
   function frame(now: number) {
     requestAnimationFrame(frame)
     if (!m) return
     const delta = Math.min(60, now - prev) * 0.16
     prev = now
-    const ex = playing && mouse && !down ? edgePush(mouse.x, innerWidth) : 0,
-      ey = playing && mouse && !down ? edgePush(mouse.y, innerHeight) : 0
+    const edgeMouse =
+      playing &&
+      !training &&
+      !down &&
+      mouse &&
+      !document.querySelector('dialog[open]')
+        ? mouse
+        : undefined
+    const ex = edgeMouse ? edgePush(edgeMouse.x, innerWidth) : 0,
+      ey = edgeMouse ? edgePush(edgeMouse.y, innerHeight) : 0
     if (playing && (keys.size || ex || ey)) {
       pan.x +=
         delta *
@@ -793,16 +1025,9 @@ export function world(
           ? 'pointer'
           : 'default'
     ghost.visible = playing && !!cursor && !!mode && mode !== 'advance'
-    if (ghost.visible) {
-      const p = groundAt(cursor!)
-      ghost.position.set(p.x, 0.25, p.y)
-      ghost.scale.setScalar(stats[mode].r)
-      ghost.material.color.setHex(
-        priceOk(m.players[local], mode) && placement(m, mode, p)
-          ? 0x22ed9b
-          : 0xf32a29,
-      )
-    }
+    blueprint.visible = ghost.visible
+    footprint.hidden = !ghost.visible
+    if (ghost.visible) previewBuilding(groundAt(cursor!))
     overlay.classList.toggle('distant', scale() < 3)
     flag.hidden = true
     perimeter.visible = false
@@ -885,6 +1110,11 @@ export function world(
       const h = mobile(e) ? 2.4 : e.kind === 'hq' ? 6 : 4
       a.screen = screen({ x: v.x, y: v.z }, h)
       position(label, a.screen)
+      if (training)
+        label.style.setProperty(
+          '--highlight',
+          Math.max(44, scale() * stats[e.kind].r * 2.6) + 'px',
+        )
       label.classList.toggle('chosen', selected)
       bar.style.bottom = Math.round((h + 1) * scale() + 4) + 'px'
       if (!a.training.hidden)
@@ -906,6 +1136,7 @@ export function world(
     }
     if (playing)
       deposits.forEach((d, i) => position(d, screen(m.board.nodes[i + 3], 12)))
+    placeBeacons()
     fx.animate(now, screen)
     // Les ombres des véhicules n’ont pas besoin d’une passe complète à chaque image.
     if (now - shadowTime >= 1000 / 15) {

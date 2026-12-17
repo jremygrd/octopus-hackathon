@@ -3,13 +3,12 @@ import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource/barlow/latin-500.css'
 import './style.css'
 import './hud.css'
-import { objective } from './objective'
+import './panels.css'
+import { leaderboard } from './leaderboard'
+import { settings } from './settings'
+import { pilotSession } from './pilot'
 import { display } from './portraits'
-import {
-  DbConnection,
-  tables,
-  type SubscriptionHandle,
-} from './module_bindings'
+import { DbConnection, tables, type SubscriptionHandle } from './module_bindings'
 import {
   initial,
   order,
@@ -34,8 +33,10 @@ import {
 import { gear, showKit, titles } from './loadout'
 import { construction, productionPanel, incomeMeter } from './production'
 import { perspective } from '../../server/src/vision'
-import { trainingMatch, tutorial } from './tutorial'
+import { trainingMatch, lessonStep, type LessonStep } from './tutorial'
+import { objective, shortcuts, shortage } from './guidance'
 import { world } from './world'
+import { introOn, playIntro } from './intro'
 import {
   applyTranslations,
   faction,
@@ -48,6 +49,7 @@ import {
 
 declare const __DEMO_BOARD__: Board
 applyTranslations()
+playIntro()
 const $ = (id: string) => document.getElementById(id)!
 const input = (id: string) => $(id) as HTMLInputElement
 const button = (id: string) => $(id) as HTMLButtonElement
@@ -71,6 +73,7 @@ const uri =
   import.meta.env.VITE_SPACETIME_URI || location.origin.replace(/^http/, 'ws')
 const database = import.meta.env.VITE_DATABASE || 'surge-frontier'
 const key = uri + '/' + database
+const pilot = await pilotSession(key)
 let owner = '',
   online = false,
   code = sessionStorage.getItem(key + '/room') || ''
@@ -91,21 +94,47 @@ const view = world(
 )
 const production = productionPanel(view.locate)
 const record = incomeMeter()
-const guide = tutorial()
-const briefing = objective($('hud'))
-const strategyGoal = child('hud', 'div', 'mission')
-strategyGoal.id = 'strategy-goal'
+const help = $('guide') as HTMLDialogElement
+const abandon = $('abandon') as HTMLDialogElement
 let practice: Match | undefined,
-  practiceTimer = 0
+  practiceTimer = 0,
+  lesson = 0
+const options = settings((code, level) =>
+  conn.reducers.setDifficulty({ code, level }),
+)
+let instruction: LessonStep | undefined
 
 function renderPractice() {
   if (!practice) return
-  // Le rendu compare deux instantanés pour les effets de combat et de récolte.
   match = {
     ...structuredClone(perspective(practice, local)),
     board: practice.board,
   }
   render(match)
+}
+function startLesson(n: number) {
+  if (code || rolling) return
+  clearInterval(practiceTimer)
+  $('message').hidden = true
+  if (n === 1) local = selected === 3 ? 2 : selected
+  lesson = n
+  options.update(undefined, true)
+  practice = trainingMatch(demo, local, n)
+  renderPractice()
+  practiceTimer = window.setInterval(() => {
+    if (
+      !practice ||
+      !instruction?.run ||
+      abandon.open ||
+      options.dialog.open ||
+      help.open ||
+      introOn()
+    )
+      return
+    step(practice)
+    renderPractice()
+    if (practice.phase === 'done') clearInterval(practiceTimer)
+  }, 1000 / ticks)
 }
 $('connection').append(languagePicker())
 $('sector').textContent = t('page.sector', { n: 101 })
@@ -113,26 +142,26 @@ $('sector').textContent = t('page.sector', { n: 101 })
 onLocaleChange(() => {
   state()
   choose(selected)
-  guide.refresh()
   if (match) render(match)
   else $('sector').textContent = t('page.sector', { n: 101 })
 })
-$('learn').onclick = () => {
-  if (code || rolling || practice) return
-  local = selected === 3 ? Math.floor(Math.random() * names.length) : selected
-  practice = trainingMatch(demo, local)
-  renderPractice()
-  guide.open(local, true)
-  practiceTimer = window.setInterval(() => {
-    if (!practice) return
-    step(practice)
-    renderPractice()
-    if (practice.phase === 'done') clearInterval(practiceTimer)
-  }, 1000 / ticks)
-}
+$('learn').onclick = () => startLesson(1)
+$('nextLesson').onclick = () => startLesson(2)
 $('help').onclick = () => {
-  if (guide.started) guide.toggle()
-  else guide.open(local, !!practice)
+  $('helpTime').textContent = practice
+    ? t('hud.trainingPaused')
+    : t('hud.multiplayerRuns')
+  help.showModal()
+  $('help').setAttribute('aria-expanded', 'true')
+}
+help.onclose = () => $('help').setAttribute('aria-expanded', 'false')
+function clearGuidance() {
+  help.close()
+  abandon.close()
+  instruction = undefined
+  delete $('app').dataset.tip
+  delete $('app').dataset.lesson
+  hideReason()
 }
 
 function paint(image: HTMLImageElement, kind: string) {
@@ -206,6 +235,12 @@ function state() {
   button('learn').disabled = !!code || rolling
   button('start').disabled = !online
   $('setup').inert = rolling
+  button('lobbySettings').disabled = rolling
+  updateRanks(
+    online,
+    match?.phase === 'done' && !practice,
+    match?.phase === 'playing',
+  )
 }
 function watch(room: string) {
   sub?.unsubscribe()
@@ -229,7 +264,8 @@ function watch(room: string) {
 function reset() {
   clearInterval(practiceTimer)
   practice = undefined
-  guide.reset()
+  options.update()
+  clearGuidance()
   $('message').hidden = true
   ready = false
   sub?.unsubscribe()
@@ -249,27 +285,25 @@ function reset() {
 const conn = DbConnection.builder()
   .withUri(uri)
   .withDatabaseName(database)
-  .withToken(sessionStorage.getItem(key) ?? undefined)
+  .withToken(pilot.token)
   .withAutomaticReconnect()
   .onConnect((_, identity, token) => {
     owner = identity.toHexString()
-    sessionStorage.setItem(key, token)
+    pilot.remember(token)
     online = true
     state()
     if (code) watch(code)
   })
   .onAutomaticReconnect((_, identity, token) => {
     owner = identity.toHexString()
-    sessionStorage.setItem(key, token)
+    pilot.remember(token)
     online = true
     state()
   })
   .onConnectError(() => {
     online = false
     state()
-    notify(
-      t('notify.connectError'),
-    )
+    notify(t('notify.connectError'))
   })
   .onDisconnect(() => {
     online = false
@@ -278,6 +312,7 @@ const conn = DbConnection.builder()
     notify(t('notify.connectionLost'))
   })
   .build()
+const updateRanks = leaderboard(conn)
 conn.db.arena.onInsert(() => sync())
 conn.db.arena.onUpdate(() => sync())
 conn.db.arena.onDelete(() => sync())
@@ -288,6 +323,7 @@ function sync() {
   if (!row || !board) return reset()
   local = row.players.findIndex((p) => p.owner === owner)
   if (local < 0) return reset()
+  options.update(row)
   match = { ...row, board }
   if (rolling) return
   render(match)
@@ -309,7 +345,13 @@ async function enter(create: boolean) {
   rolling = true
   state()
   try {
-    await conn.reducers.join({ code: room, name, choice, create })
+    await conn.reducers.join({
+      code: room,
+      name,
+      choice,
+      create,
+      level: options.level(),
+    })
     localStorage.setItem('surge-name', name)
     watch(room)
     if (choice === 3) {
@@ -360,44 +402,116 @@ $('copy').onclick = async () => {
     notify(url.href)
   }
 }
+async function leave() {
+  if (practice) return reset()
+  button('leave').disabled = true
+  try {
+    await conn.reducers.leave({ code })
+    reset()
+  } catch (e) {
+    abandon.close()
+    report(e)
+  } finally {
+    button('leave').disabled = false
+  }
+}
+$('stay').onclick = () => abandon.close()
+$('leave').onclick = leave
 document.querySelectorAll<HTMLButtonElement>('.exit').forEach(
   (b) =>
-    (b.onclick = async () => {
-      if (practice) return reset()
-      if (
-        match?.phase === 'playing' &&
-        !confirm(t('exit.confirmAi'))
+    (b.onclick = () => {
+      if (match?.phase !== 'playing') return leave()
+      $('exitInfo').textContent = t(
+        practice ? 'exit.practice' : 'exit.multiplayer',
       )
-        return
-      try {
-        await conn.reducers.leave({ code })
-        reset()
-      } catch (e) {
-        report(e)
-      }
+      abandon.showModal()
     }),
 )
 function send(o: Order) {
   if (practice) {
+    if (
+      !instruction ||
+      instruction.order !== o.kind ||
+      (instruction.product && instruction.product !== o.value)
+    ) {
+      return
+    }
     const error = order(practice, local, o)
-    if (error) notify(error)
+    if (error) $('detail').textContent = fromServer(error)
     else renderPractice()
     return
   }
   if (!online || !ready || match?.phase !== 'playing') return
   conn.reducers.command({ code, ...o }).catch(report)
 }
-const orders = Array.from({ length: 6 }, (_, i) => {
+const orders = Array.from({ length: 5 }, () => {
   const b = child('orders', 'button', 'order') as HTMLButtonElement
   b.innerHTML =
-    '<kbd>' +
-    (i + 1) +
-    '</kbd><span class="duration"></span><img alt=""><i aria-hidden="true"></i><b></b><small></small>'
+    '<kbd></kbd><span class="duration"></span><img alt=""><i aria-hidden="true"></i><b></b><small></small>'
   return b
+})
+function selectWorker(idleOnly: boolean) {
+  const workers =
+    match?.entities.filter((e) => e.team === local && e.kind === 'worker') ?? []
+  const idle = workers.filter((e) => e.mode === 'idle' || e.mode === 'hold')
+  const last = idle.findIndex((e) => e.id === view.current()[0]?.id)
+  const worker = idle.length
+    ? idle[(last + 1) % idle.length]
+    : !idleOnly
+      ? workers[0]
+      : undefined
+  if (worker) view.locate(worker.id)
+  else
+    notify(t(workers.length ? 'notify.noIdleWorker' : 'notify.recruitWorker'))
+}
+$('idle').onclick = () => selectWorker(true)
+$('army').onclick = () => army()
+let reasonTimer = 0
+let reasonSource: HTMLButtonElement | undefined
+const reason = $('reason')
+function hideReason() {
+  clearTimeout(reasonTimer)
+  reason.hidden = true
+  reasonSource = undefined
+}
+function delayHide() {
+  clearTimeout(reasonTimer)
+  reasonTimer = window.setTimeout(hideReason, 260)
+}
+function showReason(b: HTMLButtonElement) {
+  if (!b.dataset.reason) return hideReason()
+  clearTimeout(reasonTimer)
+  reasonSource = b
+  reason.querySelector('span')!.textContent = b.dataset.reason
+  $('chooseBuilder').hidden = !b.dataset.builder
+  reason.hidden = false
+  const rect = b.getBoundingClientRect()
+  reason.style.bottom = innerHeight - rect.top + 3 + 'px'
+  reason.style.left =
+    Math.max(
+      6,
+      Math.min(
+        innerWidth - reason.offsetWidth - 6,
+        rect.x + rect.width / 2 - reason.offsetWidth / 2,
+      ),
+    ) + 'px'
+}
+reason.onpointerenter = () => clearTimeout(reasonTimer)
+reason.onpointerleave = delayHide
+$('chooseBuilder').onclick = () => {
+  hideReason()
+  selectWorker(false)
+}
+orders.forEach((b) => {
+  b.onpointerenter = b.onfocus = () => showReason(b)
+  b.onpointerleave = b.onblur = delayHide
 })
 window.addEventListener('keydown', (e) => {
   if (
+    options.dialog.open ||
     match?.phase !== 'playing' ||
+    help.open ||
+    abandon.open ||
     e.repeat ||
     e.metaKey ||
     e.ctrlKey ||
@@ -405,17 +519,22 @@ window.addEventListener('keydown', (e) => {
   )
     return
   const k = e.key.toLowerCase()
-  if (/^[1-9]$/.test(k)) orders[Number(k) - 1]?.click()
+  const shortcut = e.code.startsWith('Digit')
+    ? e.code.slice(-1)
+    : k.toUpperCase()
+  if (/^[1-5R]$/.test(shortcut))
+    orders.find((b) => !b.hidden && b.dataset.key === shortcut)?.click()
+  if (k === 'o') selectWorker(true)
   if (k === ' ') {
     e.preventDefault()
     view.home()
   }
   if (k === 'escape') {
     if (view.mode) view.setMode('')
-    else if (guide.visible) guide.hide()
+    else if (!reason.hidden) hideReason()
     else view.select([])
   }
-  if (k === 'a' && view.current().some(mobile)) view.setMode('advance')
+  if (k === 'a' && view.current().some(combatUnit)) view.setMode('advance')
   if (k === 's' && view.current().some(mobile)) view.command('stop')
   if (k === 'p' && view.current().some(combatUnit)) view.command('patrol')
   if (k === 'f2') {
@@ -440,24 +559,28 @@ const seats = names.map((name, i) => {
 function render(m: Match) {
   const p = m.players[local],
     play = m.phase === 'playing'
-  if (!play) guide.reset()
-  if (play && $('hud').hidden)
-    briefing.show(t('page.brand'), t('briefing.goal'), t('briefing.goalDo'))
-  if (!play) briefing.hide()
-  strategyGoal.textContent = p?.alive
-    ? t('goal.destroyHqs', {
-        n: m.players.filter((q, i) => i !== local && !q.alive).length,
-      })
-    : t('goal.hqDestroyed')
+  if (!play) {
+    clearGuidance()
+    $('message').hidden = true
+  }
+  if (practice && play) $('app').dataset.lesson = String(lesson)
+  $('nextLesson').hidden = !(
+    practice &&
+    lesson === 1 &&
+    m.phase === 'done' &&
+    m.winner === local
+  )
   $('app').classList.toggle('playing', play)
   $('app').classList.toggle('practice', !!practice)
+  if ($('lobby').hidden !== play || !play)
+    updateRanks(online, m.phase === 'done' && !practice, play)
   $('lobby').hidden = play
   $('setup').hidden = true
   $('hud').hidden = !play
   $('waiting').hidden = m.phase !== 'lobby'
   $('result').hidden = m.phase !== 'done'
   $('sector').textContent = t('page.sector', { n: m.seed })
-  const delivered = view.update(m, local)
+  const delivered = view.update(m, local, !!practice)
   const energy =
     m.entities.filter(
       (e) => e.team === local && e.kind === 'plant' && e.mode !== 'site',
@@ -484,11 +607,17 @@ function render(m: Match) {
         ? t('result.draw')
         : m.winner === local
           ? t('result.victory')
-          : t('result.winner', { winner: names[m.winner] })
+          : t('result.defeat', { winner: names[m.winner] })
     $('scores').textContent =
       m.winner < 0
         ? t('result.allDestroyed')
         : t('result.lastStanding', { n: Math.floor(m.step / ticks) })
+    if (practice && m.phase === 'done' && m.winner === local) {
+      $('win').textContent = t('result.victory')
+      $('scores').textContent = t(
+        lesson === 1 ? 'result.lesson1' : 'result.lesson2',
+      )
+    }
     return
   }
   const seconds = Math.floor(m.step / ticks)
@@ -506,6 +635,7 @@ function render(m: Match) {
   )
   headers.forEach((el, i) => {
     const h = m.entities.find((e) => e.kind === 'hq' && e.team === i)
+    el.hidden = !!practice && !m.players[i].alive
     el.textContent =
       names[i] +
       ' ' +
@@ -535,6 +665,32 @@ function controls() {
   const items = gear(local)
   const title = titles(local)
   production(own, u, title, paint)
+  const idle = units.filter(
+    (e) => e.kind === 'worker' && ['idle', 'hold'].includes(e.mode),
+  )
+  $('idle').hidden = !!practice || !idle.length
+  if (!$('idle').hidden) {
+    paint($('idle').querySelector('img')!, 'worker')
+    $('idle').querySelector('b')!.textContent = String(idle.length)
+    $('idle').setAttribute(
+      'aria-label',
+      t('idle.aria', { n: idle.length }),
+    )
+  }
+  // Sans clavier, F2 n'existe pas : un bouton tactile sélectionne l'armée.
+  const troops = units.filter(combatUnit).length
+  $('army').hidden = !!practice || !troops
+  if (troops) {
+    paint($('army').querySelector('img')!, 'army')
+    $('army').querySelector('b')!.textContent = String(troops)
+    $('army').setAttribute('aria-label', t('army.aria', { n: troops }))
+  }
+  if (practice) {
+    instruction = lessonStep(m, local, lesson, group, mode)
+    $('app').dataset.tip = instruction.focus
+    $('goal').hidden = false
+    $('queueDetail').hidden = true
+  }
   const portrait = $('portrait') as HTMLImageElement
   portrait.hidden = !u
   if (u)
@@ -578,7 +734,9 @@ function controls() {
           ' · ' +
           (u.queue.length ? t('state.producing') : states[u.mode])
   $('health').textContent = !u
-    ? t('hud.selectHint')
+    ? practice
+      ? ''
+      : t('hud.selectHint')
     : u.mode === 'site'
       ? t('hud.siteProgress', {
           n: Math.floor((100 * u.work) / costTime(u.kind)),
@@ -588,39 +746,49 @@ function controls() {
         (group.length === 1 && u.kind === 'worker'
           ? ' · ' + t('hud.cargo', { n: u.cargo })
           : '')
-  const hint = (a: string, b: string) => {
-    $('hint').textContent = a
-    $('detail').textContent = b
-  }
   let count = 0
   function add(
+    icon: string,
     label: string,
     sub: string,
-    icon: string,
+    tip: string,
     fn: () => void,
-    disabled = false,
-    tip = '',
+    blocked = '',
     active = false,
+    canSelectWorker = false,
   ) {
     const b = orders[count++]
+    const key = shortcuts[icon]
+    const message = !online && !practice ? t('order.offline') : blocked
     b.hidden = false
-    b.disabled = disabled || (!online && !practice)
-    b.onclick = fn
-    b.title = tip || label
-    b.setAttribute('aria-label', label + ' · ' + sub)
-    b.classList.toggle('active', active)
-    b.querySelector('.duration')!.textContent = ''
-    const img = b.querySelector('img')!
     b.dataset.icon = icon
-    img.hidden = icon === 'assault' || icon === 'stop'
+    b.dataset.key = key
+    b.dataset.reason = message
+    b.dataset.builder = canSelectWorker ? 'yes' : ''
+    b.setAttribute('aria-disabled', String(!!message))
+    b.setAttribute('aria-label', [label, sub, message || tip, key].join(' · '))
+    b.classList.toggle('active', active)
+    b.title = message ? '' : tip
+    b.onclick = message
+      ? () => showReason(b)
+      : () => {
+          hideReason()
+          fn()
+        }
+    b.querySelector('kbd')!.textContent = key
+    b.querySelector('.duration')!.textContent = stats[icon]
+      ? t('order.seconds', { n: stats[icon].time })
+      : ''
+    const img = b.querySelector('img')!
+    img.hidden = icon === 'stop'
     if (!img.hidden) paint(img, icon === 'patrol' ? 'hq' : icon)
     b.querySelector('b')!.textContent = label
     b.querySelector('small')!.textContent = sub
   }
   function product(kind: string, tip: string) {
+    if (instruction && instruction.product !== kind) return
     const s = stats[kind],
-      train = !!s.speed,
-      afford = priceOk(p, kind)
+      train = !!s.speed
     const price = s.energy
       ? t('order.priceBoth', {
           metal: s.metal,
@@ -628,54 +796,38 @@ function controls() {
           product: faction(local, 'product'),
         })
       : t('order.priceMetal', { metal: s.metal })
-    const action = t(train ? 'order.train' : 'order.build', {
-      name: title[kind],
-    })
-    add(
-      title[kind],
-      price,
-      kind,
-      () => (train ? view.command('train', kind) : view.setMode(kind)),
-      (!afford && mode !== kind) ||
-        (train && (full || u.queue.length >= queueLimit)),
+    const missing = shortage(kind, p, local, own)
+    const limit =
       train && full
         ? t('order.populationLimit')
         : train && u.queue.length >= queueLimit
           ? t('order.queueFull')
-          : t('order.fullTip', { action, tip, time: s.time, price }),
+          : !train && own.length - units.length >= 16
+            ? t('order.buildingLimit')
+            : ''
+    add(
+      kind,
+      title[kind],
+      price,
+      t(train ? 'order.trainTip' : 'order.buildTip', {
+        name: title[kind],
+        tip,
+        time: s.time,
+        price,
+      }),
+      () => (train ? view.command('train', kind) : view.setMode(kind)),
+      mode === kind ? '' : limit || missing,
       mode === kind,
+      !limit && !!missing && units.some((e) => e.kind === 'worker'),
     )
-    const button = orders[count - 1]
-    button.setAttribute(
-      'aria-label',
-      t('order.aria', { action, price, time: s.time }),
-    )
-    button.querySelector('.duration')!.textContent = t('order.seconds', {
-      n: s.time,
-    })
   }
-  const workers = group.some((u) => u.kind === 'worker')
-  const soldiers = group.filter(combatUnit)
-  const patrolling =
-    soldiers.length > 0 && soldiers.every((e) => e.mode === 'patrol')
-  if (!own.length)
-    hint(t('hint.inProgress'), t('hint.inProgressDo'))
-  else if (!u)
-    hint(t('hint.clickMap'), t('hint.clickMapDo'))
-  else if (u.mode === 'site')
-    hint(t('hint.reinforce'), t('hint.reinforceDo'))
-  else if (u.kind === 'hq' || u.kind === 'factory') {
+  if (u && u.mode !== 'site') {
     if (u.kind === 'hq') product('worker', items[0].info)
-    else {
+    if (u.kind === 'factory') {
       product('scout', t('order.scoutTip'))
       product('tank', items[2].info)
     }
-    hint(
-      t(u.kind === 'hq' ? 'hint.recruit' : 'hint.produce'),
-      t('hint.rallyDo'),
-    )
-  } else if (mobile(u)) {
-    if (workers) {
+    if (group.some((e) => e.kind === 'worker')) {
       product('factory', t('order.factoryTip'))
       product(
         'plant',
@@ -685,67 +837,45 @@ function controls() {
         }),
       )
       product('tower', items[1].info)
-      if (u.mode === 'build')
-        hint(t('goal.building'), t('hint.buildingDo'))
-      else if (u.mode === 'hold')
-        hint(t('hint.workerHold'), t('hint.workerHoldDo'))
-      else if (!own.some((e) => e.kind === 'factory'))
-        hint(t('goal.factory'), t('hint.factoryDo'))
-      else
-        hint(
-          t('hint.mine'),
-          t('hint.mineDo', { plant: faction(local, 'plant') }),
-        )
-    } else if (patrolling)
-      hint(t('goal.patrolling'), t('hint.patrolDo'))
-    else
-      hint(t('hint.order'), t('hint.orderDo'))
-    add(
-      t('order.assault'),
-      t('order.assaultSub'),
-      'assault',
-      () => view.setMode('advance'),
-      false,
-      t('order.assaultTip'),
-      mode === 'advance',
-    )
-    add(t('order.stop'), t('order.stopKey'), 'stop', () =>
-      view.command('stop'),
-    )
-    if (soldiers.length)
+    }
+    const soldiers = group.filter(combatUnit)
+    if (soldiers.length && !practice) {
       add(
-        t('order.patrol'),
-        t('order.patrolKeys'),
         'patrol',
+        t('order.patrol'),
+        t('order.patrolSub'),
+        t('order.patrolTip'),
         () => view.command('patrol'),
-        false,
-        t('order.patrolContinuousTip'),
-        patrolling,
+        '',
+        soldiers.every((e) => e.mode === 'patrol'),
       )
-  } else if (u.kind === 'plant')
-    hint(
-      t('order.plantTip', {
-        n: plantOutput,
-        product: faction(local, 'product'),
-      }),
-      t('hint.plantDo'),
-    )
-  else hint(t('hint.defense'), items[1].info)
-  if (mode)
-    hint(
-      mode === 'advance'
-        ? t('hint.chooseTarget')
-        : t('goal.placing', { name: title[mode] }),
-      t(
-        mode === 'advance'
-          ? 'goal.assaultDo'
-          : priceOk(p, mode)
-            ? 'hint.placeOk'
-            : 'hint.placeNoResources',
-      ),
-    )
-  for (const b of orders.slice(count)) {
-    b.hidden = b.disabled = true
-    b.onclick = null
+      add(
+        'stop',
+        t('order.stop'),
+        t('order.stopSub'),
+        t('order.stopTip'),
+        () => view.command('stop'),
+      )
+    }
   }
+  for (const b of orders.slice(count)) {
+    b.hidden = true
+    b.onclick = null
+    b.classList.remove('active')
+  }
+  if (reasonSource && (reasonSource.hidden || !reasonSource.dataset.reason))
+    hideReason()
+  else if (reasonSource)
+    reason.querySelector('span')!.textContent = reasonSource.dataset.reason!
+  const [hint, detail] = instruction
+    ? [instruction.title, instruction.detail]
+    : objective(m, local, own, u, mode, title)
+  $('goal').querySelector('label')!.textContent = instruction
+    ? t('goal.mission', {
+        n: lesson,
+        state: t(instruction.run ? 'goal.running' : 'goal.paused'),
+      })
+    : t('goal.label')
+  if ($('hint').textContent !== hint) $('hint').textContent = hint
+  if ($('detail').textContent !== detail) $('detail').textContent = detail
 }

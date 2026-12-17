@@ -7,7 +7,7 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ef662e' d='M17 0 3 19h11l-2 13 17-20H18z'/%3E%3C/svg%3E"
     />
-    <title>Surge · La guerre des concessions</title>
+    <title>Surge · Unplug your enemies</title>
     <meta name="theme-color" content="#172936" />
   </head>
   <body>
@@ -15,9 +15,30 @@
       <section id="field">
         <header>
           <h1>SU<span>R</span>GE</h1>
-          <div id="brand" data-i18n="page.brand">Guerre des concessions</div>
+          <div id="brand" data-i18n="page.brand">Unplug your enemies</div>
           <span id="sector">SECTEUR 101</span>
         </header>
+        <button
+          id="openRanks"
+          aria-haspopup="dialog"
+          aria-controls="leaderboard"
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M6 3h12v5c0 9-12 9-12 0zM6 5H2q0 7 6 7m10-7h4q0 7-6 7m-4 3v5m-5 1h10"
+            />
+          </svg>
+          <span data-i18n="ranking.open">Classement</span>
+        </button>
         <div id="sky">
           <canvas
             id="terrain"
@@ -51,6 +72,12 @@
         <div id="connection">
           <i></i><span data-i18n="net.connecting">Connexion au réseau…</span
           ><button
+            id="lobbySettings"
+            aria-haspopup="dialog"
+            aria-controls="settings"
+          >
+            ⚙ <span data-i18n="settings.title">Réglages</span></button
+          ><button
             id="learn"
             title="S’entraîner en solo sans créer de salon"
             data-i18n-title="lobby.tutorialTip"
@@ -69,6 +96,7 @@
             <div class="needle"></div>
           </div>
           <div id="choices" class="trio"></div>
+          <div class="recommend" data-i18n="lobby.recommend">★ Octopus · Recommandé pour débuter</div>
           <button id="spin" class="link">⟳　Tirer au sort</button>
           <label for="nick" data-i18n="lobby.nick">Indicatif</label>
           <input
@@ -109,6 +137,7 @@
             un éclaireur explorer les zones d’ombre. Clic gauche pour
             sélectionner, clic droit pour donner un ordre.
           </p>
+          <strong id="roomLevel"></strong>
           <button id="start" class="primary" data-i18n="lobby.start">Lancer la partie　→</button>
           <button class="exit link" data-i18n="lobby.leave">
             Quitter le salon
@@ -118,6 +147,25 @@
           <label data-i18n="result.title">Fin de concession</label>
           <h2 id="win"></h2>
           <p id="scores"></p>
+          <section id="podium" hidden>
+            <strong data-i18n="ranking.title">Classement global</strong>
+            <div id="rankingSummary" aria-live="polite"></div>
+            <button
+              id="allRanks" data-i18n="ranking.all"
+              aria-haspopup="dialog"
+              aria-controls="leaderboard"
+            >
+              Voir tout le classement →
+            </button>
+          </section>
+          <button
+            id="nextLesson"
+            class="primary"
+            hidden
+            data-i18n="result.nextLesson"
+          >
+            Mission 2 · Énergie et défense →
+          </button>
           <button class="exit primary" data-i18n="result.back">
             Retour au lobby
           </button>
@@ -156,10 +204,10 @@
               id="help"
               aria-controls="guide"
               aria-expanded="false"
-              aria-label="Tutoriel"
-              title="Tutoriel · La partie continue"
-              data-i18n-aria-label="tuto.open"
-              data-i18n-title="tuto.openTip"
+              aria-label="Aide-mémoire des commandes"
+              title="Aide-mémoire des commandes"
+              data-i18n-aria-label="hud.help"
+              data-i18n-title="hud.help"
             >
               ?
             </button>
@@ -187,35 +235,120 @@
                 <path class="on" d="M16 8q3 4 0 8m3-11q6 7 0 14" />
               </svg></button
             ><button
+              id="hudSettings" data-i18n-title="settings.title" data-i18n-aria-label="settings.title"
+              aria-haspopup="dialog"
+              aria-controls="settings"
+              title="Réglages"
+              aria-label="Réglages"
+            >
+              <svg
+                width="21"
+                height="21"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M10 2h4l.6 2.6 2.1 1.2 2.6-.7 2 3.5-2 2v2.8l2 2-2 3.5-2.6-.7-2.1 1.2L14 22h-4l-.6-2.6-2.1-1.2-2.6.7-2-3.5 2-2v-2.8l-2-2 2-3.5 2.6.7 2.1-1.2z"
+                />
+                <circle cx="12" cy="12" r="3.3" />
+              </svg></button
+            ><button
               class="exit"
               title="Quitter la partie"
               aria-label="Quitter la partie"
               data-i18n-title="hud.quit"
               data-i18n-aria-label="hud.quit"
             >
-              ×
+              ↪
             </button>
           </div>
         </div>
-        <aside id="guide" aria-labelledby="guideTitle" hidden>
-          <div class="guideHeader">
-            <span id="guideCount"></span
-            ><button
-              id="guideClose"
-              aria-label="Masquer le tutoriel"
-              data-i18n-aria-label="tuto.close"
-            >
-              ×
+        <dialog id="guide" aria-labelledby="guideTitle">
+          <h2 id="guideTitle" data-i18n="guide.title">Commandes</h2>
+          <dl class="touch">
+            <dt data-i18n="guide.tap">Toucher</dt>
+            <dd data-i18n="guide.tapDo">Sélectionner une unité · toucher le sol ou une cible pour donner l’ordre</dd>
+            <dt data-i18n="guide.doubleTap">Double toucher</dt>
+            <dd data-i18n="guide.doubleTapDo">Toutes tes unités du même type</dd>
+            <dt data-i18n="guide.longPress">Appui long</dt>
+            <dd data-i18n="guide.longPressDo">Puis glisser pour sélectionner un groupe</dd>
+            <dt data-i18n="guide.oneFinger">Un doigt</dt>
+            <dd data-i18n="guide.oneFingerDo">Glisser pour déplacer la caméra</dd>
+            <dt data-i18n="guide.twoFingers">Deux doigts</dt>
+            <dd data-i18n="guide.twoFingersDo">Pincer pour zoomer</dd>
+            <dt data-i18n="guide.placement">Placement</dt>
+            <dd data-i18n="guide.placementDo">Glisser l’aperçu puis lever le doigt · retoucher l’ordre pour annuler</dd>
+            <dt data-i18n="guide.minimap">Mini-carte</dt>
+            <dd data-i18n="guide.minimapDo">Toucher pour déplacer la caméra · appui long pour y envoyer la sélection</dd>
+          </dl>
+          <dl class="mouse">
+            <dt data-i18n="guide.leftClick">Clic gauche</dt>
+            <dd data-i18n="guide.leftClickDo">Sélectionner · glisser pour grouper</dd>
+            <dt data-i18n="guide.shiftClick">Maj + clic</dt>
+            <dd data-i18n="guide.shiftClickDo">Ajouter ou retirer une unité</dd>
+            <dt data-i18n="guide.rightClick">Clic droit</dt>
+            <dd data-i18n="guide.rightClickDo">
+              Déplacer, miner, construire ou attaquer selon la cible
+            </dd>
+            <dt>1 · 2 · 3</dt>
+            <dd data-i18n="guide.buildKeysDo">Usine, énergie, défense</dd>
+            <dt>4 · 5 · R</dt>
+            <dd data-i18n="guide.trainKeysDo">Éclaireur, blindé, ouvrier au QG</dd>
+            <dt>O · F2</dt>
+            <dd data-i18n="guide.selectKeysDo">Ouvrier inactif · toute l’armée</dd>
+            <dt data-i18n="guide.advanceKey">A puis clic</dt>
+            <dd data-i18n="guide.advanceKeyDo">Avancer en combattant</dd>
+            <dt>P · S</dt>
+            <dd data-i18n="guide.patrolKeysDo">Patrouiller · arrêter</dd>
+            <dt data-i18n="guide.space">Espace</dt>
+            <dd data-i18n="guide.spaceDo">Revenir au QG</dd>
+            <dt data-i18n="guide.wheel">Molette</dt>
+            <dd data-i18n="guide.wheelDo">
+              Zoom · glisser avec le clic droit pour déplacer la caméra
+            </dd>
+            <dt data-i18n="guide.escape">Échap</dt>
+            <dd data-i18n="guide.escapeDo">Sortir du placement ou désélectionner</dd>
+          </dl>
+          <p id="helpTime"></p>
+          <form method="dialog">
+            <button id="guideClose" autofocus data-i18n="guide.close">
+              Retour au jeu
             </button>
+          </form>
+        </dialog>
+        <dialog id="abandon" aria-labelledby="exitTitle">
+          <h2 id="exitTitle" data-i18n="exit.title">Abandonner la partie ?</h2>
+          <p id="exitInfo"></p>
+          <div>
+            <button id="stay" autofocus data-i18n="exit.stay">Continuer</button
+            ><button id="leave" data-i18n="exit.leave">Abandonner</button>
           </div>
-          <div aria-live="polite">
-            <h2 id="guideTitle"></h2>
-            <p id="guideText"></p>
-          </div>
-          <div class="guideActions">
-            <button id="guidePrev" data-i18n="tuto.prev">← Retour</button>
-            <button id="guideNext">Suivant →</button>
-          </div>
+        </dialog>
+        <button
+          id="idle"
+          title="Sélectionner un ouvrier inactif (O)"
+          data-i18n-title="idle.tip"
+          hidden
+        >
+          <img alt="" /><span data-i18n="idle.label">Ouvrier inactif</span><b></b><kbd>O</kbd>
+        </button>
+        <button
+          id="army"
+          title="Sélectionner toute l’armée (F2)"
+          data-i18n-title="army.tip"
+          hidden
+        >
+          <img alt="" /><span data-i18n="army.label">Armée</span><b></b>
+        </button>
+        <aside id="reason" hidden>
+          <span></span
+          ><button id="chooseBuilder" data-i18n="reason.chooseBuilder">
+            Sélectionner un ouvrier →
+          </button>
         </aside>
         <section
           id="production"
@@ -258,7 +391,7 @@
             <div id="throughput"><span></span><b></b></div>
             <ol id="queueSlots"></ol>
           </section>
-          <div id="goal">
+          <div id="goal" aria-live="polite">
             <label>Détruis les QG adverses</label><strong id="hint"></strong
             ><small id="detail"></small>
           </div>
@@ -266,6 +399,26 @@
       </section>
       <output id="message" role="status" hidden></output>
     </main>
+    <dialog id="settings" class="panel" aria-labelledby="settingsTitle">
+      <h2 id="settingsTitle" data-i18n="settings.title">Réglages</h2>
+      <fieldset>
+        <legend data-i18n="settings.difficulty">Niveau de l’IA</legend>
+        <div id="levels"></div>
+      </fieldset>
+      <p id="levelDetails"></p>
+      <p id="levelAccess" role="status"></p>
+      <button id="replay" data-i18n="hud.replay">Revoir la cinématique ▷</button>
+      <form method="dialog"><button class="primary" data-i18n="settings.close">Fermer</button></form>
+    </dialog>
+    <dialog id="leaderboard" class="panel" aria-labelledby="rankingTitle">
+      <h2 id="rankingTitle" data-i18n="ranking.title">Classement global</h2>
+      <p data-i18n="ranking.info">
+        Tous les salons · Victoires, puis taux de victoire. Les missions
+        d’entraînement sont hors classement.
+      </p>
+      <div id="rankingList" aria-live="polite"></div>
+      <form method="dialog"><button class="primary" data-i18n="settings.close">Fermer</button></form>
+    </dialog>
     <script type="module" src="/src/entry.ts"></script>
   </body>
 </html>

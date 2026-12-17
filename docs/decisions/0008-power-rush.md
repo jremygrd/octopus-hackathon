@@ -1,4 +1,4 @@
-# 0006. Run Power Rush alongside strategy
+# 0008. Run Power Rush alongside strategy
 
 - Status: proposed
 - Date: 2026-12-17

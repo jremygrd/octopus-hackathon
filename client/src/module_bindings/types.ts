@@ -13,6 +13,25 @@ import {
 export const Arena = __t.object("Arena", {});
 export type Arena = __Infer<typeof Arena>;
 
+export const ArenaSnapshot = __t.object("ArenaSnapshot", {
+  code: __t.string(),
+  seed: __t.u32(),
+  get players() {
+    return __t.array(Crew);
+  },
+  get entities() {
+    return __t.array(Entity);
+  },
+  nextId: __t.u32(),
+  mines: __t.array(__t.u32()),
+  phase: __t.string(),
+  step: __t.u32(),
+  winner: __t.i8(),
+  level: __t.u8(),
+  isHost: __t.bool(),
+});
+export type ArenaSnapshot = __Infer<typeof ArenaSnapshot>;
+
 export const Board = __t.object("Board", {
   code: __t.string(),
   get nodes() {
@@ -66,6 +85,15 @@ export const Entity = __t.object("Entity", {
 });
 export type Entity = __Infer<typeof Entity>;
 
+export const PilotScore = __t.object("PilotScore", {
+  id: __t.u32(),
+  name: __t.string(),
+  wins: __t.u32(),
+  played: __t.u32(),
+  mine: __t.bool(),
+});
+export type PilotScore = __Infer<typeof PilotScore>;
+
 export const Point = __t.object("Point", {
   x: __t.f64(),
   y: __t.f64(),
@@ -80,12 +108,28 @@ export const Pulse = __t.object("Pulse", {
 });
 export type Pulse = __Infer<typeof Pulse>;
 
+export const Record = __t.object("Record", {
+  id: __t.u32(),
+  owner: __t.string(),
+  name: __t.string(),
+  wins: __t.u32(),
+  played: __t.u32(),
+});
+export type Record = __Infer<typeof Record>;
+
 export const Rock = __t.object("Rock", {
   x: __t.f64(),
   y: __t.f64(),
   r: __t.f64(),
 });
 export type Rock = __Infer<typeof Rock>;
+
+export const RoomConfig = __t.object("RoomConfig", {
+  code: __t.string(),
+  host: __t.string(),
+  level: __t.u8(),
+});
+export type RoomConfig = __Infer<typeof RoomConfig>;
 
 export const Rush = __t.object("Rush", {});
 export type Rush = __Infer<typeof Rush>;
@@ -112,6 +156,9 @@ export const Simulation = __t.object("Simulation", {
   winner: __t.i8(),
 });
 export type Simulation = __Infer<typeof Simulation>;
+
+export const Standings = __t.object("Standings", {});
+export type Standings = __Infer<typeof Standings>;
 
 export const Timer = __t.object("Timer", {
   scheduledId: __t.u64(),

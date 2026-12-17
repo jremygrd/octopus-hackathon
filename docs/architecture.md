@@ -20,6 +20,7 @@ browser ──HTTP/WS──▶ web (nginx) ──/v1 subscribe + websocket-token
 | Component | Responsibility | Owner / area | Path |
 | --- | --- | --- | --- |
 | Client | Render, camera, selection/move input, reducer calls | Rendering, Input & UI | `client/src/` |
+| Intro | Opening cinematic: overlay with its own renderer and synthesised audio. Plays once per tab. Replay via **Réglages** in the lobby or match toolbar, or with `?intro`. Esc skips it. Disabled under automation and reduced motion | Rendering | `client/src/intro*.{ts,css}` |
 | Module | Tables, reducers, 10 Hz `tick` simulation (`ticks` in `server/src/game.ts`) | Simulation core | `server/src/` |
 | Content | Map generation, equipment and balance | Content / data | `design/terrain.js`, `server/src/{game,equipment}.ts` |
 | Bindings | Generated TS client API for the module (don't edit) | — | `client/src/module_bindings/` |
@@ -52,14 +53,18 @@ sim ↔ renderer interface.
 - The server stores private simulation and timer rows per room. The board contains terrain and deposits.
 - The arena view filters units by player visibility. Clients subscribe by room code.
 - Players call join, launch, command and leave. A scheduled clock advances the simulation.
+- The room host can call setDifficulty. The private roomConfig row holds the host and shared AI level. The arena view includes the level and whether the viewer is host.
+- The standings view exposes global results without account identities. The clock records completed games and leave records forfeits. See [ADR 0007](decisions/0007-room-settings-and-standings.md).
 - Public HTTP surface (nginx): `POST /v1/identity/websocket-token`, `GET /v1/database/<db>/subscribe` (websocket). Everything else under `/v1/` is 403.
 
 ## Conventions
 
 - **UI text is translated** (fr, en, es, de, it, ja): never hard-code player-facing strings. Add the key to
-  `client/src/i18n/fr.ts` (Power Rush: `rush.fr.ts`), then to every other language in `client/src/i18n/` (typecheck fails until you do);
-  use `t('key', { param })` in code or `data-i18n="key"` in HTML. Details: [ADR 0007](decisions/0007-client-ui-translations.md).
+  `client/src/i18n/fr.ts`, then to every other language in `client/src/i18n/` (typecheck fails until you do);
+  use `t('key', { param })` in code or `data-i18n="key"` in HTML. Details: [ADR 0006](decisions/0006-client-ui-translations.md).
 - Other conventions _TBD — naming, folder layout, error handling, logging._
+
+- **Touch input** (`client/src/world.ts`, `radar.ts`): every mouse-only action needs a touch path. One finger pans, two fingers pinch-zoom, a long press then drag draws the selection box, a tap selects or gives the order, a long press on the minimap replaces its right click, and `#army` replaces F2. Hints that name a mouse button or a key pick a `*Touch` translation key through `tap()` in `client/src/touch.ts`.
 
 ## Environments & config
 
@@ -74,7 +79,7 @@ Open `?rush` to play. Both modes freeze simulation for a 4.5-second briefing wit
 
 Players have a three-shot magazine and regenerate one round every 1.15 seconds before upgrades. Ultimate (yellow button or E) spends a full magazine on one wider beam worth three damage. Armor and solar shields absorb damage first. The beam stops at the first opponent, wall or enemy HQ. The arena grows with the lobby. Survival spawns sit at equal angular intervals on a single ring. Starting locks the map and roster, with reconnects allowed. Bushes hide a pilot from opponents beyond 9 m. Bots discard cached firing orders when they lose sight of a target. Shooting or taking a hit reveals the pilot for 1.2 seconds. While in cover the pilot cannot see enemies beyond 37 m, even when revealed.
 
-The rules and settings live in `server/src/rush.ts` and `server/src/rush.json`. See [ADR 0006](decisions/0006-power-rush.md). For phone invitations use a host reachable from both devices. A localhost QR only works on the host itself.
+The rules and settings live in `server/src/rush.ts` and `server/src/rush.json`. See [ADR 0008](decisions/0008-power-rush.md). For phone invitations use a host reachable from both devices. A localhost QR only works on the host itself.
 
 With a local server running, run `cd client && node tests/rush.mjs` with Playwright Chromium installed or set `CHROME_CHANNEL=chrome`. Set `SURGE_URL` to override the Vite URL.
 
