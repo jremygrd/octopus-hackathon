@@ -47,6 +47,14 @@ try {
     document.querySelector('#count').textContent.startsWith('2'),
   )
   await b.waitForSelector('#joined')
+  for (const player of [a, b]) {
+    assert.equal(await player.locator('#pickupList > div').count(), 4)
+    assert.match(
+      await player.innerText('#guideGoal'),
+      siege ? /QG adverse/i : /dernier en vie/i,
+    )
+    assert.match(await player.innerText('#dashTip'), /5\s+s/)
+  }
   assert.equal(await b.isVisible('#qr'), false)
   assert.match(await b.innerText('#joinedText'), /Louis/i)
   assert.match(await b.innerText('#wait'), /Jeremy/)
