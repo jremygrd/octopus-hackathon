@@ -84,6 +84,10 @@ The rules and settings live in `server/src/rush.ts` and `server/src/rush.json`. 
 
 With a local server running, run `cd client && node tests/rush.mjs` with Playwright Chromium installed or set `CHROME_CHANNEL=chrome`. Set `SURGE_URL` to override the Vite URL.
 
+The host sees the invitation QR code. Guests see their name, their team in Siege and the host who can start the match. After the results, any remaining player can reopen the same room with a fresh round. The host starts it once at least two players are present.
+
+The private simulation keeps full precision. During play the `rush_frame` view sends a complete snapshot of the changing state after applying each viewer’s visibility rules. Stable seat numbers identify pilots and projectiles. Clients rebuild terrain once from the original player count, seed and mode, even after a departure. Positions use hundredths of a world unit and angles use milliradians. The original `rush` view remains available for clients already connected. Unchanged controls are refreshed every 150 ms, ahead of the server’s 400 ms timeout.
+
 ## Launch and Siege
 
 The root screen links to strategy (`?strategy`) and Power Rush (`?rush`). Strategy invites use `?salon=CODE`. Power Rush invitations carry the room code and, for Siege, the `siege` flag. The server owns the room rules.

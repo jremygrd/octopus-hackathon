@@ -42,6 +42,7 @@ import ResumeReducer from "./resume_reducer";
 import RushDriveReducer from "./rush_drive_reducer";
 import RushJoinReducer from "./rush_join_reducer";
 import RushLeaveReducer from "./rush_leave_reducer";
+import RushRematchReducer from "./rush_rematch_reducer";
 import RushStartReducer from "./rush_start_reducer";
 import RushUltimateReducer from "./rush_ultimate_reducer";
 import SetDifficultyReducer from "./set_difficulty_reducer";
@@ -52,6 +53,7 @@ import SetDifficultyReducer from "./set_difficulty_reducer";
 import ArenaRow from "./arena_table";
 import BoardRow from "./board_table";
 import RushRow from "./rush_table";
+import RushFrameRow from "./rush_frame_table";
 import StandingsRow from "./standings_table";
 
 /** Type-only namespace exports for generated type groups. */
@@ -83,6 +85,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, RushRow),
+  rushFrame: __table({
+    name: 'rush_frame',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, RushFrameRow),
   standings: __table({
     name: 'standings',
     indexes: [
@@ -102,6 +111,7 @@ const reducersSchema = __reducers(
   __reducerSchema("rush_drive", RushDriveReducer),
   __reducerSchema("rush_join", RushJoinReducer),
   __reducerSchema("rush_leave", RushLeaveReducer),
+  __reducerSchema("rush_rematch", RushRematchReducer),
   __reducerSchema("rush_start", RushStartReducer),
   __reducerSchema("rush_ultimate", RushUltimateReducer),
   __reducerSchema("set_difficulty", SetDifficultyReducer),

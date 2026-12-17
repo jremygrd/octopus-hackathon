@@ -1,3 +1,4 @@
+import { frameDecoder } from '../../server/src/rushFrame'
 import { preview } from './rushPreview'
 import { showcase } from './rushDemo'
 import { towerPaths, towerStatus, towerName } from './rushTowers'
@@ -34,7 +35,6 @@ import {
   applyTranslations,
   fromServer,
   languagePicker,
-  list,
   t,
   onLocaleChange,
   type MessageKey,
@@ -79,11 +79,14 @@ app.innerHTML = `
 <a class="rush-link" href="./" data-i18n="rush.modes"></a>
 </div>
 <div id="room" hidden>
-<h2 id="format"></h2><p id="mission"></p><label data-i18n="rush.scan"></label><h2 id="pin"></h2>
-<canvas id="qr"></canvas><button class="link" id="share" hidden data-i18n="rush.share"></button><button class="link" id="copy" data-i18n="rush.copy"></button>
-<strong id="count"></strong><p id="names"></p>
+<div id="joined" role="status" hidden><span aria-hidden="true">✓</span><strong id="joinedText"></strong><small id="guestRoom"></small></div>
+<h2 id="format"></h2><p id="mission"></p>
+<p id="wait"></p>
+<div id="invites" hidden><label data-i18n="rush.scan"></label><h2 id="pin"></h2>
+<canvas id="qr"></canvas><button class="link" id="share" hidden data-i18n="rush.share"></button><button class="link" id="copy" data-i18n="rush.copy"></button></div>
+<strong id="count" aria-live="polite"></strong><div id="names"></div>
 <button id="start" class="primary"></button>
-<p id="wait" data-i18n="rush.waitStart"></p>
+
 <button class="link" id="back" data-i18n="rush.leave"></button>
 </div>
 </aside>
@@ -96,7 +99,7 @@ app.innerHTML = `
 <div id="move" class="stick" data-i18n-aria-label="rush.moveStick">✥</div><button id="fire" class="stick" data-i18n-aria-label="rush.fireStick"><svg width="37" height="37" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="3"><circle cx="20" cy="20" r="13"/><path d="M20 0v12m0 16v12M0 20h12m16 0h12"/><circle cx="20" cy="20" r="2" fill="currentColor"/></svg><span data-i18n="rush.fireStick"></span></button>
 <button id="ultimate" type="button" disabled><svg viewBox="0 0 32 32" width="27" height="27" fill="currentColor" aria-hidden="true"><path d="M19 1 4 19h10l-2 12 16-19H17z"/></svg>Ultimate<small id="cost"></small></button>
 <section id="intro" class="briefing" hidden role="status"><small id="introMode"></small><strong id="introGoal"></strong><p id="steps"></p><p data-i18n="rush.briefPerks"></p></section><div id="countdown" hidden></div><div id="paused" hidden><span data-i18n="rush.pause"></span> · <button id="resume" data-i18n="rush.resume"></button> <button id="restart" data-i18n="rush.restart"></button></div>
-<div id="end" hidden><label data-i18n="rush.end"></label><h2 id="winner"></h2><ol id="results"></ol><button id="replay" hidden data-i18n="rush.replay"></button><button id="again" class="primary"></button></div>
+<div id="end" hidden><label data-i18n="rush.end"></label><h2 id="winner"></h2><ol id="results"></ol><button id="replay" hidden data-i18n="rush.replay"></button><button id="rematch" class="primary" data-i18n="rush.rematch" hidden></button><button id="again" class="link"></button></div>
 </section><output id="message" hidden></output>`
 const picker = languagePicker()
 picker.style.marginLeft = 'auto'
@@ -248,7 +251,6 @@ const conn = DbConnection.builder()
   .build()
 function watchUrl(siege: boolean) {
   history.replaceState(null, '', '?rush=' + code + (siege ? '&siege' : ''))
-  QR.toCanvas($('qr'), location.href, { width: 186, margin: 4 }).catch(error)
 }
 function watch(room: string) {
   code = room
@@ -260,7 +262,7 @@ function watch(room: string) {
     .subscriptionBuilder()
     .onApplied(sync)
     .onError(() => error(t('rush.roomUnavailable')))
-    .subscribe(tables.rush.where((r) => r.code.eq(code)))
+    .subscribe(tables.rushFrame.where((r) => r.code.eq(code)))
 }
 async function join(create: boolean) {
   if (!create) enterScreen()
@@ -313,6 +315,16 @@ $('copy').onclick = async () => {
     prompt(t('rush.roomLink'), location.href)
   }
 }
+$('rematch').onclick = async () => {
+  if (local || match?.phase !== 'done') return
+  input('rematch').disabled = true
+  try {
+    await conn.reducers.rushRematch({ code })
+  } catch (e) {
+    input('rematch').disabled = false
+    error(e)
+  }
+}
 $('start').onclick = () => {
   enterScreen()
   void conn.reducers.rushStart({ code }).catch(error)
@@ -330,14 +342,15 @@ async function leave() {
   }
 }
 $('back').onclick = $('exit').onclick = $('again').onclick = leave
+const decodeFrame = frameDecoder()
 function sync() {
-  const row = Array.from(conn.db.rush.iter()).find((r) => r.code === code)
+  const row = Array.from(conn.db.rushFrame.iter()).find((r) => r.code === code)
   if (!row) {
     sessionStorage.removeItem(key + '/room')
     if (match) location.href = '?rush'
     return
   }
-  displayRace(JSON.parse(row.state))
+  displayRace(decodeFrame(row.state, owner))
 }
 function displayRace(m: Race) {
   const p = m.pilots.find((p) => p.id === owner)
@@ -372,6 +385,14 @@ function displayRace(m: Race) {
         240,
       )
   }
+  if (m.phase === 'ready' && match?.phase === 'done') {
+    resetPads.forEach((reset) => reset())
+    keys.clear()
+    firing = tap = false
+    x = y = 0
+    $('end').hidden = true
+    $('race').classList.remove('spectating')
+  }
   match = m
   me = p
   const ready = m.phase === 'ready'
@@ -393,18 +414,21 @@ function displayRace(m: Race) {
     $('format').textContent = m.siege
       ? t('rush.formatSiege', { side: sides()[p.side] })
       : t('rush.modeSolo')
-    $('names').textContent = m.siege
-      ? sides()
-          .map((side, i) =>
-            t('rush.roster', {
-              side,
-              names: list(
-                m.pilots.filter((q) => q.side === i).map((q) => q.name),
-              ),
-            }),
-          )
-          .join(' / ')
-      : m.pilots.map((q) => q.name).join(' · ')
+    const host = p === m.pilots[0]
+    $('joined').hidden = host
+    $('joinedText').textContent = t('rush.joined', { name: p.name })
+    $('guestRoom').textContent = t('rush.code') + ' · ' + code
+    $('wait').textContent = t('rush.waitHost', { name: m.pilots[0].name })
+    $('invites').hidden = !host
+    $('names').replaceChildren(
+      ...m.pilots.map((q) => {
+        const chip = document.createElement('span')
+        chip.textContent = (q === p ? '✓ ' : '') + q.name
+        if (m.siege) chip.style.color = tint[q.side]
+        if (q === p) chip.className = 'self'
+        return chip
+      }),
+    )
     input('start').disabled = m.pilots.length < 2
     $('start').textContent = t(
       input('start').disabled ? 'rush.waitOpponent' : 'rush.start',
@@ -413,7 +437,13 @@ function displayRace(m: Race) {
       demo.siege = m.siege
       watchUrl(m.siege)
     }
-    $('start').hidden = p !== m.pilots[0]
+    if (host && $('qr').dataset.url !== location.href) {
+      $('qr').dataset.url = location.href
+      QR.toCanvas($('qr'), location.href, { width: 186, margin: 4 }).catch(
+        error,
+      )
+    }
+    $('start').hidden = !host
     $('wait').hidden = !$('start').hidden
     return
   }
@@ -572,6 +602,8 @@ function displayRace(m: Race) {
   if (m.phase === 'done') {
     $('hint').hidden = true
     $('end').hidden = false
+    $('rematch').hidden = !!local
+    input('rematch').disabled = false
     $('winner').textContent = m.siege
       ? m.cores.every((b) => !b.hp)
         ? t('rush.draw')
@@ -597,9 +629,9 @@ function displayRace(m: Race) {
     )
   }
 }
-conn.db.rush.onUpdate(sync)
-conn.db.rush.onInsert(sync)
-conn.db.rush.onDelete(sync)
+conn.db.rushFrame.onUpdate(sync)
+conn.db.rushFrame.onInsert(sync)
+conn.db.rushFrame.onDelete(sync)
 const keys = new Set<string>()
 let firing = false,
   tap = false,
@@ -775,6 +807,9 @@ function movement() {
   if (dx || dy) heading = Math.atan2(dx, dy)
   return { dx, dy }
 }
+let lastDrive:
+  | { dx: number; dy: number; angle: number; fire: boolean; at: number }
+  | undefined
 setInterval(() => {
   if (paused || match?.phase !== 'live') return
   if (match.countdown) {
@@ -803,6 +838,19 @@ setInterval(() => {
     return
   }
   if (!conn.isActive) return
+  // Send every change immediately. Refresh held inputs before the 400 ms server timeout.
+  const now = performance.now()
+  if (
+    lastDrive &&
+    lastDrive.dx === dx &&
+    lastDrive.dy === dy &&
+    lastDrive.angle === angle &&
+    lastDrive.fire === fire &&
+    !tap &&
+    now - lastDrive.at < 150
+  )
+    return
+  lastDrive = { dx, dy, angle, fire, at: now }
   conn.reducers
     .rushDrive({
       code,
