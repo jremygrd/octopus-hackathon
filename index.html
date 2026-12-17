@@ -10,8 +10,6 @@
         --panel: #1d2a3c;
         --panel-edge: #35bfd6;
         --text: #dff3f7;
-        --octopus: #ec2e99;
-        --kraken: #6a3fc4;
       }
       html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
       #app { position: fixed; inset: 0; }
@@ -24,12 +22,9 @@
       #top { top: 10px; left: 10px; display: flex; gap: 18px; }
       #top b { color: #ffd166; }
       #tile { bottom: 10px; left: 10px; min-width: 190px; }
-      #factions { top: 10px; right: 10px; display: flex; gap: 8px; align-items: center; }
-      #factions button {
-        font: inherit; color: var(--text); background: transparent; cursor: pointer;
-        border: 2px solid var(--panel-edge); padding: 4px 10px;
-      }
-      #factions button.active { background: var(--panel-edge); color: var(--panel); font-weight: bold; }
+      #teams { top: 10px; right: 10px; display: flex; gap: 14px; align-items: center; }
+      #teams .team { display: flex; gap: 6px; align-items: center; }
+      #teams i { width: 12px; height: 12px; display: inline-block; border: 1px solid #0006; }
       #help { bottom: 10px; right: 10px; opacity: .9; }
     </style>
   </head>
@@ -38,12 +33,9 @@
     <div id="top" class="panel">
       <span>WIND <b id="wind">320</b></span><span>SOLAR <b id="solar">180</b></span><span>GRID <b id="grid">410</b></span>
     </div>
-    <div id="factions" class="panel">
-      <button data-faction="octopus" class="active">[1] OCTOPUS</button>
-      <button data-faction="kraken">[2] KRAKEN</button>
-    </div>
+    <div id="teams" class="panel"></div>
     <div id="tile" class="panel">TILE —</div>
-    <div id="help" class="panel">drag: pan · wheel: zoom · 1/2: faction</div>
+    <div id="help" class="panel">drag: pan · wheel: zoom</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

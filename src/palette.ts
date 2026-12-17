@@ -1,3 +1,5 @@
+import type { TeamId } from "./sim/teams";
+
 /** Shared colour palette — keep every asset/UI colour here so the look stays coherent (ADR 0002). */
 export const PALETTE = {
   background: 0xf2eedd,
@@ -5,10 +7,9 @@ export const PALETTE = {
   strata: [0xd9ab68, 0xb98450, 0x8a5e3b] as const,
   grid: 0x7a5a2c,
   highlight: 0xffffff,
-  factions: {
-    octopus: 0xec2e99,
-    kraken: 0x6a3fc4,
-  },
+  teams: {
+    tadmor: 0xf08a24, // oil orange
+    chernob: 0x2fd3e0, // Cherenkov blue
+    okpus: 0xec2e99, // Octopus magenta
+  } satisfies Record<TeamId, number>,
 } as const;
-
-export type FactionId = keyof typeof PALETTE.factions;
