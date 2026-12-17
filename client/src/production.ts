@@ -4,6 +4,7 @@ import {
   queueLimit,
   type Entity,
 } from '../../server/src/game.ts'
+import { number, t } from './i18n/index.ts'
 
 // Seuls les ouvriers qui ont réellement contribué au dernier pas accélèrent le chantier.
 export function construction(site: Entity, entities: Entity[]) {
@@ -19,11 +20,10 @@ export function construction(site: Entity, entities: Entity[]) {
       ? '×' +
         active +
         ' · ' +
-        Math.ceil((total - site.work) / (ticks * active)) +
-        ' s'
-      : builders.length
-        ? 'En route'
-        : 'En attente',
+        t('order.seconds', {
+          n: Math.ceil((total - site.work) / (ticks * active)),
+        })
+      : t(builders.length ? 'site.onTheWay' : 'site.waiting'),
   }
 }
 
@@ -115,27 +115,25 @@ export function productionPanel(locate: (id: number) => void) {
       const job = jobs[0]
       const source =
         producer.kind === 'hq'
-          ? 'QG'
-          : 'Usine ' + (factories.indexOf(producer) + 1)
+          ? t('unit.hq')
+          : t('queue.factory', { n: factories.indexOf(producer) + 1 })
       const el = rows.get(producer.id) ?? row(producer.id)
       el.setAttribute('aria-pressed', String(selected === producer))
       el.classList.toggle('blocked', blocked)
-      el.title = 'Sélectionner et centrer sur ' + source
+      el.title = t('queue.focus', { source })
       paint(el.querySelector('img')!, job.kind)
-      const cadence =
-        perMinute.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) +
-        ' unités/min'
-      const pct = Math.floor(progress * 100) + ' %'
+      const cadence = t('queue.rate', { n: number(perMinute, 1) })
+      const pct = t('hud.percent', { n: Math.floor(progress * 100) })
       el.querySelector('.cadence')!.textContent = pct + '　·　' + cadence
       el.querySelector('.source')!.textContent = source
       el.querySelector('small')!.textContent =
         jobs.length === queueLimit
-          ? 'File pleine'
-          : 'File ' + jobs.length + '/' + queueLimit
+          ? t('queue.full')
+          : t('queue.count', { n: jobs.length, max: queueLimit })
       el.querySelector('strong')!.textContent = names[job.kind]
       el.querySelector('b')!.textContent = blocked
-        ? 'Sortie bloquée'
-        : job.seconds + ' s'
+        ? t('queue.blocked')
+        : t('order.seconds', { n: job.seconds! })
       const fill = el.querySelector('i')!
       fill.style.transitionProperty = progress === 0 ? 'none' : 'transform'
       fill.style.transform = 'scaleX(' + progress + ')'
@@ -143,11 +141,13 @@ export function productionPanel(locate: (id: number) => void) {
       cycle.style.transform = fill.style.transform
       cycle.style.transitionProperty = fill.style.transitionProperty
       percent.textContent = pct
-      rate.textContent = 'Cadence · ' + cadence
+      rate.textContent = t('queue.cadence', { rate: cadence })
       title.textContent = blocked
-        ? 'Libère la sortie'
-        : 'File ' + jobs.length + '/' + queueLimit
-      total.textContent = blocked ? 'En attente' : 'Fin dans ' + seconds + ' s'
+        ? t('queue.unblock')
+        : t('queue.count', { n: jobs.length, max: queueLimit })
+      total.textContent = blocked
+        ? t('queue.waiting')
+        : t('queue.endsIn', { n: seconds! })
       cells.forEach((cell, i) => {
         const item = jobs[i]
         cell.classList.toggle('empty', !item)
@@ -159,12 +159,11 @@ export function productionPanel(locate: (id: number) => void) {
         paint(cell.querySelector('img')!, item.kind)
         cell.querySelector('span')!.textContent = names[item.kind]
         cell.querySelector('b')!.textContent =
-          item.seconds === null ? '—' : item.seconds + ' s'
+          item.seconds === null ? '—' : t('order.seconds', { n: item.seconds })
         cell.title =
-          names[item.kind] +
-          (item.seconds === null
-            ? ' en attente'
-            : ' dans ' + item.seconds + ' s')
+          item.seconds === null
+            ? t('queue.itemWaiting', { name: names[item.kind] })
+            : t('queue.itemIn', { name: names[item.kind], n: item.seconds })
       })
     }
   }

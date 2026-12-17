@@ -57,7 +57,10 @@ sim ↔ renderer interface.
 
 ## Conventions
 
-_TBD — naming, folder layout, error handling, logging._
+- **UI text is translated** (fr, en, es, de, it, ja): never hard-code player-facing strings. Add the key to
+  `client/src/i18n/fr.ts`, then to every other language in `client/src/i18n/` (typecheck fails until you do);
+  use `t('key', { param })` in code or `data-i18n="key"` in HTML. Details: [ADR 0006](decisions/0006-client-ui-translations.md).
+- Other conventions _TBD — naming, folder layout, error handling, logging._
 
 ## Environments & config
 

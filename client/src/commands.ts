@@ -8,6 +8,7 @@ import {
 } from '../../server/src/game.ts'
 import { dist } from '../../server/src/navigation.ts'
 import { visible } from '../../server/src/vision.ts'
+import { t } from './i18n/index.ts'
 
 export type Hit = { unit?: Entity; mine: number; base?: Point }
 
@@ -56,17 +57,17 @@ export function intent(group: Entity[], hit: Hit, advance: boolean) {
   if (!first) return
   if (!mobile(first)) {
     if (first.mode !== 'site' && ['factory', 'hq'].includes(first.kind))
-      return { kind: 'rally', label: 'Fixer le ralliement' }
+      return { kind: 'rally', label: t('action.rally') }
     return
   }
   if (unit && unit.team !== first.team)
-    return { kind: 'attack', target: unit.id, label: 'Attaquer' }
+    return { kind: 'attack', target: unit.id, label: t('action.attack') }
   if (advance || (hit.base && group.some(combatUnit)))
-    return { kind: 'advance', label: 'Avancer en combattant' }
+    return { kind: 'advance', label: t('action.advance') }
   if (group.some((e) => e.kind === 'worker')) {
     if (unit?.mode === 'site')
-      return { kind: 'resume', target: unit.id, label: 'Construire' }
-    if (hit.mine >= 0) return { kind: 'mine', target: hit.mine, label: 'Miner' }
+      return { kind: 'resume', target: unit.id, label: t('action.build') }
+    if (hit.mine >= 0) return { kind: 'mine', target: hit.mine, label: t('action.mine') }
   }
-  return { kind: 'move', label: 'Se déplacer' }
+  return { kind: 'move', label: t('action.move') }
 }

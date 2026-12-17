@@ -1148,7 +1148,7 @@
   color: var(--gold);
 }
 .practice #clock:before {
-  content: 'Solo';
+  content: attr(data-solo);
   display: block;
   text-align: center;
   font-size: 11px;
@@ -1479,4 +1479,34 @@
 #markers .beacon:focus-visible {
   background: #1b3a52;
   outline: none;
+}
+
+/* Sélecteur de langue, dans la barre du lobby. Les libellés traduits peuvent être plus
+   longs : la barre passe à la ligne plutôt que de couper les boutons lettre par lettre. */
+#connection {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+#film,
+#learn,
+#language {
+  white-space: nowrap;
+}
+#language {
+  color: var(--gold);
+  border: 1px solid #bf9858;
+  font: 500 14px Barlow, sans-serif;
+  padding: 6px 8px;
+  min-height: 34px;
+  background: linear-gradient(#405568, #1a2e3c);
+  cursor: pointer;
+}
+#language option {
+  color: var(--milk);
+  background: #1a2e3c;
+}
+/* Libellés traduits enveloppés dans un élément : même rendu que le texte nu d'avant. */
+#home b,
+#productionToggle b {
+  font-weight: inherit;
 }

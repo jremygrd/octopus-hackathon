@@ -10,6 +10,7 @@ import { intent, radarHit, type Hit } from './commands'
 import { radar } from './radar'
 import { colors, group, planet, model } from './models'
 import { portraits } from './portraits'
+import { t } from './i18n/index.ts'
 import {
   names,
   maxHp,
@@ -144,12 +145,12 @@ export function world(
     if (training) return
     if (action.kind === 'attack')
       notify(
-        'Attaque · ' +
-          units[hit.unit!.team].titles[hit.unit!.kind] +
-          ' ' +
-          names[hit.unit!.team],
+        t('notify.attack', {
+          unit: titles(hit.unit!.team)[hit.unit!.kind],
+          company: names[hit.unit!.team],
+        }),
       )
-    else if (action.kind === 'advance') notify('Assaut en cours')
+    else if (action.kind === 'advance') notify(t('notify.assault'))
   }
   new ResizeObserver(fit).observe(canvas)
   function tag(cls: string) {
@@ -169,7 +170,6 @@ export function world(
     b.className = 'beacon c' + i
     b.hidden = true
     b.innerHTML = '<i aria-hidden="true">➤</i><b></b>'
-    b.title = 'Centrer la caméra sur le secteur ' + name
     b.onclick = () => focus(m.board.nodes[i])
     overlay.append(b)
     return b
@@ -203,12 +203,13 @@ export function world(
       if (!show) return
       const dx = s.x - c.x,
         dy = s.y - c.y
-      const t = Math.min(
+      const reach = Math.min(
         dx ? (dx > 0 ? right - c.x : left - c.x) / dx : Infinity,
         dy ? (dy > 0 ? bottom - c.y : top - c.y) / dy : Infinity,
       )
-      position(b, { x: c.x + dx * t, y: c.y + dy * t })
+      position(b, { x: c.x + dx * reach, y: c.y + dy * reach })
       b.style.setProperty('--angle', Math.atan2(dy, dx) + 'rad')
+      b.title = t('map.beaconTip', { company: names[i] })
       const label = names[i] + ' · ' + Math.round(dist(pan, base)) + ' m'
       const text = b.querySelector('b')!
       if (text.textContent !== label) text.textContent = label
@@ -221,11 +222,6 @@ export function world(
     detail = document.createElement('small')
   const instruction = document.createElement('em')
   tooltip.append(heading, detail, instruction)
-  const units = names.map((name, i) => ({
-    name,
-    titles: titles(i),
-    roles: roles(i),
-  }))
   let contact = ''
   function showContact(p?: Point, unit?: Entity, mine = -1) {
     if (!p || (!unit && mine < 0)) {
@@ -236,7 +232,7 @@ export function world(
     const action = intent(current(), { unit, mine }, false)
     instruction.hidden = !action
     if (action) {
-      const label = 'Clic droit · ' + action.label
+      const label = t('map.rightClick', { action: action.label })
       if (instruction.textContent !== label) instruction.textContent = label
     }
     const key = unit
@@ -247,27 +243,25 @@ export function world(
       tooltip.hidden = false
       tooltip.className = 'contact'
       if (unit) {
-        const faction = units[unit.team]
         tooltip.classList.add('c' + unit.team)
         heading.textContent =
-          faction.titles[unit.kind] +
+          titles(unit.team)[unit.kind] +
           ' · ' +
-          faction.name +
-          (unit.team === local ? '' : ' · Ennemi')
+          names[unit.team] +
+          (unit.team === local ? '' : ' · ' + t('map.enemy'))
         detail.textContent =
           (unit.mode === 'site'
-            ? 'Chantier en cours'
-            : faction.roles[unit.kind]) +
+            ? t('map.siteInProgress')
+            : roles(unit.team)[unit.kind]) +
           ' · ' +
-          unit.hp +
-          '/' +
-          maxHp(unit) +
-          ' PV'
+          t('map.hp', { hp: unit.hp, max: maxHp(unit) })
       } else {
-        heading.textContent = 'Filon de métal · ' + (m.mines[mine] || 'Épuisé')
-        detail.textContent = m.mines[mine]
-          ? 'Ressource commune aux trois factions'
-          : 'Cherche un autre filon'
+        heading.textContent = t('map.mineTitle', {
+          amount: m.mines[mine] || t('map.mineDepleted'),
+        })
+        detail.textContent = t(
+          m.mines[mine] ? 'map.mineShared' : 'map.mineFindAnother',
+        )
       }
     }
     position(tooltip, {
@@ -329,14 +323,13 @@ export function world(
   // Dire pourquoi la silhouette est rouge : un clic refusé sans explication passe pour un bug.
   function placeIssue(p: Point) {
     const r = stats[mode].r
-    if (!priceOk(m.players[local], mode)) return 'Ressources insuffisantes'
+    if (!priceOk(m.players[local], mode)) return t('place.noResources')
     if (training && !(p.x < -5 && p.x > -78 && Math.abs(p.y) < 55))
-      return 'Trop loin · construis près de ton QG'
-    if (!inside(p, r + 1)) return 'Hors de la carte'
+      return t('place.tooFar')
+    if (!inside(p, r + 1)) return t('place.offMap')
     if (m.entities.some((e) => mobile(e) && dist(p, e) <= r + 1.6))
-      return 'Une unité gêne · décale la silhouette'
-    if (!placement(m, mode, p))
-      return 'Trop près d’un bâtiment, d’un filon ou d’un rocher'
+      return t('place.unitInWay')
+    if (!placement(m, mode, p)) return t('place.tooClose')
     return ''
   }
   function previewBuilding(p: Point) {
@@ -368,7 +361,7 @@ export function world(
     position(footprint, screen(p))
     footprint.classList.toggle('blocked', !valid)
     footprint.dataset.label =
-      issue || 'Clic gauche · Placer ' + units[local].titles[mode]
+      issue || t('map.place', { name: titles(local)[mode] })
   }
   function make(e: Entity) {
     const root = group(scene, e.x, 0, e.y),
@@ -505,7 +498,9 @@ export function world(
       mode = ''
     deposits.forEach((d, i) => {
       d.hidden = !playing || !visible(m.entities, local, m.board.nodes[i + 3])
-      d.textContent = m.mines[i] ? '◆ Filon · ' + m.mines[i] : 'Épuisé'
+      d.textContent = m.mines[i]
+        ? t('map.mineMarker', { amount: m.mines[i] })
+        : t('map.mineDepleted')
     })
     let delivered = 0
     const now = performance.now()
@@ -518,7 +513,7 @@ export function world(
         !actors.has(e.id)
       ) {
         fx.pulse(e, 0x68ffd2, 5, 510)
-        fx.caption(e, 6, 'Unité prête', 'ready')
+        fx.caption(e, 6, t('map.unitReady'), 'ready')
       }
       const a = actors.get(e.id) ?? make(e)
       actors.set(e.id, a)
@@ -557,7 +552,7 @@ export function world(
       ) {
         fx.pulse(e, 0x68ffd2, stats[e.kind].r + 6, 560)
         fx.burst(e, 5, colors[local], 12, 18)
-        fx.caption(e, 14, 'Chantier terminé', 'ready')
+        fx.caption(e, 14, t('map.siteDone'), 'ready')
         playSound('ore')
       }
       const production = schedule(e)
@@ -569,8 +564,8 @@ export function world(
         a.training.style.setProperty('--done', 100 * job.progress + '%')
       } else if (production) {
         a.training.textContent = production.blocked
-          ? 'Bloqué'
-          : production.jobs[0].seconds + ' s'
+          ? t('map.blocked')
+          : t('order.seconds', { n: production.jobs[0].seconds! })
         a.training.style.setProperty('--done', 100 * production.progress + '%')
       }
       if (

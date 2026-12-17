@@ -5,17 +5,13 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
-import { equipment } from '../../server/src/equipment'
-import { names, products } from '../../server/src/game'
+import { names } from '../../server/src/game'
+import { faction, t } from './i18n/index.ts'
 import { IntroAudio } from './intro-audio'
 import { colors, model } from './models'
 import './intro.css'
 
-const lines = [
-  'An 2187. La Terre est à plat.',
-  'Secteur 101. Du sable, du métal, de l’énergie.',
-  'Trois compagnies. Une seule concession.',
-]
+const lines = ['intro.line1', 'intro.line2', 'intro.line3'] as const
 
 // Déroulé en secondes : planète en orbite, un plan par QG, surcharge, titre.
 const SPACE = 6,
@@ -254,10 +250,10 @@ export function playIntro(replay = false) {
   const cardRole = el(card, 'p', '')
   const title = el(root, 'div', 'title')
   el(title, 'h1', '', 'Surge')
-  el(title, 'p', '', 'La guerre des concessions')
-  const gate = el(root, 'button', 'gate', 'Mettre sous tension')
-  el(root, 'p', 'hint', 'Son recommandé · Échap pour passer')
-  const skip = el(root, 'button', 'skip', 'Passer')
+  el(title, 'p', '', t('intro.subtitle'))
+  const gate = el(root, 'button', 'gate', t('intro.gate'))
+  el(root, 'p', 'hint', t('intro.hint'))
+  const skip = el(root, 'button', 'skip', t('intro.skip'))
 
   const renderer = new T.WebGLRenderer({ canvas, antialias: true })
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
@@ -290,7 +286,7 @@ export function playIntro(replay = false) {
       [
         0.4 + i * 1.9,
         () => {
-          caption.textContent = line
+          caption.textContent = t(line)
           caption.classList.add('on')
         },
       ],
@@ -310,7 +306,8 @@ export function playIntro(replay = false) {
         SPACE + i * SHOT + IGNITE,
         () => {
           cardName.textContent = name
-          cardRole.textContent = products[i] + ' · ' + equipment[i].role
+          cardRole.textContent =
+            faction(i, 'product') + ' · ' + faction(i, 'role')
           card.style.setProperty('--c', 'var(--c' + i + ')')
           card.classList.add('on')
         },
