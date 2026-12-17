@@ -46,10 +46,12 @@ export type Match = {
   winner: number
 }
 export const ticks = 5
+export const plantOutput = 6
 export const names = ['EDF', 'Total', 'Octopus']
 export const products = ['Uranium', 'Pétrole', 'Vent']
 export const plants = ['Centrale', 'Raffinerie', 'Éolienne']
 export const cap = 32
+export const queueLimit = 5
 export const stats: Record<
   string,
   {
@@ -219,7 +221,7 @@ export function order(m: Match, team: number, o: Order): string {
       site.hp = Math.ceil(maxHp(site) * 0.2)
       assign(u, 'build', site, site.id)
     } else {
-      if (u.queue.length >= 5) return 'File complète'
+      if (u.queue.length >= queueLimit) return 'File complète'
       if (
         m.entities.reduce(
           (n, e) =>
@@ -503,7 +505,7 @@ export function step(m: Match) {
     if (e.cool) e.cool--
     if (e.mode === 'site') continue
     if (e.kind === 'plant' && m.step % ticks === 0)
-      m.players[e.team].energy += 6
+      m.players[e.team].energy += plantOutput
     if (e.kind === 'hq' || e.kind === 'factory') produce(m, e, walls)
     if (e.mode === 'move') {
       if (!walk(e, e.dest, walls)) assign(e, 'idle')

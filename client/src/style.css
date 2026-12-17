@@ -155,8 +155,8 @@ h1 span {
   gap: 9px;
   flex: 1;
 }
-#loadout svg {
-  width: 26px;
+#loadout img {
+  width: 46px;
   flex: none;
   color: var(--team);
 }
@@ -176,7 +176,7 @@ h1 span {
     padding: 12px;
     font-size: 12px;
   }
-  #loadout svg,
+  #loadout img,
   #loadout strong {
     display: none;
   }
@@ -393,8 +393,7 @@ input::placeholder {
 }
 .seat strong,
 #teams span,
-#company,
-#stock span {
+#company {
   color: var(--team);
 }
 .seat span {
@@ -405,120 +404,6 @@ input::placeholder {
 .playing header,
 .playing #loadout {
   display: none;
-}
-.playing #sky {
-  inset: 52px 0 124px;
-}
-#hud {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  color: var(--milk);
-}
-#top,
-#controls,
-.order,
-#stock,
-#timebar,
-#pilot,
-#goal {
-  display: flex;
-  align-items: center;
-}
-#top {
-  justify-content: space-between;
-  gap: 8px;
-  align-items: start;
-}
-#stock,
-#timebar,
-#teams span {
-  padding: 12px 20px;
-  background: var(--ink);
-  min-height: 50px;
-  border-bottom: 3px solid #73a4b9;
-}
-#stock {
-  gap: 7px;
-  color: var(--gold);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 20px) 100%, 0 100%);
-  padding-right: 36px;
-}
-#stock b {
-  color: var(--milk);
-}
-#stock span {
-  margin-left: 10px;
-}
-#timebar {
-  padding: 0 0 0 20px;
-  gap: 14px;
-  font-size: 23px;
-}
-#timebar button,
-#controls {
-  pointer-events: auto;
-}
-#teams span {
-  border-color: var(--team);
-  white-space: nowrap;
-  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 10px 100%);
-}
-#controls {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  background: #142b3b;
-  border-top: 3px solid #86a9bc;
-  justify-content: space-around;
-  gap: 12px;
-  padding: 10px 16px;
-}
-#orders {
-  display: flex;
-  gap: 5px;
-}
-#pilot,
-#goal {
-  align-items: flex-start;
-  flex-direction: column;
-  gap: 5px;
-  flex: 1;
-  max-width: 290px;
-}
-#goal label,
-#goal strong {
-  color: var(--gold);
-}
-#controls small {
-  font:
-    500 13px Barlow,
-    sans-serif;
-  color: #d6e5ec;
-  text-transform: none;
-  letter-spacing: 0;
-}
-.order {
-  position: relative;
-  flex-direction: column;
-  width: clamp(89px, 8.4vw, 146px);
-  padding: 8px 3px;
-  gap: 4px;
-  font-size: 16px;
-  border: 1px solid #779aaf;
-}
-.order svg {
-  width: 30px;
-  color: var(--team);
-}
-kbd {
-  font:
-    500 12px Barlow,
-    sans-serif;
-  position: absolute;
-  top: 3px;
-  left: 6px;
 }
 #markers > * {
   position: absolute;
@@ -534,55 +419,6 @@ kbd {
   padding: 12px 20px;
   box-shadow: 0 3px 17px #0003;
   z-index: 5;
-}
-@media (max-width: 960px) {
-  #top {
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 2px;
-  }
-  #teams {
-    order: 3;
-    flex-basis: 100%;
-    justify-content: center;
-  }
-  #teams span {
-    flex: none;
-    padding: 6px 12px;
-    min-height: 30px;
-    font-size: 15px;
-  }
-  #stock,
-  #timebar {
-    font-size: 16px;
-    min-height: 44px;
-  }
-  #controls {
-    flex-wrap: wrap;
-    padding: 6px;
-    gap: 6px;
-  }
-  #orders {
-    order: 3;
-    width: 100%;
-    justify-content: center;
-  }
-  .order {
-    flex: 1;
-    width: auto;
-    font-size: 14px;
-  }
-  .playing #sky {
-    inset: 79px 0 172px;
-  }
-  #goal,
-  #pilot {
-    gap: 2px;
-  }
-  #goal strong,
-  #pilot strong {
-    font-size: 15px;
-  }
 }
 @media (max-width: 740px) {
   #app:not(.playing) {
@@ -618,89 +454,11 @@ kbd {
   h1 {
     font-size: 36px;
   }
-  #stock {
-    padding: 4px 20px 4px 8px;
-    gap: 3px;
-  }
-  #timebar {
-    gap: 4px;
-    padding-left: 8px;
-  }
-  #orders {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-  }
-  .order {
-    display: grid;
-    grid-template-columns: 26px 1fr;
-    gap: 0;
-    padding: 4px;
-  }
-  .order svg {
-    grid-row: span 2;
-    width: 22px;
-  }
-  #controls small {
-    font-size: 11px;
-  }
-  kbd {
-    display: none;
-  }
-  .playing #sky {
-    bottom: 183px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   button,
   #wheel {
     transition: none;
-  }
-}
-
-#company {
-  overflow-wrap: anywhere;
-}
-@media (max-width: 740px) and (orientation: portrait) {
-  .playing #sky {
-    top: 128px;
-    bottom: 218px;
-  }
-}
-@media (max-height: 520px) and (orientation: landscape) {
-  .playing #sky {
-    inset: 44px 0 64px;
-  }
-  #top {
-    flex-wrap: nowrap;
-    justify-content: space-between;
-  }
-  #teams {
-    order: 0;
-    flex-basis: auto;
-  }
-  #controls {
-    flex-wrap: nowrap;
-  }
-  #orders {
-    order: 0;
-    width: auto;
-  }
-  .order svg,
-  kbd,
-  #goal small,
-  #pilot label {
-    display: none;
-  }
-  .order {
-    min-width: 65px;
-    font-size: 12px;
-  }
-  #controls small {
-    font-size: 10px;
-  }
-  #teams span {
-    padding: 9px;
-    font-size: 13px;
   }
 }
 
@@ -724,7 +482,7 @@ kbd {
     font-size: 12px;
   }
   #loadout strong,
-  #loadout svg {
+  #loadout img {
     display: none;
   }
   #loadout b {
@@ -805,11 +563,6 @@ kbd {
   bottom: 2px;
   left: 10px;
   color: #107de2;
-}
-.order.active {
-  background: #456d79;
-  border-color: #ffc969;
-  color: var(--gold);
 }
 @media (max-width: 740px) {
   .deposit {
@@ -925,4 +678,53 @@ kbd {
 #sound[aria-pressed='true'] .off,
 #sound[aria-pressed='false'] .on {
   display: none;
+}
+
+.training {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  min-width: 50px;
+  padding: 1px 5px 5px;
+  background: #142b3bf2;
+  color: var(--milk);
+  text-align: center;
+  font: 700 14px var(--title);
+  border-radius: 2px;
+}
+.training:after {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  left: 3px;
+  right: 3px;
+  height: 3px;
+  background: linear-gradient(
+    to right,
+    var(--gold) var(--done),
+    #50687a var(--done)
+  );
+}
+#markers .ready {
+  color: #94ffdb;
+  text-shadow:
+    0 1px 3px #142b3b,
+    0 1px 5px #142b3b;
+}
+
+#markers .raised {
+  margin-top: -38px;
+}
+#markers.distant .training {
+  min-width: 26px;
+  padding: 0;
+  height: 5px;
+  background: #102333;
+  font-size: 0;
+}
+#markers.distant .training:after {
+  left: 1px;
+  right: 1px;
+  bottom: 1px;
 }

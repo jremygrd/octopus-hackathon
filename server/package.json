@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --test ../design/*.test.cjs src/*.test.ts"
+    "test": "node --test ../design/*.test.cjs src/*.test.ts ../client/tests/*.test.ts"
   },
   "dependencies": {
     "spacetimedb": "2.17.0"

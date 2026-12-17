@@ -94,7 +94,24 @@
       </aside>
       <section id="hud" hidden>
         <div id="top">
-          <div id="stock"></div>
+          <div id="stock" aria-label="Ressources et rythme de production">
+            <div
+              class="resource"
+              id="metal"
+              title="Métal livré au QG par seconde, moyenne sur les 10 dernières secondes observées"
+            >
+              <img alt="" /><label>Métal</label><b></b><output></output
+              ><canvas width="112" height="28" aria-hidden="true"></canvas>
+            </div>
+            <div
+              class="resource"
+              id="energy"
+              title="Production par seconde des installations opérationnelles"
+            >
+              <img alt="" /><label></label><b></b><output></output
+              ><canvas width="112" height="28" aria-hidden="true"></canvas>
+            </div>
+          </div>
           <div id="teams" class="trio"></div>
           <div id="timebar">
             <b id="clock"></b>
@@ -128,12 +145,40 @@
             </button>
           </div>
         </div>
+        <section id="production" aria-label="Production des unités" hidden>
+          <button
+            id="productionToggle"
+            aria-expanded="true"
+            aria-controls="productionList"
+          >
+            <i class="signal" aria-hidden="true"></i>
+            Production <span id="productionCount"></span>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m6 15 6-6 6 6" />
+            </svg>
+          </button>
+          <div id="productionList"></div>
+        </section>
         <div id="controls">
           <div id="pilot">
+            <div id="scanner"><img id="portrait" alt="" /></div>
             <label id="company"></label><strong id="action"></strong
             ><small id="health"></small>
+            <div id="integrity"><i></i></div>
           </div>
           <div id="orders"></div>
+          <section
+            id="queueDetail"
+            aria-label="File du bâtiment sélectionné"
+            hidden
+          >
+            <div>
+              <strong id="queueTitle"></strong><span id="queueTotal"></span>
+            </div>
+            <div id="cycle"><i></i></div>
+            <div id="throughput"><span></span><b></b></div>
+            <ol id="queueSlots"></ol>
+          </section>
           <div id="goal">
             <label>Détruis les QG adverses</label><strong id="hint"></strong
             ><small id="detail"></small>

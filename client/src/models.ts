@@ -439,3 +439,32 @@ export function planet(g: T.Group, m: Board, seed: number) {
   })
   bake(g)
 }
+
+// Même géométrie pour la scène et les vignettes du poste de commande.
+export function model(
+  g: T.Group,
+  team: number,
+  kind: string,
+  preview = false,
+): T.Group[] {
+  if (kind === 'hq') {
+    const fans = base(g, team, preview ? 1 : 0, false)
+    g.scale.setScalar(preview ? 1 : 0.82)
+    return fans
+  }
+  if (kind === 'worker') {
+    drone(g, team)
+    g.position.y = 2.4
+    g.scale.setScalar(team === 2 ? 1 : 1.3)
+  } else if (kind === 'scout' || kind === 'tank') {
+    truck(g, team, kind === 'tank')
+    g.scale.setScalar(kind === 'tank' ? 0.82 : 0.68)
+  } else if (kind === 'mine') {
+    rig(g)
+    bake(g)
+  } else if (kind === 'army') {
+    model(group(g, -4, 0, -2), team, 'tank')
+    model(group(g, 4, 0, 1), team, 'scout')
+  } else return structure(g, team, kind)
+  return []
+}
