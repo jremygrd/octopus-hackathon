@@ -1,5 +1,6 @@
+import { pilot } from './rushPilot'
 import * as T from 'three'
-import { group, model, truck } from './models'
+import { group, model } from './models'
 
 export type Portrait = (team: number, kind: string, paint?: number) => string
 
@@ -26,9 +27,13 @@ export function portraits(renderer: T.WebGLRenderer): Portrait {
     const saved = cache.get(key)
     if (saved) return saved
     const body = group(scene)
-    if (kind === 'tank' && paint !== undefined) truck(body, team, true, paint)
+    if (kind === 'pilot' && paint !== undefined) pilot(body, team, paint)
     else model(body, team, kind)
-    camera.position.set(-48, kind === 'worker' ? 74 : 48, 72)
+    camera.position.set(
+      -48,
+      kind === 'pilot' ? 22 : kind === 'worker' ? 74 : 48,
+      72,
+    )
     camera.lookAt(0, 0, 0)
     camera.updateMatrixWorld()
     body.updateWorldMatrix(true, true)

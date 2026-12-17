@@ -16,6 +16,7 @@
   "hp": 4,
   "respawn": 4,
   "shield": 2,
+  "survivalStartShield": 7,
   "dropLife": 35,
   "bulletSpeed": 105,
   "bulletLife": 1.6,

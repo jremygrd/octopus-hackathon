@@ -1,3 +1,4 @@
+import { t } from './i18n/index.ts'
 export function gameScreen(button: HTMLElement) {
   const touch = matchMedia('(pointer: coarse)')
   function sync() {
@@ -5,7 +6,7 @@ export function gameScreen(button: HTMLElement) {
     button.textContent = document.fullscreenElement ? '⤢' : '⛶'
     button.setAttribute(
       'aria-label',
-      document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran',
+      t(document.fullscreenElement ? 'rush.exitFullscreen' : 'rush.fullscreen'),
     )
   }
   async function enter() {

@@ -119,13 +119,14 @@ export function practice(
   size: number,
   name: string,
   random = Math.random,
+  skin = 0,
 ) {
   if (!config.sizes.includes(size))
     throw new RangeError('Invalid practice size')
   const game = race(random, siege)
-  enter(game, 'local', name.trim() || t('rush.botMe'), 2)
+  enter(game, 'local', name.trim() || t('rush.botMe'), skin)
   for (let i = 1; i < size; i++)
-    enter(game, 'bot' + i, t('rush.botName', { n: i }), 2)
+    enter(game, 'bot' + i, t('rush.botName', { n: i }), (i * 7) % 27)
   game.phase = 'live'
   const inputs = new Map<string, Drive>()
   function step(human: Drive) {

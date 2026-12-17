@@ -48,7 +48,7 @@ export function bake(g: T.Group) {
   g.clear().add(mesh)
   return g
 }
-function piece(
+export function piece(
   g: T.Group,
   geom: T.BufferGeometry,
   color: number,
@@ -62,7 +62,7 @@ function piece(
   g.add(mesh)
   return mesh
 }
-function box(
+export function box(
   g: T.Group,
   c: number,
   x: number,
@@ -74,7 +74,7 @@ function box(
 ) {
   return piece(g, new T.BoxGeometry(w, h, d), c, x, y, z)
 }
-function drum(
+export function drum(
   g: T.Group,
   c: number,
   x: number,
@@ -87,7 +87,13 @@ function drum(
 ) {
   return piece(g, new T.CylinderGeometry(top, r, h, n), c, x, y, z)
 }
-function beam(g: T.Group, c: number, a: number[], b: number[], r: number) {
+export function beam(
+  g: T.Group,
+  c: number,
+  a: number[],
+  b: number[],
+  r: number,
+) {
   const start = new T.Vector3().fromArray(a),
     end = new T.Vector3().fromArray(b)
   const mid = start.clone().lerp(end, 0.5),

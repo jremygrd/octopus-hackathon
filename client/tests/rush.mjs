@@ -13,6 +13,7 @@ const issues = []
 const url = process.env.SURGE_URL || 'http://127.0.0.1:5173/'
 const page = async (target = url) => {
   const p = await browser.newPage({
+    locale: 'fr-FR',
     hasTouch: target !== url,
     viewport: { width: 900, height: 660 },
   })
@@ -40,6 +41,9 @@ try {
   const b = await page(a.url())
   await b.setViewportSize({ width: 390, height: 844 })
   await b.fill('#nick', 'Louis')
+  await b.selectOption('#helmet', { index: 2 })
+  await b.selectOption('#armor', { index: 1 })
+  assert.equal(await b.evaluate(() => localStorage.rushSkin), '21')
   await b.click('#join')
   await a.waitForFunction(() =>
     document.querySelector('#count').textContent.startsWith('2'),
@@ -49,15 +53,25 @@ try {
   await b.waitForSelector('#move')
   await b.tap('#fire')
   if (siege) assert.equal(await b.textContent('#clock'), 'Roses')
-  await b.evaluate(async () => {
-    if (document.fullscreenElement) await document.exitFullscreen()
-  })
+  assert.equal(await b.textContent('#fire'), 'TIRER')
   const session = await b.context().newCDPSession(b)
   for (const viewport of [
     { width: 390, height: 844 },
     { width: 844, height: 390 },
   ]) {
-    await b.setViewportSize(viewport)
+    await session.send('Emulation.setDeviceMetricsOverride', {
+      ...viewport,
+      mobile: true,
+      deviceScaleFactor: 1,
+      screenOrientation:
+        viewport.width > viewport.height
+          ? { type: 'landscapePrimary', angle: 90 }
+          : { type: 'portraitPrimary', angle: 0 },
+    })
+    await b.waitForFunction(
+      (width) => window.innerWidth === width,
+      viewport.width,
+    )
     const points = await Promise.all(
       ['move', 'fire'].map(async (id, i) => {
         const box = await b.locator('#' + id).boundingBox()
@@ -74,16 +88,22 @@ try {
     points[0].x += 30
     points[1].y -= 30
     await touch('touchMove', points)
-    await b.waitForFunction(() =>
-      ['move', 'fire'].every((id) =>
-        document.getElementById(id).style.getPropertyValue('--x'),
-      ),
+    await b.waitForFunction(
+      () =>
+        document.querySelector('#move').style.getPropertyValue('--x') &&
+        document.querySelector('#fire').classList.contains('pressed'),
+    )
+    assert.equal(
+      await b
+        .locator('#fire')
+        .evaluate((el) => el.style.getPropertyValue('--x')),
+      '',
     )
     await touch('touchEnd', [])
-    await b.waitForFunction(() =>
-      ['move', 'fire'].every(
-        (id) => !document.getElementById(id).style.getPropertyValue('--x'),
-      ),
+    await b.waitForFunction(
+      () =>
+        !document.querySelector('#move').style.getPropertyValue('--x') &&
+        !document.querySelector('#fire').classList.contains('pressed'),
     )
   }
   console.log(

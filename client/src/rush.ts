@@ -1,5 +1,5 @@
 import { gameScreen } from './rushScreen'
-import { sides, perk, tint } from './rushColors'
+import { sides, perk, tint, paint } from './rushColors'
 import '@fontsource/barlow-condensed/latin-700.css'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource/barlow/latin-500.css'
@@ -15,8 +15,7 @@ import {
   ranking,
   safeRadius,
   polluted,
-  healingZone,
-  turbines,
+  stationAt,
   readyCells,
   armed,
   layout,
@@ -24,7 +23,7 @@ import {
   type Pilot,
 } from '../../server/src/rush'
 import { dist } from '../../server/src/navigation'
-import { field, relayColors, relayIcons } from './rushView'
+import { gunAngle, field, relayColors, relayIcons } from './rushView'
 import {
   applyTranslations,
   fromServer,
@@ -67,7 +66,11 @@ app.innerHTML = `
 <p id="detail"></p>
 <p data-i18n="rush.basics"></p>
 <p id="controls"></p></details>
-<label for="nick" data-i18n="rush.nick"></label><input id="nick" data-i18n-placeholder="rush.nickPlaceholder" maxlength="18">
+<div id="gear"><img id="avatar" data-i18n-alt="rush.preview"><div>
+<label><span data-i18n="rush.person"></span><select id="face"><option>Lina</option><option>Malik</option><option>Alba</option></select></label>
+<label><span data-i18n="rush.armor"></span><select id="armor"><option data-i18n="rush.scout"></option><option>Bastion</option><option>Jet</option></select></label>
+<label><span data-i18n="rush.helmet"></span><select id="helmet"><option data-i18n="rush.band"></option><option data-i18n="rush.visor"></option><option data-i18n="rush.fullHelmet"></option></select></label>
+</div></div><label for="nick" data-i18n="rush.nick"></label><input id="nick" data-i18n-placeholder="rush.nickPlaceholder" maxlength="18">
 <div id="training"><select id="size" data-i18n-aria-label="rush.size"></select><button id="bots" data-i18n="rush.playBots"></button></div>
 <button class="primary" id="create" disabled data-i18n="rush.create"></button>
 <div class="join"><input id="code" maxlength="5" data-i18n-placeholder="rush.codePlaceholder" data-i18n-aria-label="rush.code"><button id="join" disabled data-i18n="rush.join"></button></div>
@@ -83,18 +86,18 @@ app.innerHTML = `
 </div>
 </aside>
 <section id="race" hidden>
-<div id="bar"><strong id="clock"></strong><div><span id="unit"></span> <b id="score"></b><meter id="bank"></meter></div><div><span data-i18n="rush.battery"></span> <b id="charge"></b><meter id="battery"></meter></div>
+<div id="bar"><strong id="clock"></strong><div><span id="unit"></span> <b id="score"></b><meter id="bank"></meter></div><div><span id="resource"></span> <b id="charge"></b><meter id="battery"></meter></div>
 <button id="full" hidden>⛶</button><button id="pause" hidden data-i18n-aria-label="rush.pause">Ⅱ</button><button id="sound" aria-pressed="false" data-i18n-title="hud.soundOn">♫</button><button id="exit" data-i18n-aria-label="rush.leave">×</button></div>
-<div id="rotate" hidden data-i18n="rush.rotate"></div><div id="top"></div><div id="upgrades" hidden><div data-i18n="rush.relays"></div>${relayIcons.map((icon, i) => `<span style="color:${relayColors[i]}">${icon} <span data-i18n="rush.perk${i}"></span> <b id="progress${i}"></b><small data-i18n="rush.relayEffect${i}"></small></span>`).join('')}</div><div id="buff" hidden></div><div id="hint"><div id="goal"></div><span id="action"></span></div>
+<div id="top"></div><div id="upgrades" hidden><div data-i18n="rush.relays"></div>${relayIcons.map((icon, i) => `<span style="color:${relayColors[i]}">${icon} <span data-i18n="rush.perk${i}"></span> <b id="progress${i}"></b><small data-i18n="rush.relayEffect${i}"></small></span>`).join('')}</div><div id="buff" hidden></div><div id="hint"><div id="goal"></div><span id="action"></span></div>
 <div id="keys" data-i18n="rush.keys"></div>
-<div id="move" class="stick" data-i18n-aria-label="rush.moveStick">✥</div><div id="fire" class="stick" data-i18n-aria-label="rush.fireStick">◎</div>
+<div id="move" class="stick" data-i18n-aria-label="rush.moveStick">✥</div><button id="fire" class="stick" data-i18n-aria-label="rush.fireStick"><svg width="37" height="37" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="3"><circle cx="20" cy="20" r="13"/><path d="M20 0v12m0 16v12M0 20h12m16 0h12"/><circle cx="20" cy="20" r="2" fill="currentColor"/></svg><span data-i18n="rush.fireStick"></span></button>
 <button id="retry" hidden data-i18n="rush.retry"></button><div id="paused" hidden><span data-i18n="rush.pause"></span> · <button id="resume" data-i18n="rush.resume"></button> <button id="restart" data-i18n="rush.restart"></button></div>
 <div id="end" hidden><label data-i18n="rush.end"></label><h2 id="winner"></h2><ol id="results"></ol><button id="replay" hidden data-i18n="rush.replay"></button><button id="again" class="primary"></button></div>
 </section><output id="message" hidden></output>`
 const picker = languagePicker()
 picker.style.marginLeft = 'auto'
 $('connection').append(picker)
-const enterScreen = gameScreen($('full'), $('rotate'))
+const enterScreen = gameScreen($('full'))
 const briefing = objective($('race'))
 const goalText = (siege: boolean) =>
   t(siege ? 'rush.goalSiege' : 'rush.goalSolo')
@@ -104,10 +107,27 @@ const render = field(
   $('ground') as HTMLCanvasElement,
   $('tags') as HTMLCanvasElement,
 )
+let skin = Number(localStorage.rushSkin) || 0
+if (!Number.isInteger(skin) || skin < 0 || skin >= 27) skin = 0
+const gear = ['face', 'armor', 'helmet'].map((id) => $(id) as HTMLSelectElement)
+function preview() {
+  skin = gear.reduce((n, el, i) => n + el.selectedIndex * 3 ** i, 0)
+  localStorage.rushSkin = String(skin)
+  ;($('avatar') as HTMLImageElement).src = render.portrait(
+    skin,
+    'pilot',
+    paint[0],
+  )
+}
+gear.forEach((el, i) => {
+  el.selectedIndex = Math.floor(skin / 3 ** i) % 3
+  el.onchange = preview
+})
+preview()
 const sound = sounds()
 const demo = race(Math.random)
 for (let i = 0; i < 9; i++) {
-  enter(demo, String(i), t('rush.demoPilot'), 2)
+  enter(demo, String(i), t('rush.demoPilot'), (i * 7) % 27)
 }
 let owner = '',
   code = '',
@@ -265,7 +285,7 @@ async function join(create: boolean) {
     await conn.reducers.rushJoin({
       code: room,
       name,
-      team: 2,
+      team: skin,
       create,
       siege: demo.siege,
     })
@@ -332,7 +352,8 @@ function displayRace(m: Race) {
   if (me) {
     if (p.hp < me.hp) sound('boom')
     else if (p.cool > me.cool) sound('shot')
-    else if (p.load > me.load || p.hp > me.hp) sound('ore')
+    else if (p.load > me.load || p.hp > me.hp || p.solar > me.solar)
+      sound('ore')
   }
   if (m.phase === 'live' && (!me || match?.phase !== 'live')) {
     $('hint').hidden = false
@@ -394,22 +415,33 @@ function displayRace(m: Race) {
   }
   const order = ranking(m)
   $('unit').textContent = t(m.siege ? 'rush.hq' : 'rush.hp')
-  $('charge').parentElement!.hidden = !m.siege
-  $('charge').textContent = p.load + ' / ' + c.capacity
-  ;($('battery') as HTMLMeterElement).value = p.load / c.capacity
+  $('resource').textContent = t(m.siege ? 'rush.battery' : 'rush.shield')
+  $('charge').textContent = m.siege
+    ? p.load + ' / ' + c.capacity
+    : p.solar + ' / ' + c.solarCapacity
+  ;($('battery') as HTMLMeterElement).value = m.siege
+    ? p.load / c.capacity
+    : p.solar / c.solarCapacity
   $('race').classList.toggle('spectating', !m.siege && !!p.wait)
   $('retry').hidden = !(local && !m.siege && p.wait && m.phase === 'live')
   if (!m.siege) {
     const alive = m.pilots.filter((q) => !q.wait).length
     $('clock').textContent = t('rush.alive', { n: alive })
-    $('score').textContent = p.hp + ' / ' + (c.hp + c.capacity)
-    ;($('bank') as HTMLMeterElement).value = p.hp / (c.hp + c.capacity)
+    $('score').textContent = p.hp + ' / ' + c.hp
+    ;($('bank') as HTMLMeterElement).value = p.hp / c.hp
     $('top').textContent = t('rush.topSolo', { kills: p.kills, code })
     const margin = safeRadius(m) - Math.hypot(p.x, p.y)
-    const stations = turbines(m)
+    const stations = (m.sites ?? [])
       .filter((t) => !polluted(m, t))
       .sort((a, b) => dist(p, a) - dist(p, b))
-    const heal = stations[0]
+    const nearby = stationAt(m, p)
+    const heal =
+      nearby ??
+      (p.hp < c.hp ? stations.find((t) => t.kind === 'wind') : undefined) ??
+      (p.solar < c.solarCapacity
+        ? stations.find((t) => t.kind === 'solar')
+        : undefined)
+    const label = t(heal?.kind === 'wind' ? 'rush.targetTurbine' : 'rush.panel')
     const danger = margin < c.healRadius
     const destination = danger ? { x: 0, y: 0 } : heal
     const arrow = destination
@@ -427,22 +459,28 @@ function displayRace(m: Race) {
       ? t('rush.alive', { n: alive })
       : danger
         ? t('rush.pollution', { arrow })
-        : p.hp < c.hp && heal
-          ? healingZone(m, p)
-            ? t('rush.healing')
-            : t('rush.heading', {
+        : nearby
+          ? nearby.ready > m.tick
+            ? label +
+              ' · ' +
+              t('rush.seconds', {
+                n: Math.ceil((nearby.ready - m.tick) / c.hz),
+              })
+            : nearby.kind === 'wind'
+              ? p.hp < c.hp
+                ? t('rush.healing')
+                : t('rush.hpFull')
+              : p.solar < c.solarCapacity
+                ? t('rush.charging')
+                : t('rush.shieldFull')
+          : heal
+            ? t('rush.heading', {
                 arrow,
-                target: t('rush.targetTurbine'),
+                target: label,
                 distance: Math.round(dist(p, heal)),
               })
-          : m.tick < c.clearSeconds * c.hz
-            ? t('rush.tipSolo')
             : t('rush.stayInside')
   }
-  const available = [...readyCells(m), ...m.packs]
-  const nearest = (available.length ? available : m.nodes).reduce((a, b) =>
-    dist(p, a) < dist(p, b) ? a : b,
-  )
   if (m.siege && p.wait)
     $('action').textContent = t('rush.respawn', {
       seconds: Math.ceil(p.wait / c.hz),
@@ -454,6 +492,10 @@ function displayRace(m: Race) {
     hits: p.armor,
   })
   if (m.siege) {
+    const available = [...readyCells(m), ...m.packs]
+    const nearest = (available.length ? available : m.nodes).reduce((a, b) =>
+      dist(p, a) < dist(p, b) ? a : b,
+    )
     const ally = m.cores[p.side],
       enemy = m.cores[1 - p.side]
     const open = armed(m, p.side)
@@ -550,14 +592,16 @@ function playSolo() {
   code = 'IA'
   const name = input('nick').value.trim()
   if (name) localStorage.rushNick = name
-  local = practice(demo.siege, Number(size.value), name)
+  local = practice(demo.siege, Number(size.value), name, Math.random, skin)
   $('pause').hidden = $('replay').hidden = false
   $('again').textContent = t('rush.changeMode')
   $('end').hidden = $('paused').hidden = true
   paused = false
   $('pause').textContent = 'Ⅱ'
   me = undefined
-  aim = local.view().pilots[0].angle
+  resetPads.forEach((reset) => reset())
+  keys.clear()
+  firing = tap = false
   history.replaceState(
     null,
     '',
@@ -592,107 +636,84 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && local && !paused) pause()
 })
 
+let pivot: { x: number; y: number } | undefined
 let mouse: { x: number; y: number } | undefined
+function pointGun(e: PointerEvent) {
+  touchMode = false
+  mouse = { x: e.clientX, y: e.clientY }
+  if (pivot) aim = gunAngle(mouse, pivot)
+}
 onpointermove = (e) => {
-  if (active() && e.pointerType === 'mouse')
-    mouse = { x: e.clientX, y: e.clientY }
+  if (
+    active() &&
+    e.pointerType === 'mouse' &&
+    !$('fire').classList.contains('pressed')
+  ) {
+    pointGun(e)
+  }
 }
 $('arena').onpointerdown = (e) => {
-  if (active() && e.pointerType === 'mouse' && e.button === 0)
+  if (active() && e.pointerType === 'mouse' && e.button === 0) {
+    pointGun(e)
     firing = tap = true
+  }
 }
 onpointerup = (e) => {
-  if (e.pointerType === 'mouse') firing = false
+  if (e.pointerType === 'mouse' && !$('fire').classList.contains('pressed'))
+    firing = false
 }
-let aiming = false
-function quickAim(m: Race, p: Pilot) {
-  const targets = m.pilots.filter(
-    (q) =>
-      q !== p &&
-      !q.wait &&
-      !q.hidden &&
-      !q.shield &&
-      (!m.siege || q.side !== p.side),
-  )
-  const candidates =
-    m.siege && armed(m, p.side) ? [...targets, m.cores[1 - p.side]] : targets
-  const closest = candidates
-    .filter((q) => dist(p, q) <= c.bulletLife * c.bulletSpeed)
-    .sort((a, b) => dist(p, a) - dist(p, b))[0]
-  if (closest) aim = Math.atan2(closest.x - p.x, closest.y - p.y)
-}
+let touchMode = matchMedia('(pointer:coarse)').matches
 const resetPads: (() => void)[] = []
 for (const id of ['move', 'fire']) {
   const pad = $(id)
-  let pointer: number | undefined,
-    dragged = false
-  let cx = 0,
-    cy = 0,
-    radius = 0
+  pad.oncontextmenu = (e) => e.preventDefault()
+  let pointer: number | undefined
   function drag(e: PointerEvent) {
-    const dx = e.clientX - cx,
-      dy = e.clientY - cy
-    const length = Math.hypot(dx, dy)
-    const ratio = radius / Math.max(radius, length)
-    pad.style.setProperty('--x', dx * ratio + 'px')
-    pad.style.setProperty('--y', dy * ratio + 'px')
-    if (id === 'move') {
-      const r = length < 4 ? Infinity : Math.max(radius, length)
-      x = dx / r
-      y = dy / r
-    } else {
-      mouse = undefined
-      aiming = length > 9
-      if (aiming) {
-        dragged = true
-        aim = Math.atan2(dx, dy / 0.8)
-      }
-    }
+    if (id === 'fire') return
+    const b = pad.getBoundingClientRect()
+    const dx = e.clientX - b.left - b.width / 2,
+      dy = e.clientY - b.top - b.height / 2
+    const radius = b.width * 0.32,
+      length = Math.hypot(dx, dy)
+    const scale = length < 4 ? 0 : 1 / Math.max(radius, length)
+    x = dx * scale
+    y = dy * scale
+    if (x || y) heading = Math.atan2(x, y)
+    pad.style.setProperty('--x', x * radius + 'px')
+    pad.style.setProperty('--y', y * radius + 'px')
   }
   function reset() {
     pointer = undefined
-    pad.style.removeProperty('--x')
-    pad.style.removeProperty('--y')
-    if (id === 'move') x = y = 0
-    else aiming = false
+    if (id === 'fire') {
+      firing = false
+      pad.classList.remove('pressed')
+    } else {
+      x = y = 0
+      pad.style.removeProperty('--x')
+      pad.style.removeProperty('--y')
+    }
   }
   resetPads.push(reset)
   pad.onpointerdown = (e) => {
     if (!active() || pointer !== undefined) return
+    mouse = undefined
+    touchMode = true
     pointer = e.pointerId
     pad.setPointerCapture(pointer)
-    const b = pad.getBoundingClientRect()
-    radius = b.width * 0.32
-    cx = id === 'move' ? b.left + b.width / 2 : e.clientX
-    cy = id === 'move' ? b.top + b.height / 2 : e.clientY
-    dragged = false
-    drag(e)
+    if (id === 'fire') {
+      firing = tap = true
+      pad.classList.add('pressed')
+    } else drag(e)
   }
   pad.onpointermove = (e) => {
     if (pointer === e.pointerId) drag(e)
   }
-  pad.onpointerup = (e) => {
-    if (pointer !== e.pointerId) return
-    drag(e)
-    if (
-      id === 'fire' &&
-      active() &&
-      match &&
-      me &&
-      !me.wait &&
-      (!dragged || aiming)
-    ) {
-      if (!dragged) {
-        aim = heading
-        quickAim(match, me)
+  pad.onpointerup =
+    pad.onpointercancel =
+    pad.onlostpointercapture =
+      (e) => {
+        if (pointer === e.pointerId) reset()
       }
-      tap = true
-    }
-    reset()
-  }
-  pad.onpointercancel = pad.onlostpointercapture = (e) => {
-    if (pointer === e.pointerId) reset()
-  }
 }
 const pressed = (...codes: string[]) => Number(codes.some((k) => keys.has(k)))
 function movement() {
@@ -705,7 +726,7 @@ setInterval(() => {
   if (!active()) return
   const { dx, dy } = movement()
   const fire = firing || tap || keys.has('Space')
-  const angle = fire && (mouse || tap || firing) ? aim : heading
+  const angle = !touchMode && mouse ? aim : heading
   if (local) {
     local.step({ dx, dy, angle, fire })
     tap = false
@@ -726,9 +747,8 @@ setInterval(() => {
 }, 1000 / c.hz)
 function frame() {
   const { dx, dy } = movement()
-  const origin = render(match ?? demo, me, aim, dx, dy, aiming, heading)
-  if (mouse && origin)
-    aim = Math.atan2(mouse.x - origin.x, (mouse.y - origin.y) / 0.8)
+  pivot = render(match ?? demo, me, mouse, dx, dy, touchMode, heading)
+  if (mouse && pivot) aim = gunAngle(mouse, pivot)
   requestAnimationFrame(frame)
 }
 if (!invite && params.has('bots')) playSolo()

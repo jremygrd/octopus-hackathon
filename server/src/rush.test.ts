@@ -365,3 +365,14 @@ test('shooting from cover reveals the shooter without restoring their sight', ()
   Object.assign(a, a.home)
   assert.ok(!perspectiveRace(m, a.id)!.pilots[1].hidden)
 })
+
+test('all 27 outfits are cosmetic and keep automatic side assignment', () => {
+  const m = race(() => 0.4, true)
+  for (let i = 0; i < 27; i++) enter(m, String(i), 'Player', i)
+  for (const [i, p] of m.pilots.entries()) {
+    assert.equal(p.skin, i)
+    assert.equal(p.side, i % 2)
+    assert.equal(p.hp, c.hp)
+  }
+  assert.throws(() => enter(m, 'invalid', 'Invalid', 27))
+})

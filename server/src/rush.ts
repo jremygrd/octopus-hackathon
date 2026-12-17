@@ -9,7 +9,7 @@ export type Pilot = Point & {
   buff: number
   duration: number
   armor: number
-  team: number
+  skin: number
   home: Point
   angle: number
   hp: number
@@ -261,7 +261,9 @@ export function enter(m: Race, id: string, name: string, team: number) {
     m.pilots.length >= c.slots ||
     !name.trim() ||
     name.length > 18 ||
-    team > 2
+    !Number.isInteger(team) ||
+    team < 0 ||
+    team >= 27
   )
     throw Error('Salon complet, terminé ou indicatif invalide')
   m.pilots.push({
@@ -273,7 +275,7 @@ export function enter(m: Race, id: string, name: string, team: number) {
     home,
     id,
     name: name.trim(),
-    team,
+    skin: team,
     hp: c.hp,
     angle: 0,
     load: 0,
@@ -285,7 +287,7 @@ export function enter(m: Race, id: string, name: string, team: number) {
     cool: 0,
     wait: 0,
     revealed: 0,
-    shield: c.hz * c.shield,
+    shield: c.hz * (m.siege ? c.shield : c.survivalStartShield),
   })
   layout(m)
 }

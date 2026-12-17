@@ -1,8 +1,10 @@
+import { pilot } from './rushPilot'
+import { portraits } from './portraits'
 import { perkColors as perksColor, perkModels } from './rushPerks'
 import { paint, tint, perk } from './rushColors'
 import { t, type MessageKey } from './i18n/index.ts'
 import * as T from 'three'
-import { group, planet, base, truck, rotor, bake } from './models'
+import { group, planet, base, rotor, bake } from './models'
 import {
   c,
   polluted,
@@ -18,6 +20,10 @@ import {
 } from '../../server/src/rush'
 import { dist, type Point } from '../../server/src/navigation'
 
+// Ground depth is foreshortened by the orthographic camera's 480:360 tilt.
+export function gunAngle(cursor: Point, origin: Point) {
+  return Math.atan2(cursor.x - origin.x, (cursor.y - origin.y) / 0.8)
+}
 export const relayIcons = ['»', '◆', '✹']
 export const relayColors = ['#beff65', '#80eaff', '#ff9cdf']
 /** Effet d'un relais du Siège, dans la langue courante. */
@@ -107,6 +113,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   const pilots = new Map<
     string,
     {
+      rig: ReturnType<typeof pilot>
       hq: T.Group
       tank: T.Group
       fans: T.Group[]
@@ -383,13 +390,13 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     }
     ink.restore()
   }
-  return (
+  const render = (
     m: Race,
     me: Pilot | undefined,
-    aim: number,
+    cursor: Point | undefined,
     dx: number,
     dy: number,
-    aiming: boolean,
+    touchMode: boolean,
     heading: number,
   ) => {
     if (!canvas.clientWidth || !canvas.clientHeight) return
@@ -484,7 +491,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         body.scale.setScalar(0.53)
         if (m.siege) ring(hq, c.range, color)
         const vehicle = group(tank)
-        truck(vehicle, 2, true, color)
+        const rig = pilot(vehicle, p.skin ?? 0, color)
         vehicle.traverse((o) => {
           if (o instanceof T.Mesh) {
             o.material = o.material.clone()
@@ -495,7 +502,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         if (p === me) ring(tank, 8, 0xffffff)
         const fx = effects.map((template) => template.clone())
         tank.add(...fx)
-        pilots.set(p.id, (v = { hq, tank, fans, fx, trail: [] }))
+        pilots.set(p.id, (v = { hq, tank, fans, fx, trail: [], rig }))
       }
       v.fans.forEach((f) => (f.rotation.z = performance.now() / 450))
       v.hq.visible = m.siege && m.pilots.find((q) => q.side === p.side) === p
@@ -506,6 +513,8 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         live === p && m.phase === 'live' && !p.wait
           ? move(m, p, dx, dy, Math.min(1 / c.hz, (now - sample) / 1000))
           : p
+      const oldX = v.tank.position.x,
+        oldZ = v.tank.position.z
       v.tank.position.lerp(
         new T.Vector3(pos.x, 0, pos.y),
         snap ? 1 : 1 - Math.exp(-dt * (p === me ? 60 : 19)),
@@ -527,6 +536,14 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       v.tank.rotation.y +=
         Math.atan2(Math.sin(delta), Math.cos(delta)) *
         (snap || reduce ? 1 : 1 - Math.exp(-dt * 26))
+      const stride = Math.hypot(
+        v.tank.position.x - oldX,
+        v.tank.position.z - oldZ,
+      )
+      v.rig.animate(
+        reduce || snap ? 0 : stride,
+        reduce ? 0 : p.cool / (c.hz * c.reload),
+      )
       v.fx.forEach((effect, i) => {
         effect.visible =
           (p.buff === i && p.duration > 0) || (p.solar > 0 && i === 1)
@@ -611,7 +628,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         x: s.x + Math.sin(s.angle) * travel,
         y: s.y + Math.cos(s.angle) * travel,
       })),
-      6,
+      7.55,
     )
     drawPool(pack, readyCells(m), 1)
     drawPool(dropped, m.packs, 1)
@@ -659,6 +676,24 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       right: (span * w) / h / 2,
     })
     camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    const muzzleHeight = 7.55
+    const origin = live
+      ? pilots
+          .get(live.id)!
+          .tank.position.clone()
+          .setY(muzzleHeight)
+          .project(camera)
+      : null
+    const pivot = origin
+      ? { x: ((1 + origin.x) * w) / 2, y: ((1 - origin.y) * h) / 2 }
+      : undefined
+    const bearing = cursor && pivot ? gunAngle(cursor, pivot) : heading
+    if (live) {
+      const actor = pilots.get(live.id)!
+      actor.rig.torso.rotation.y = bearing - actor.tank.rotation.y
+      actor.fx[2].rotation.y = actor.rig.torso.rotation.y
+    }
     gl.render(scene, camera)
     if (!live) return
     const center = pilots.get(live.id)!.tank.position.clone().project(camera)
@@ -769,19 +804,41 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     }
     const cx = ((1 + center.x) * w) / 2,
       cy = ((1 - center.y) * h) / 2
-    if (aiming && !live.wait) {
+    if (pivot && (touchMode || cursor) && !live.wait) {
+      const scale = h / span
+      const length = cursor
+        ? Math.min(
+            c.bulletSpeed * c.bulletLife * scale,
+            Math.hypot(cursor.x - pivot.x, (cursor.y - pivot.y) / 0.8),
+          )
+        : 30 * scale
       ink.save()
-      ink.translate(cx, cy)
+      ink.translate(pivot.x, pivot.y)
       ink.scale(1, 0.8)
-      ink.rotate(-aim)
-      ink.strokeStyle = '#ffffffdf'
-      ink.lineWidth = 4
-      ink.setLineDash([10, 5])
+      ink.rotate(-bearing)
       ink.beginPath()
-      ink.moveTo(0, (12 * h) / span)
-      ink.lineTo(0, (c.bulletSpeed * c.bulletLife * h) / span)
+      ink.moveTo(0, 8.43 * scale)
+      ink.lineTo(0, Math.max(8.43 * scale, length))
+      ink.setLineDash([6, 5])
+      ink.lineWidth = 4
+      ink.strokeStyle = '#132738a0'
+      ink.stroke()
+      ink.lineWidth = 2
+      ink.strokeStyle = '#fff9cd'
       ink.stroke()
       ink.restore()
+      if (cursor) {
+        ink.save()
+        ink.beginPath()
+        ink.arc(cursor.x, cursor.y, 10, 0, Math.PI * 2)
+        ink.lineWidth = 4
+        ink.strokeStyle = '#132738c9'
+        ink.stroke()
+        ink.lineWidth = 2
+        ink.strokeStyle = live.ammo ? '#ffde68' : '#ff7167'
+        ink.stroke()
+        ink.restore()
+      }
     }
     if (fog > 0.01) {
       const radius = (c.bushSight * h) / span
@@ -853,7 +910,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
           }
         }
       }
-      ink.translate(0, -radius - 6)
+      ink.translate(0, -Math.max(radius, (12 * h) / span) - 6)
       ink.fillStyle = '#102838'
       ink.fillRect(-width / 2 - 1, -1, width + 2, 6)
       ink.fillStyle = '#fff0c8'
@@ -920,6 +977,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       ink.restore()
     }
     radar(m, live)
-    return { x: ((1 + center.x) * w) / 2, y: ((1 - center.y) * h) / 2 }
+    return pivot
   }
+  return Object.assign(render, { portrait: portraits(gl) })
 }

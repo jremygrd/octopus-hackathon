@@ -5,7 +5,10 @@ const browser = await chromium.launch({
   args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
 })
 try {
-  const page = await browser.newPage({ viewport: { width: 900, height: 660 } })
+  const page = await browser.newPage({
+    locale: 'fr-FR',
+    viewport: { width: 900, height: 660 },
+  })
   const errors = []
   page.on('pageerror', (e) => errors.push(e))
   const url = process.env.SURGE_URL || 'http://127.0.0.1:5173/'
@@ -14,13 +17,13 @@ try {
   await page.waitForSelector('.briefing')
   assert.match(
     await page.locator('.briefing strong').innerText(),
-    /dernier char/i,
+    /dernier en vie/i,
   )
   await page.waitForFunction(() =>
     document.querySelector('#clock').textContent.includes('en vie'),
   )
   await page.waitForSelector('#hint')
-  assert.match(await page.textContent('#goal'), /dernier char/i)
+  assert.match(await page.textContent('#goal'), /dernier en vie/i)
   await page.keyboard.press('Escape')
   await page.waitForSelector('#paused')
   await page.click('#restart')
