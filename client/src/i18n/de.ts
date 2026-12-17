@@ -300,6 +300,11 @@ export const de: Messages = {
   'rush.legendSiege': 'ϟ Belagerung　 /　 2 – 30 Piloten',
   'rush.teamsAuto': 'Team wird automatisch zugeteilt',
   'rush.rules': '{goal}. {instructions}',
+  'rush.watchDemo': 'Demo ansehen',
+  'rush.reloadTime': 'Nachladezeit',
+  'rush.dropDemo': 'Sammle die Akkus des besiegten Gegners',
+  'rush.buildDemo': 'Bau 5 s · Aktiv 20 s · Dann Ortswechsel',
+  'rush.bushDemo': 'Im Busch bleibst du bis zum Schuss versteckt',
   'rush.howTo': 'Wie spielt man?',
   'rush.basics':
     'Büsche verstecken dich und schränken deine Sicht ein. Boni erhöhen kurzzeitig Tempo, Panzerung oder Feuerrate.',

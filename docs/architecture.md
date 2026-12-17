@@ -104,7 +104,7 @@ The three central pads first release one battery each after five seconds. Each p
 
 ## Power Rush on phones
 
-Siege uses an original pink octopus and a blue jelly. The side determines the mascot. Survival uses automatically assigned human outfits and highlights the local player in blue and rivals in pink. Strategy keeps its company picker.
+Siege uses the same original eight-armed octopus in light blue and pink. The side determines its color. The optional lobby demo plays staged scenes in an isolated local match with the normal rules and renderer. Survival uses automatically assigned human outfits and highlights the local player in blue and rivals in pink. Strategy keeps its company picker.
 
 Open the deployed game, create a room and scan the QR with a second device. The QR, copy and share buttons use the same room URL. A localhost URL only works on the host computer. Touch controls track each thumb independently. The blue stick sets both movement and aim. Releasing it retains the last heading. Tap the pink fire button for one shot or hold to keep firing. Coarse pointers use a lower render resolution without dynamic shadows.
 

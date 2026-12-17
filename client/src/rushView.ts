@@ -102,6 +102,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     leaves.instanceMatrix.needsUpdate = true
     if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true
   }
+  const coreHealth: number[] = []
   const bursts: (Point & { at: number; kind: Pulse; color: string })[] = []
   let viewSpan = 0
   const gray = new T.MeshStandardMaterial({
@@ -123,6 +124,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       load: number
       hit: number
       trail: number
+      amount: number
       pickup: number
     }
   >()
@@ -417,6 +419,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     dy: number,
     touchMode: boolean,
     heading: number,
+    cinematic = false,
   ) => {
     if (!canvas.clientWidth || !canvas.clientHeight) return
     const now = performance.now(),
@@ -456,6 +459,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       for (const v of pilots.values()) scene.remove(v.hq, v.tank)
       pilots.clear()
       feedback.clear()
+      coreHealth.length = 0
       bursts.length = 0
       viewSpan = 0
       if (land) {
@@ -502,6 +506,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         load: p.load,
         hit: -1000,
         trail: p.hp,
+        amount: 0,
         pickup: -1000,
       }
       const color = tint[m.siege ? p.side : p === me ? 0 : 1]
@@ -525,7 +530,10 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
           state.hit = now
           emit('hit', state.hp > p.hp ? '#ff8b38' : solarColor)
         }
-        if (p.load > state.load || p.hp > state.hp) state.pickup = now
+        if (p.load > state.load || p.hp > state.hp) {
+          state.amount = p.load - state.load
+          state.pickup = now
+        }
         if (p.hp > state.hp) emit('heal', windColor)
         if (p.solar > state.solar) emit('shield', solarColor)
         if (p.duration > state.duration || p.load > state.load)
@@ -731,7 +739,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         ? Math.max(m.siege ? 156 : 124, ((w < 600 ? 145 : 190) * h) / w)
         : m.scale * Math.max(420, (540 * h) / w)
     const framed =
-      targetSpan *
+      (cinematic ? Math.max(92, (112 * h) / w) : targetSpan) *
       (1 +
         (reduce ? 0 : (0.22 * (m.countdown ?? 0)) / (c.hz * c.briefingSeconds)))
     viewSpan =
@@ -811,7 +819,18 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       ink.fillRect(-width / 2, 17, width * status.fraction, 4)
       ink.restore()
     }
-    m.cores.forEach((b, i) =>
+    m.cores.forEach((b, i) => {
+      if (coreHealth[i] !== undefined && b.hp !== coreHealth[i]) {
+        const healed = b.hp > coreHealth[i]
+        bursts.push({
+          x: b.x,
+          y: b.y,
+          at: now,
+          kind: healed ? 'heal' : b.hp ? 'hit' : 'ko',
+          color: healed ? windColor : tint[i],
+        })
+      }
+      coreHealth[i] = b.hp
       tag(
         b,
         32,
@@ -820,8 +839,8 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
           lock: armed(m, 1 - i) ? '' : '🔒',
         }),
         tint[i],
-      ),
-    )
+      )
+    })
     for (const site of m.sites ?? []) {
       if (polluted(m, site)) continue
       const left = Math.max(0, site.ready - m.tick)
@@ -1099,7 +1118,9 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         ink.globalAlpha = 1 - age
         ink.lineWidth = 3
         ink.strokeStyle = '#102838'
-        const pickup = m.siege ? t('rush.pack', { n: 1 }) : t('rush.plusHp')
+        const pickup = m.siege
+          ? t('rush.pack', { n: state.amount })
+          : t('rush.plusHp')
         ink.strokeText(pickup, 0, -28 - age * 18)
         ink.fillStyle = '#65ffda'
         ink.fillText(pickup, 0, -28 - age * 18)
@@ -1120,7 +1141,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       pulse(ink, b.kind, b.color, t, reduce)
       ink.restore()
     }
-    radar(m, live)
+    if (!cinematic) radar(m, live)
     return pivot
   }
   return render

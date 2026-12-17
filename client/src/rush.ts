@@ -1,3 +1,4 @@
+import { showcase } from './rushDemo'
 import { towerPaths, towerStatus, towerName } from './rushTowers'
 import { gameScreen } from './rushScreen'
 import { sides, perk, tint } from './rushColors'
@@ -65,7 +66,7 @@ app.innerHTML = `
 <h2 id="title"></h2>
 <p id="rules"></p>
 <p id="teams"></p>
-<details id="guide"><summary data-i18n="rush.howTo"></summary>
+<button id="watchDemo">▶　<span data-i18n="rush.watchDemo"></span></button><details id="guide"><summary data-i18n="rush.howTo"></summary>
 <p id="detail"></p>
 <p data-i18n="rush.basics"></p>
 <p id="controls"></p></details>
@@ -84,6 +85,7 @@ app.innerHTML = `
 <button class="link" id="back" data-i18n="rush.leave"></button>
 </div>
 </aside>
+<section id="cinema" hidden><button id="skipDemo" data-i18n="rush.leave"></button><div><small id="shotIndex"></small><strong id="caption"></strong><i id="timeline"></i></div></section>
 <section id="race" hidden>
 <div id="bar"><strong id="clock"></strong><div><span id="unit"></span> <b id="score"></b><meter id="bank"></meter></div><div><span id="resource"></span> <b id="charge"></b><meter id="battery"></meter><span id="cells" hidden aria-hidden="true">${'<i></i>'.repeat(c.capacity)}</span></div>
 <button id="full" hidden>⛶</button><button id="pause" hidden data-i18n-aria-label="rush.pause">Ⅱ</button><button id="sound" aria-pressed="false" data-i18n-title="hud.soundOn">♫</button><button id="exit" data-i18n-aria-label="rush.leave">×</button></div>
@@ -795,7 +797,59 @@ setInterval(() => {
     .catch(error)
   tap = false
 }, 1000 / c.hz)
+let movie: ReturnType<typeof showcase> | undefined
+let movieStart = 0
+function stopDemo() {
+  movie = undefined
+  $('cinema').hidden = true
+  $('lobby').hidden = false
+  app.classList.remove('racing')
+  $('watchDemo').focus({ preventScroll: true })
+}
+$('watchDemo').onclick = () => {
+  if (match) return
+  movie = showcase(demo.siege)
+  $('lobby').hidden = true
+  app.classList.add('racing')
+  $('cinema').hidden = false
+  $('skipDemo').focus()
+  movieStart = performance.now()
+}
+$('skipDemo').onclick = stopDemo
+document.addEventListener('keydown', (e) => {
+  if (movie && e.code === 'Escape') stopDemo()
+})
 function frame() {
+  if (movie) {
+    const shot = movie.sample((performance.now() - movieStart) / 1000)
+    if (shot && !match) {
+      const { m, p, index, count, progress, caption } = shot
+      if ($('caption').textContent !== caption) {
+        $('shotIndex').textContent =
+          t(m.siege ? 'rush.modeSiege' : 'rush.modeSolo') +
+          '   ·   ' +
+          (index + 1) +
+          ' / ' +
+          count
+        $('caption').textContent = caption
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+          $('cinema').animate(
+            [
+              { backgroundColor: '#10273799' },
+              { backgroundColor: 'transparent' },
+            ],
+            320,
+          )
+      }
+      $('timeline').style.transform = 'scaleX(' + progress + ')'
+      render(m, p, undefined, 0, 0, false, p.angle, true)
+      requestAnimationFrame(frame)
+      return
+    }
+    stopDemo()
+    if (match) displayRace(match)
+  }
+
   const { dx, dy } = movement()
   pivot = render(match ?? demo, me, mouse, dx, dy, touchMode, heading)
   if (mouse && pivot) aim = gunAngle(mouse, pivot)

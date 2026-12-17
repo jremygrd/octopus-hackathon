@@ -300,6 +300,11 @@ export const en: Messages = {
   'rush.legendSiege': 'ϟ Siege　 /　 2 – 30 pilots',
   'rush.teamsAuto': 'Team assigned automatically',
   'rush.rules': '{goal}. {instructions}',
+  'rush.watchDemo': 'Watch demo',
+  'rush.reloadTime': 'Reload time',
+  'rush.dropDemo': 'Pick up the defeated rival’s batteries',
+  'rush.buildDemo': 'Build 5 s · Active 20 s · Then relocate',
+  'rush.bushDemo': 'Bushes hide you until you fire',
   'rush.howTo': 'How to play?',
   'rush.basics':
     'Bushes hide you and cut your vision. Power-ups temporarily boost speed, armor or fire rate.',

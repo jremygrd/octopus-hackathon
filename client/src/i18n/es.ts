@@ -300,6 +300,11 @@ export const es: Messages = {
   'rush.legendSiege': 'ϟ Asedio　 /　 2 – 30 pilotos',
   'rush.teamsAuto': 'Equipo asignado automáticamente',
   'rush.rules': '{goal}. {instructions}',
+  'rush.watchDemo': 'Ver demo',
+  'rush.reloadTime': 'Recarga',
+  'rush.dropDemo': 'Recoge las baterías del rival eliminado',
+  'rush.buildDemo': 'Construcción 5 s · Activo 20 s · Luego se mueve',
+  'rush.bushDemo': 'El arbusto te oculta hasta que disparas',
   'rush.howTo': '¿Cómo se juega?',
   'rush.basics':
     'Los arbustos te ocultan y reducen tu visión. Los bonus mejoran temporalmente la velocidad, el blindaje o la cadencia.',

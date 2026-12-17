@@ -19,6 +19,11 @@ export const rushFr = {
   'rush.legendSiege': 'ϟ Siège　 /　 2 – 30 pilotes',
   'rush.teamsAuto': 'Équipe attribuée automatiquement',
   'rush.rules': '{goal}. {instructions}',
+  'rush.watchDemo': 'Voir la démo',
+  'rush.reloadTime': 'Recharge',
+  'rush.dropDemo': 'Récupère les batteries du rival éliminé',
+  'rush.buildDemo': 'Chantier 5 s · Actif 20 s · Puis ailleurs',
+  'rush.bushDemo': 'Le buisson te cache jusqu’au tir',
   'rush.howTo': 'Comment jouer ?',
   'rush.basics':
     'Les buissons te cachent et réduisent ta vision. Les bonus améliorent temporairement la vitesse, le blindage ou la cadence.',

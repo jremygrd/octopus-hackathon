@@ -300,6 +300,11 @@ export const it: Messages = {
   'rush.legendSiege': 'ϟ Assedio　 /　 2 – 30 piloti',
   'rush.teamsAuto': 'Squadra assegnata automaticamente',
   'rush.rules': '{goal}. {instructions}',
+  'rush.watchDemo': 'Guarda la demo',
+  'rush.reloadTime': 'Ricarica',
+  'rush.dropDemo': 'Raccogli le batterie del rivale eliminato',
+  'rush.buildDemo': 'Costruzione 5 s · Attivo 20 s · Poi si sposta',
+  'rush.bushDemo': 'Il cespuglio ti nasconde finché non spari',
   'rush.howTo': 'Come si gioca?',
   'rush.basics':
     'I cespugli ti nascondono e riducono la tua visuale. I bonus migliorano temporaneamente velocità, corazza o cadenza di tiro.',
