@@ -7,7 +7,7 @@
   width: min(550px, 94%);
   padding: 13px 20px 15px;
   text-align: center;
-  background: linear-gradient(115deg, #112636f7, #213e51f7);
+  background: var(--console-glass);
   color: var(--milk);
   pointer-events: none;
   clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);

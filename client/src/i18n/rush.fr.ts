@@ -22,6 +22,8 @@ export const rushFr = {
   'rush.watchDemo': 'Voir la démo',
   'rush.reloadTime': 'Recharge',
   'rush.dropDemo': 'Récupère les batteries du rival éliminé',
+  'rush.windDemo': 'Reste sous l’éolienne pour récupérer des PV',
+  'rush.sunDemo': 'Reste près du panneau pour charger ton bouclier',
   'rush.buildDemo': 'Chantier 5 s · Actif 20 s · Puis ailleurs',
   'rush.bushDemo': 'Le buisson te cache jusqu’au tir',
   'rush.howTo': 'Comment jouer ?',

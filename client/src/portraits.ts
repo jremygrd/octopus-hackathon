@@ -1,4 +1,4 @@
-import { pilot, mascot } from './rushPilot'
+import { mascot } from './rushPilot'
 import * as T from 'three'
 import { group, model } from './models'
 
@@ -28,11 +28,10 @@ export function portraits(renderer: T.WebGLRenderer): Portrait {
     if (saved) return saved
     const body = group(scene)
     if (kind === 'mascot' && paint !== undefined) mascot(body, team, paint)
-    else if (kind === 'pilot' && paint !== undefined) pilot(body, team, paint)
     else model(body, team, kind)
     camera.position.set(
       -48,
-      kind === 'pilot' ? 22 : kind === 'worker' ? 74 : 48,
+      kind === 'mascot' ? 22 : kind === 'worker' ? 74 : 48,
       72,
     )
     camera.lookAt(0, 0, 0)

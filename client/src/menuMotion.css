@@ -1,0 +1,243 @@
+/* Use the active theme for the radar, the energy streaks and the selection ring. */
+#launch .art {
+  isolation: isolate;
+  color: var(--accent);
+  overflow: hidden;
+}
+#launch .art::before,
+#launch .art::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+}
+#launch nav a:first-child .art::before {
+  width: 64%;
+  aspect-ratio: 1;
+  top: 50%;
+  left: 40%;
+  translate: -50% -50%;
+  border-radius: 50%;
+  border: 1px dashed currentColor;
+  background: conic-gradient(transparent 68%, currentColor 100%);
+  opacity: 0.32;
+}
+#launch nav a:first-child .art::after {
+  inset: 10% 12%;
+  border: 1px solid currentColor;
+  opacity: 0.46;
+  border-radius: 50%;
+  rotate: -12deg;
+}
+#launch .rush-link .art::before {
+  inset: 0;
+  background: repeating-linear-gradient(
+    -63deg,
+    transparent 0 23px,
+    currentColor 24px 26px,
+    transparent 27px 48px
+  );
+  opacity: 0.16;
+}
+#launch .rush-link .art::after {
+  width: 4%;
+  height: 57%;
+  left: 48%;
+  top: 20%;
+  background: currentColor;
+  clip-path: polygon(55% 0, 100% 0, 65% 42%, 100% 42%, 0 100%, 34% 55%, 0 55%);
+}
+#launch .rush-link .art img {
+  width: 50%;
+  height: 94%;
+  top: 3%;
+  left: 0;
+}
+#launch .rush-link .art img + img {
+  left: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #launch nav a,
+  #setup #choices button,
+  #setup #modes button {
+    animation: mode-in 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  #launch nav a + a,
+  #setup :is(#choices, #modes) button:nth-child(2) {
+    animation-delay: 75ms;
+  }
+  #setup #choices button:nth-child(3) {
+    animation-delay: 150ms;
+  }
+  #launch nav a:first-child .art::before {
+    animation: radar-turn 6s linear infinite;
+  }
+  #launch nav a:first-child .art img + img {
+    animation: worker-patrol 4s ease-in-out infinite alternate;
+  }
+  #launch .rush-link .art::before {
+    animation: speed-lines 2.5s linear infinite;
+  }
+  #launch .rush-link .art img {
+    animation: pilot-ready 1.65s ease-in-out infinite alternate;
+  }
+  #launch .rush-link .art img + img {
+    animation-delay: -0.95s;
+  }
+  #launch nav a:is(:hover, :focus-visible) .art img {
+    scale: 1.07;
+  }
+  #launch .art img,
+  #launch nav strong,
+  #setup :is(#modes, #choices) button {
+    transition:
+      scale 0.22s,
+      filter 0.22s,
+      background-color 0.22s,
+      color 0.22s;
+  }
+  #launch nav a:is(:hover, :focus-visible) strong,
+  #setup :is(#modes, #choices) button:is(:hover, :focus-visible) {
+    filter: brightness(1.13);
+    scale: 1.025;
+  }
+  #launch nav a:active,
+  #setup :is(#modes, #choices) button:active {
+    scale: 0.97;
+  }
+}
+@keyframes mode-in {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
+}
+@keyframes radar-turn {
+  to {
+    rotate: 1turn;
+  }
+}
+@keyframes worker-patrol {
+  from {
+    translate: -12% 0;
+  }
+  to {
+    translate: 9% -14%;
+  }
+}
+@keyframes speed-lines {
+  to {
+    background-position: 53.87px 0;
+  }
+}
+@keyframes pilot-ready {
+  from {
+    translate: 0 -3%;
+  }
+  to {
+    translate: 0 3%;
+  }
+}
+@media (min-width: 671px) and (max-height: 520px) {
+  #launch {
+    padding: 10px 4%;
+  }
+  #launch h1 {
+    font-size: 36px;
+  }
+  #launch > p {
+    margin: 4px 0 10px;
+    font-size: 14px;
+  }
+  #launch nav a {
+    padding: 12px;
+  }
+  #launch .art {
+    height: 20dvh;
+    margin-bottom: 8px;
+  }
+  #launch nav p {
+    font-size: 14px;
+    margin-bottom: 10px;
+  }
+  #launch h2 {
+    margin: 4px 0;
+    font-size: 22px;
+  }
+  #launch strong {
+    padding: 8px;
+  }
+}
+
+/* Keep the entire arena visible opposite the scrollable controls on short screens. */
+@media (min-width: 741px) and (max-height: 820px) {
+  #app:not(.racing) #field:has(#arena) {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+  }
+  #app:not(.racing) #arena {
+    inset: 15% 0;
+  }
+  #app:not(.racing) #legend {
+    padding: 6px 12px;
+    font-size: 14px;
+  }
+}
+#setup #modes button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding-inline: 6px;
+  text-wrap: balance;
+}
+#modes button::before {
+  content: '';
+  flex: 0 0 20px;
+  height: 20px;
+  background: currentColor;
+}
+#modes #solo::before {
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2.5' d='M12 0v6m0 12v6M0 12h6m12 0h6M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E")
+    center/contain no-repeat;
+}
+#modes #siege::before {
+  clip-path: polygon(
+    0 6%,
+    20% 6%,
+    20% 25%,
+    40% 25%,
+    40% 6%,
+    60% 6%,
+    60% 25%,
+    80% 25%,
+    80% 6%,
+    100% 6%,
+    100% 40%,
+    88% 50%,
+    93% 94%,
+    61% 94%,
+    61% 68%,
+    39% 68%,
+    39% 94%,
+    7% 94%,
+    12% 50%,
+    0 40%
+  );
+}
+@media (prefers-reduced-motion: no-preference) {
+  #modes button[aria-pressed='true']::before {
+    animation: mode-icon 0.42s ease-out;
+  }
+}
+@keyframes mode-icon {
+  from {
+    scale: 0.5;
+    rotate: -25deg;
+  }
+  65% {
+    scale: 1.18;
+    rotate: 6deg;
+  }
+}

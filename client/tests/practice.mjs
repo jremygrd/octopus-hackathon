@@ -28,6 +28,12 @@ try {
   await page.waitForSelector('#hint')
   assert.equal(await page.isVisible('#intro'), false)
   assert.match(await page.textContent('#goal'), /dernier en vie/i)
+  await page.keyboard.down('s')
+  await page.click('#ultimate')
+  await page.waitForFunction(
+    () => document.querySelector('#cost').textContent === '0/3',
+  )
+  await page.keyboard.up('s')
   await page.keyboard.press('Escape')
   await page.waitForSelector('#paused')
   await page.click('#restart')

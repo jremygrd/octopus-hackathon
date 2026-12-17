@@ -3,23 +3,23 @@
   --rail: 70px;
   --steel-face: linear-gradient(
     180deg,
-    #708995 0,
-    #334c5b 4px,
-    #233d50 9px,
-    #132533 52%,
-    #0a141e 96%,
-    #364e5c 100%
+    #a590de 0,
+    #544292 4px,
+    #34236d 9px,
+    var(--violet) 52%,
+    var(--ink) 96%,
+    #594592 100%
   );
   --glass:
     repeating-linear-gradient(#a2f5ff06 0 1px, transparent 1px 4px),
-    radial-gradient(ellipse at 50% 80%, #294b5d, #0c1a28 80%);
+    radial-gradient(ellipse at 50% 80%, #422d88, var(--ink) 80%);
   --edge: linear-gradient(
     130deg,
-    #d2e8ec,
-    #506876 29%,
-    #1c303c 58%,
-    #7d9ba4 87%,
-    #364854
+    #ede7ff,
+    #7760ad 29%,
+    #261653 58%,
+    #ab99e1 87%,
+    #574488
   );
   --cut: polygon(
     10px 0,
@@ -67,13 +67,13 @@
   align-items: flex-start;
   justify-content: space-between;
   background: linear-gradient(
-    #050f17 0 3px,
-    #637c8b 4px,
-    #152737 8px,
-    #203948 63%,
-    #0b1721 90%,
-    #627682 91%,
-    #111d26 94%,
+    #08001e 0 3px,
+    var(--line) 4px,
+    var(--violet) 8px,
+    #382470 63%,
+    var(--ink) 90%,
+    var(--line) 91%,
+    #120631 94%,
     transparent 95%
   );
   filter: drop-shadow(0 4px 4px #0005);
@@ -111,7 +111,7 @@
   align-items: center;
   min-width: 176px;
   padding: 4px 10px 4px 3px;
-  background: linear-gradient(110deg, #223646, #09131c 60%, #122534);
+  background: linear-gradient(110deg, #352265, #0d0027 60%, var(--violet));
   border: 1px solid #080f15;
   box-shadow:
     inset 0 2px 5px #020913d9,
@@ -164,8 +164,8 @@
   clip-path: var(--cut);
   background: linear-gradient(
     175deg,
-    color-mix(in srgb, var(--team) 24%, #10212c),
-    #081622 75%
+    color-mix(in srgb, var(--team) 24%, var(--violet)),
+    var(--ink) 75%
   );
   border-top: 2px solid var(--team);
 }
@@ -177,7 +177,7 @@
   background: linear-gradient(
     to right,
     var(--team) var(--remaining),
-    #354653 var(--remaining)
+    #44356e var(--remaining)
   );
   mask: repeating-linear-gradient(90deg, black 0 8px, transparent 8px 10px);
 }
@@ -206,10 +206,10 @@
   box-shadow:
     inset 0 1px 1px #bdeaff80,
     0 1px #557483;
-  background: linear-gradient(#3f5967, #14242f);
+  background: linear-gradient(var(--steel), var(--violet));
 }
 #timebar button:hover {
-  background: #436477;
+  background: var(--electric);
 }
 #timebar #sound[aria-pressed='true'] {
   color: var(--gold);
@@ -269,7 +269,7 @@
       #14212d 2px,
       transparent 3px
     ),
-    linear-gradient(110deg, #182f40, #0a1722);
+    var(--console-glass);
   border: 1px solid #09151f;
   box-shadow:
     inset 0 3px 10px #040f19aa,
@@ -376,7 +376,7 @@
   gap: 7px;
   padding: 2px 15px 15px;
   clip-path: var(--cut);
-  background: linear-gradient(120deg, #1a3446f7, #091824f7);
+  background: var(--console-glass);
   border-top: 2px solid var(--signal);
   box-shadow:
     inset 0 0 0 1px #8db4c575,
@@ -500,10 +500,10 @@
   inset: 2px;
   z-index: -1;
   clip-path: var(--cut);
-  background: linear-gradient(transparent 58%, #0a1826 64%), var(--glass);
+  background: linear-gradient(transparent 58%, var(--ink) 64%), var(--glass);
   box-shadow:
     inset 0 1px 0 #071321,
-    inset 0 -3px 0 #325368;
+    inset 0 -3px 0 var(--steel);
 }
 #hud .order:hover:not([aria-disabled='true']),
 #hud .order.active {
@@ -513,11 +513,11 @@
 .order:hover:not([aria-disabled='true']):before,
 .order.active:before {
   background:
-    linear-gradient(transparent 55%, #143644 65%),
+    linear-gradient(transparent 55%, #311b72 65%),
     radial-gradient(
       ellipse at 50% 65%,
-      color-mix(in srgb, var(--team) 55%, #163442),
-      #132738
+      color-mix(in srgb, var(--team) 55%, var(--steel)),
+      var(--violet)
     );
 }
 .order img {
@@ -581,11 +581,11 @@
     0 3px 12px #0006;
 }
 #minimap {
-  background: radial-gradient(#253f50, #071522);
+  background: var(--glass);
   border: 1px solid #587b8c;
 }
 #home {
-  background: linear-gradient(#415d6b, #132838);
+  background: linear-gradient(var(--steel), var(--violet));
 }
 /* Suivi global et file du bâtiment actif */
 #production {
@@ -606,7 +606,7 @@
   gap: 8px;
   font-size: 15px;
   letter-spacing: 0.08em;
-  background: linear-gradient(#3e596b, #203443);
+  background: linear-gradient(#634bb4, var(--steel));
   clip-path: var(--cut);
   padding: 6px 11px;
 }
@@ -649,14 +649,14 @@
   padding: 8px 12px 8px 8px;
   border-top: 1px solid #536e7c;
   border-left: 3px solid transparent;
-  background: linear-gradient(120deg, #1d3748, #081521);
+  background: var(--panel);
   text-align: left;
   font-size: 13px;
 }
 #hud .productionRow[aria-pressed='true'],
 #hud .productionRow:hover {
   border-left-color: var(--team);
-  background: linear-gradient(125deg, #2c5064, #132530);
+  background: linear-gradient(125deg, var(--steel), var(--violet));
 }
 .productionRow img {
   grid-row: span 2;
@@ -820,7 +820,7 @@
   #top {
     height: auto;
     flex-wrap: wrap;
-    background: linear-gradient(#1b3544, #0a1a29);
+    background: var(--panel);
   }
   #stock,
   #timebar {
@@ -1173,7 +1173,7 @@
   width: 240px;
   padding: 8px 12px;
   color: #e9f4f9;
-  background: linear-gradient(115deg, #203b4bf7, #091824f7);
+  background: var(--console-glass);
   border-left: 3px solid var(--team, var(--gold));
   box-shadow:
     inset 0 1px #98bdd078,
@@ -1208,14 +1208,14 @@
   font-size: 15px;
   padding: 6px 8px;
   min-height: 34px;
-  background: linear-gradient(#405568, #1a2e3c);
+  background: linear-gradient(var(--steel), var(--violet));
 }
 #lobbySettings + #learn {
   margin-left: 0;
 }
 #lobbySettings:hover,
 #learn:hover {
-  background: #47677a;
+  background: var(--electric);
 }
 #lobby:has(#setup[hidden]) #learn {
   display: none;
@@ -1275,7 +1275,7 @@
   max-height: 94dvh;
 }
 #hud dialog::backdrop {
-  background: #061625a8;
+  background: #100030a8;
   backdrop-filter: blur(3px);
 }
 #hud dialog h2 {
@@ -1311,7 +1311,7 @@
 }
 #hud dialog button,
 #hud #chooseBuilder {
-  background: linear-gradient(#3f5967, #14242f);
+  background: linear-gradient(var(--steel), var(--violet));
   border: 1px solid #607c88;
   clip-path: var(--cut);
 }
@@ -1402,7 +1402,7 @@
   pointer-events: auto;
   z-index: 6;
   width: min(262px, 94vw);
-  background: linear-gradient(130deg, #283f4e, #071725);
+  background: var(--panel);
   border: 1px solid #cfa660;
   border-left: 3px solid var(--gold);
   padding: 12px;
@@ -1450,7 +1450,7 @@
   white-space: nowrap;
   font: 700 15px var(--title);
   padding: 5px 10px;
-  background: #102333f7;
+  background: #100030f7;
   border: 1px solid currentColor;
   clip-path: var(--cut);
 }
@@ -1594,7 +1594,7 @@
   padding: 4px 10px 4px 6px;
   font: 700 14px var(--title);
   color: var(--team);
-  background: #102333e8;
+  background: #100030e8;
   border: 1px solid var(--team);
   clip-path: var(--cut);
   cursor: pointer;
@@ -1610,7 +1610,7 @@
 }
 #markers .beacon:hover,
 #markers .beacon:focus-visible {
-  background: #1b3a52;
+  background: var(--steel);
   outline: none;
 }
 

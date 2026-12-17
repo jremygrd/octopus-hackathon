@@ -247,7 +247,7 @@ export const es: Messages = {
   'action.mine': 'Minar',
   'action.move': 'Moverse',
 
-  // Unités et factions. EDF, Total et Octopus sont des noms propres : ils ne se traduisent pas.
+  // Unités et factions. PDF, TATOL et Octopus sont des noms propres : ils ne se traduisent pas.
   'unit.hq': 'CG',
   'unit.factory': 'Fábrica',
   'unit.scout': 'Explorador',
@@ -433,6 +433,8 @@ export const es: Messages = {
   'rush.watchDemo': 'Ver demo',
   'rush.reloadTime': 'Recarga',
   'rush.dropDemo': 'Recoge las baterías del rival eliminado',
+  'rush.windDemo': 'Quédate bajo la turbina para curarte',
+  'rush.sunDemo': 'Acércate al panel para cargar tu escudo',
   'rush.buildDemo': 'Construcción 5 s · Activo 20 s · Luego se mueve',
   'rush.bushDemo': 'El arbusto te oculta hasta que disparas',
   'rush.howTo': '¿Cómo se juega?',

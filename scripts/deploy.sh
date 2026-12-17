@@ -32,10 +32,10 @@ docker buildx bake -f docker-compose.yml --set '*.platform=linux/amd64' --push
 
 echo "→ Roll out $BRANCH → $project on $instance (:$web_port)"
 compose_b64="$(base64 < docker-compose.yml | tr -d '\n')"
-# On the shared host, reclaim only this preview's superseded local image
+# On the shared host, reclaim only superseded branch-specific local image
 # cache before pulling. Keep two successful releases for immediate rollback.
 old_tags=""
-if [[ "$BRANCH" == surge-jeremy && -n "${GITHUB_REPOSITORY:-}" ]]; then
+if [[ ( "$BRANCH" == main || "$BRANCH" == surge-jeremy ) && -n "${GITHUB_REPOSITORY:-}" ]]; then
   old_tags="$(curl -fsS --max-time 10 \
     "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?branch=$BRANCH&status=success&per_page=12" |
     python3 -I -c '
@@ -53,7 +53,7 @@ compose, registry, host, tag, region, project, web_port, stdb_port, old_tags = s
 dc = f"docker compose -p {project}"
 print(json.dumps({"commands": [
   "set -eu",
-  *[f"docker image rm {registry}/{service}:{old} >/dev/null 2>&1 || true"
+  *[f"if [ -z \"$(docker ps -aq --filter ancestor={registry}/{service}:{old} || echo unknown)\" ]; then docker image rm {registry}/{service}:{old} >/dev/null 2>&1 || true; fi"
     for old in old_tags.split() for service in ("web", "publisher", "spacetimedb")],
   f"mkdir -p /opt/{project} && cd /opt/{project}",
   f"echo {compose} | base64 -d > docker-compose.yml",

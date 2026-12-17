@@ -3,40 +3,28 @@ import assert from 'node:assert/strict'
 import { showcase } from '../src/rushDemo.ts'
 import { armed, c } from '../../server/src/rush.ts'
 
-test('Siege film collects cells, activates the right towers and breaks the enemy HQ', () => {
+test('Siege opens on the HQ, powers the towers and wins in ten seconds', () => {
   const film = showcase(true)
-  const { m, p } = film.sample(3.4)!
-  assert.equal(p.load, 2)
-  film.sample(6.9)
+  assert.match(film.sample(0)!.caption, /QG adverse/)
+  assert.equal(film.sample(3.95)!.p.load, 2)
+  const { m, p } = film.sample(5.95)!
   assert.equal(m.relays[0].energy, 2)
-  assert.equal(armed(m, p.side), false)
-  film.sample(10.4)
   assert.equal(m.cores[p.side].hp, c.coreHp + 2)
-  assert.equal(armed(m, p.side), true)
-  film.sample(13.9)
-  assert.equal(m.relays[2].energy, 2)
-  film.sample(17.4)
-  assert.equal(p.load, 2)
-  assert.equal(p.kills, 1)
-  film.sample(20.9)
-  assert.equal(m.cores[1].hp, 0)
-  assert.equal(film.sample(21), undefined)
+  assert.ok(armed(m, p.side))
+  assert.equal(film.sample(7.95)!.m.relays[2].energy, 2)
+  assert.equal(film.sample(9.95)!.m.cores[1].hp, 0)
+  assert.equal(film.sample(10), undefined)
 })
-test('Survival film shows construction, healing, solar shields and site rotation', () => {
+test('Survival starts with the goal, shows both sites and interpolates movement', () => {
   const film = showcase(false)
-  const { m, p } = film.sample(1)!
-  assert.ok(m.sites[0].ready > m.tick)
-  film.sample(3.5)
-  assert.equal(p.hp, c.survivalHp - 1)
-  film.sample(6.9)
-  assert.equal(p.hp, c.survivalHp)
-  film.sample(10.4)
-  assert.equal(p.solar, 1)
-  const original = m.sites
-  film.sample(20)
-  assert.notEqual(m.sites, original)
-  assert.ok(m.sites[0].ready > m.tick)
-  film.sample(24.4)
-  assert.equal(m.phase, 'done')
-  assert.ok(!p.wait)
+  assert.match(film.sample(0)!.caption, /dernier en vie/i)
+  const a = film.sample(2)!,
+    b = film.sample(2.01)!
+  assert.equal(a.m.sites.length, 2)
+  assert.equal(a.p.hp, c.survivalHp - 1)
+  assert.ok(b.p.x > a.p.x && b.p.x - a.p.x < 1)
+  assert.equal(film.sample(3.95)!.p.hp, c.survivalHp)
+  assert.equal(film.sample(5.95)!.p.solar, 1)
+  assert.equal(film.sample(9.95)!.p.kills, 1)
+  assert.equal(film.sample(10), undefined)
 })

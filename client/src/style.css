@@ -1,14 +1,24 @@
 :root {
-  --ink: #152b3b;
-  --steel: #294355;
-  --milk: #fff3db;
+  color-scheme: dark;
+  --ink: #100030;
+  --violet: #180048;
+  --electric: #573FFC;
+  --pink: #F050F8;
+  --steel: #443386;
+  --line: #7564b4;
+  --milk: #faf8ff;
+  --muted: #c4bbee;
+  --panel:
+    repeating-linear-gradient(120deg, #daceff04 0 1px, transparent 1px 5px),
+    linear-gradient(145deg, #33206a, var(--violet) 52%, var(--ink));
+  --console-glass: linear-gradient(115deg, #301c62f7, #100030f7);
   --gold: #ffca68;
   --title: 'Barlow Condensed', sans-serif;
   font:
     500 16px Barlow,
     sans-serif;
-  color: var(--ink);
-  background: #efe3c9;
+  color: var(--milk);
+  background: var(--ink);
 }
 * {
   box-sizing: border-box;
@@ -45,7 +55,7 @@ h2 {
   letter-spacing: 0.035em;
 }
 button {
-  background: #324e60;
+  background: var(--steel);
   cursor: pointer;
   padding: 9px 14px;
   transition:
@@ -53,7 +63,7 @@ button {
     background-color 0.12s;
 }
 button:enabled:hover {
-  background: #446477;
+  background: #5c48aa;
 }
 button:active {
   scale: 0.96;
@@ -79,12 +89,20 @@ input:focus-visible {
 #app {
   display: flex;
   min-height: 100dvh;
-  background: radial-gradient(
-    ellipse at 38% 42%,
-    #fff8e9,
-    #efe5ce 65%,
-    #dacba9
-  );
+  background: var(--ink);
+}
+/* Static orbital contours and fine star dust behind the transparent 3D canvas. */
+#field,
+#launch {
+  background:
+    radial-gradient(1px 1px at 16% 28%, #eee8ff99, transparent) 0 0 / 113px 151px,
+    radial-gradient(1.5px 1.5px at 78% 63%, #c1bdff91, transparent) 0 0 / 193px 137px,
+    radial-gradient(1px 1px at 33% 79%, #efeaff77, transparent) 0 0 / 71px 83px,
+    repeating-radial-gradient(ellipse 66% 52% at 50% 49%,
+      transparent 0 calc(17% - 1px), #baaaff0c 17%, transparent calc(17% + 1px)),
+    radial-gradient(ellipse at 50% 49%, var(--electric), transparent 67%),
+    radial-gradient(ellipse at 100% 100%, #f050f81a, transparent 47%),
+    linear-gradient(155deg, var(--ink), var(--violet) 56%, var(--ink));
 }
 #field {
   flex: 1;
@@ -109,19 +127,20 @@ h1 {
   transform: skewX(-6deg);
 }
 h1 span {
-  color: #ef662e;
+  color: var(--pink);
+  text-shadow: 0 0 0.32em #f050f84a;
 }
 #brand {
-  border-left: 2px solid #bfb49a;
+  border-left: 2px solid var(--line);
   padding-left: 16px;
   max-width: 160px;
-  color: #625744;
+  color: var(--muted);
   font-size: 16px;
   letter-spacing: 0.12em;
 }
 #sector {
   font: 700 14px var(--title);
-  color: #756349;
+  color: #b8aaff;
   letter-spacing: 0.08em;
 }
 #loadout {
@@ -129,7 +148,7 @@ h1 span {
   bottom: 2.5%;
   left: 3%;
   right: 3%;
-  background: var(--ink);
+  background: var(--console-glass);
   color: var(--milk);
   display: flex;
   align-items: center;
@@ -145,7 +164,7 @@ h1 span {
 }
 #loadout small {
   display: block;
-  color: #a6c0cd;
+  color: var(--muted);
   font-size: 14px;
   margin-top: 3px;
 }
@@ -192,14 +211,15 @@ canvas {
   touch-action: manipulation;
 }
 #lobby {
-  background: linear-gradient(145deg, #213c4d, #122635 68%);
+  background: var(--panel);
   color: var(--milk);
   width: clamp(355px, 30vw, 475px);
   position: relative;
   padding: 26px clamp(26px, 3vw, 54px);
   box-shadow:
-    -6px 0 #507084,
-    -10px 0 var(--ink);
+    -1px 0 #a69aff80,
+    -3px 0 var(--electric),
+    -16px 0 42px #08002166;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -207,7 +227,7 @@ canvas {
 }
 #connection,
 label {
-  color: #abbdc4;
+  color: var(--muted);
   font-size: 14px;
   letter-spacing: 0.13em;
   display: block;
@@ -234,7 +254,7 @@ h2 {
   letter-spacing: 0.01em;
 }
 p {
-  color: #c3d1d6;
+  color: #dfdaf7;
   font-size: 15px;
   line-height: 1.45;
 }
@@ -246,10 +266,10 @@ p {
   margin: 24px auto 16px;
   padding: 10px;
   border-radius: 50%;
-  background: repeating-conic-gradient(#dbbc86 0deg 1deg, #253949 1deg 10deg);
+  background: repeating-conic-gradient(#dbbc86 0deg 1deg, #32225f 1deg 10deg);
   box-shadow:
-    0 0 0 4px #0e202e,
-    0 0 0 6px #8e8165,
+    0 0 0 4px var(--ink),
+    0 0 0 6px #8f79c7,
     0 12px 26px #0005;
 }
 #wheel {
@@ -257,11 +277,11 @@ p {
   background: conic-gradient(
     from -60deg,
     #226db3 0deg 118deg,
-    #142738 118deg 120deg,
+    var(--ink) 118deg 120deg,
     #c34624 120deg 238deg,
-    #142738 238deg 240deg,
+    var(--ink) 238deg 240deg,
     #c02977 240deg 358deg,
-    #142738 358deg
+    var(--ink) 358deg
   );
   position: relative;
   border-radius: 50%;
@@ -294,7 +314,7 @@ p {
   font: bold 29px var(--title);
   border: 4px solid #ffd78b;
   border-radius: 50%;
-  background: #172a38;
+  background: var(--violet);
   color: var(--gold);
 }
 .needle {
@@ -319,15 +339,15 @@ p {
   color: var(--team);
   padding: 8px 4px;
   border-bottom: 3px solid var(--team);
-  background: #0d202f;
+  background: var(--ink);
 }
 #choices button[aria-pressed='true'] {
-  color: #102433;
+  color: var(--ink);
   background: var(--team);
 }
 .link {
   background: none;
-  color: #b9d1d9;
+  color: var(--muted);
   display: block;
   width: 100%;
   font-size: 16px;
@@ -338,13 +358,13 @@ p {
 }
 input {
   padding: 10px 12px;
-  background: #102433;
-  border: 1px solid #527184;
+  background: var(--ink);
+  border: 1px solid var(--line);
   width: 100%;
   min-width: 0;
 }
 input::placeholder {
-  color: #91a9b5;
+  color: #aaa1d6;
 }
 #nick,
 #code {
@@ -357,7 +377,7 @@ input::placeholder {
   margin: 0;
 }
 .primary {
-  color: #172938;
+  color: var(--ink);
   background: var(--gold);
   min-height: 50px;
   width: 100%;
@@ -384,7 +404,7 @@ input::placeholder {
 }
 .seat {
   border-left: 4px solid var(--team);
-  background: #102433;
+  background: var(--ink);
   padding: 16px 10px;
   display: flex;
   align-items: center;
@@ -434,7 +454,7 @@ input::placeholder {
   }
   #lobby {
     width: 100%;
-    box-shadow: 0 -4px #507084;
+    box-shadow: 0 -4px var(--electric);
     padding: 22px;
     gap: 16px;
     align-items: center;
@@ -516,9 +536,9 @@ input::placeholder {
   background: linear-gradient(
     to right,
     var(--team) var(--health),
-    #152b3b var(--health)
+    var(--ink) var(--health)
   );
-  border: 1px solid #142738;
+  border: 1px solid var(--ink);
 }
 .entity[data-kind='hq'] i {
   width: 58px;
@@ -532,7 +552,7 @@ input::placeholder {
 }
 .deposit {
   color: #ffdc89;
-  background: #172b3de8;
+  background: #180048e8;
   border: 1px solid #ffdc89;
   padding: 1px 5px;
   font: 700 13px var(--title);
@@ -599,8 +619,8 @@ input::placeholder {
   bottom: 10px;
   right: 12px;
   width: clamp(128px, 13vw, 208px);
-  background: #142b3bf5;
-  border: 2px solid #78a1b4;
+  background: #100030f5;
+  border: 2px solid var(--line);
   box-shadow: 0 3px 12px #243d5033;
   clip-path: polygon(15px 0, 100% 0, 100% 100%, 0 100%, 0 15px);
 }
@@ -688,7 +708,7 @@ input::placeholder {
   white-space: nowrap;
   min-width: 50px;
   padding: 1px 5px 5px;
-  background: #142b3bf2;
+  background: #180048f2;
   color: var(--milk);
   text-align: center;
   font: 700 14px var(--title);
@@ -721,7 +741,7 @@ input::placeholder {
   min-width: 26px;
   padding: 0;
   height: 5px;
-  background: #102333;
+  background: var(--ink);
   font-size: 0;
 }
 #markers.distant .training:after {
@@ -736,7 +756,7 @@ input::placeholder {
   text-transform:uppercase;
   text-decoration:none;
   padding:10px 0;
-  border-block:1px solid #527184;
+  border-block:1px solid var(--line);
   margin-bottom:16px;
 }
 .rush-link:hover {color:white}

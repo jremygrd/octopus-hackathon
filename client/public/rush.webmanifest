@@ -3,6 +3,6 @@
   "short_name": "Power Rush",
   "start_url": "/?rush",
   "display": "fullscreen",
-  "background_color": "#172936",
-  "theme_color": "#172936"
+  "background_color": "#100030",
+  "theme_color": "#100030"
 }

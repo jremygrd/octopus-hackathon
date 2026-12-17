@@ -1,3 +1,4 @@
+import { preview } from './rushPreview'
 import { showcase } from './rushDemo'
 import { towerPaths, towerStatus, towerName } from './rushTowers'
 import { gameScreen } from './rushScreen'
@@ -7,6 +8,7 @@ import '@fontsource/barlow-condensed/latin-800-italic.css'
 import '@fontsource/barlow/latin-500.css'
 import './style.css'
 import './rush.css'
+import './menuMotion.css'
 import './objective.css'
 import QR from 'qrcode'
 import { DbConnection, tables } from './module_bindings'
@@ -111,7 +113,7 @@ const render = field(
 )
 const sound = sounds()
 const demo = race(Math.random)
-for (let i = 0; i < 9; i++) {
+for (let i = 0; i < 8; i++) {
   enter(demo, String(i), t('rush.demoPilot'), (i * 7) % 27)
 }
 let owner = '',
@@ -154,16 +156,22 @@ function modeTexts(siege: boolean) {
     : t('rush.detailSolo')
   $('legend').textContent = t(siege ? 'rush.legendSiege' : 'rush.legendSolo')
 }
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+let previewStart = 0
 function mode(siege: boolean) {
   demo.siege = siege
   layout(demo)
-  if (!siege)
-    for (const [i, p] of demo.pilots.entries()) {
-      p.x *= 0.8
-      p.y *= 0.8
-      p.angle = i
-    }
+  previewStart = performance.now()
   modeTexts(siege)
+  if (!reducedMotion.matches)
+    for (const id of ['title', 'rules', 'legend', 'arena'])
+      $(id).animate(
+        [
+          { opacity: 0.35, translate: '0 6px' },
+          { opacity: 1, translate: 'none' },
+        ],
+        { duration: 270, easing: 'ease-out' },
+      )
 }
 $('solo').onclick = () => mode(false)
 $('siege').onclick = () => mode(true)
@@ -620,7 +628,16 @@ function ultimate() {
     conn.reducers.rushUltimate({ code, angle }).catch(error)
   }
 }
-$('ultimate').onclick = ultimate
+// Fire on contact, including a second finger while steering. Keyboard clicks
+// have detail zero and do not generate a pointerdown.
+$('ultimate').onpointerdown = (e) => {
+  if (e.button !== 0) return
+  e.preventDefault()
+  ultimate()
+}
+$('ultimate').onclick = (e) => {
+  if (e.detail === 0) ultimate()
+}
 function playSolo() {
   owner = 'local'
   code = 'IA'
@@ -851,7 +868,22 @@ function frame() {
   }
 
   const { dx, dy } = movement()
-  pivot = render(match ?? demo, me, mouse, dx, dy, touchMode, heading)
+  if (!match)
+    preview(
+      demo,
+      reducedMotion.matches ? 2 : (performance.now() - previewStart) / 1000,
+    )
+  pivot = render(
+    match ?? demo,
+    me,
+    mouse,
+    dx,
+    dy,
+    touchMode,
+    heading,
+    false,
+    !match,
+  )
   if (mouse && pivot) aim = gunAngle(mouse, pivot)
   requestAnimationFrame(frame)
 }

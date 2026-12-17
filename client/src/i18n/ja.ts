@@ -247,7 +247,7 @@ export const ja: Messages = {
   'action.mine': '採掘',
   'action.move': '移動',
 
-  // Unités et factions. EDF, Total et Octopus sont des noms propres : ils ne se traduisent pas.
+  // Unités et factions. PDF, TATOL et Octopus sont des noms propres : ils ne se traduisent pas.
   'unit.hq': '本部',
   'unit.factory': '工場',
   'unit.scout': '偵察車',
@@ -433,6 +433,8 @@ export const ja: Messages = {
   'rush.watchDemo': 'デモを見る',
   'rush.reloadTime': 'リロード時間',
   'rush.dropDemo': '倒した相手の電池を拾おう',
+  'rush.windDemo': '風車の下で体力を回復',
+  'rush.sunDemo': 'ソーラーパネルのそばでシールドを充電',
   'rush.buildDemo': '建設5秒 · 稼働20秒 · その後は別の場所へ',
   'rush.bushDemo': '茂みに隠れて撃とう',
   'rush.howTo': '遊び方',
