@@ -3,10 +3,19 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { PALETTE, type FactionId } from "./palette";
 import { GRID_SIZE, tileToWorld, worldToTile } from "./sim/grid";
 import { createTerrain } from "./render/terrain";
-import { loadTurbine } from "./render/models";
+import { loadBuilding, type BuildingView } from "./render/models";
+import { BUILDING_DEFS, buildingAt, footprintCenter, type BuildingType, type Placement } from "./sim/buildings";
 
-const TURBINE_TILE = { i: 8, j: 8 };
-const TURBINE_SCALE = 1.0; // GLB is ~4 tiles tall: a landmark building
+/** Starting map layout (sim data). */
+const PLACEMENTS: Placement[] = [
+  { type: "wind_turbine", i: 8, j: 8 },
+  { type: "refinery", i: 3, j: 10 },
+  { type: "nuclear_plant", i: 11, j: 3 },
+];
+/** Render-only tweaks per model (models face the camera by default). */
+const MODEL_TWEAKS: Partial<Record<BuildingType, { scale?: number; rotationY?: number }>> = {
+  wind_turbine: { rotationY: Math.PI / 4 }, // rotor faces the camera
+};
 const VIEW_HEIGHT = 16; // world units visible vertically at zoom 1
 
 const app = document.getElementById("app")!;
@@ -66,8 +75,7 @@ sun.shadow.normalBias = 0.03;
 scene.add(sun);
 
 // ---- world ----
-const turbineWorld = tileToWorld(TURBINE_TILE.i, TURBINE_TILE.j);
-const terrain = createTerrain([turbineWorld]);
+const terrain = createTerrain(PLACEMENTS.map((p) => footprintCenter(p)));
 scene.add(terrain.group);
 
 const highlight = new THREE.Mesh(
@@ -78,27 +86,32 @@ highlight.visible = false;
 scene.add(highlight);
 
 let faction: FactionId = "octopus";
-let turbine: Awaited<ReturnType<typeof loadTurbine>> | null = null;
+const views: BuildingView[] = [];
 
-loadTurbine(`${import.meta.env.BASE_URL}models/wind_turbine.glb`)
-  .then((t) => {
-    t.object.scale.setScalar(TURBINE_SCALE);
-    t.object.position.set(turbineWorld.x, terrain.heightAt(turbineWorld.x, turbineWorld.z), turbineWorld.z);
-    t.object.rotation.y = Math.PI / 4; // rotor faces the camera
-    t.setFaction(faction);
-    scene.add(t.object);
-    turbine = t;
-  })
-  .catch((err) => {
-    console.error(err);
-    tileLabel.textContent = "Failed to load wind_turbine.glb";
-  });
+for (const p of PLACEMENTS) {
+  const def = BUILDING_DEFS[p.type];
+  loadBuilding(`${import.meta.env.BASE_URL}${def.model}`)
+    .then((v) => {
+      const c = footprintCenter(p);
+      const tweak = MODEL_TWEAKS[p.type] ?? {};
+      v.object.scale.setScalar(tweak.scale ?? 1);
+      v.object.rotation.y = tweak.rotationY ?? 0;
+      v.object.position.set(c.x, terrain.heightAt(c.x, c.z), c.z);
+      v.setFaction(faction);
+      scene.add(v.object);
+      views.push(v);
+    })
+    .catch((err) => {
+      console.error(err);
+      tileLabel.textContent = `Failed to load ${def.model}`;
+    });
+}
 
 // ---- factions ----
 const buttons = document.querySelectorAll<HTMLButtonElement>("#factions button");
 function setFaction(f: FactionId) {
   faction = f;
-  turbine?.setFaction(f);
+  views.forEach((v) => v.setFaction(f));
   buttons.forEach((b) => b.classList.toggle("active", b.dataset.faction === f));
 }
 buttons.forEach((b) => b.addEventListener("click", () => setFaction(b.dataset.faction as FactionId)));
@@ -123,8 +136,8 @@ renderer.domElement.addEventListener("pointermove", (e) => {
   const c = tileToWorld(tile.i, tile.j);
   highlight.position.set(c.x, terrain.heightAt(c.x, c.z) + 0.04, c.z);
   highlight.visible = true;
-  const isTurbine = tile.i === TURBINE_TILE.i && tile.j === TURBINE_TILE.j;
-  tileLabel.textContent = `TILE ${tile.i},${tile.j}${isTurbine ? " · WIND TURBINE" : ""}`;
+  const b = buildingAt(PLACEMENTS, tile.i, tile.j);
+  tileLabel.textContent = `TILE ${tile.i},${tile.j}${b ? " · " + BUILDING_DEFS[b.type].name.toUpperCase() : ""}`;
 });
 
 // ---- loop ----
@@ -132,7 +145,7 @@ let last = performance.now();
 function frame(now: number) {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
-  if (turbine) turbine.rotor.rotation.z += dt * 1.4;
+  for (const v of views) v.update(dt, now / 1000);
   controls.update();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
