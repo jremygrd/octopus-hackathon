@@ -3,6 +3,7 @@ import { dist, inside, type Point } from './navigation.ts'
 export { c }
 export type Drive = { dx: number; dy: number; angle: number; fire: boolean }
 export type Pilot = Point & {
+  slot?: number
   id: string
   name: string
   side: number
@@ -43,6 +44,7 @@ export type Relay = Point & {
   drain: number
 }
 export type Race = {
+  startCount?: number
   batterySeconds: number
   sites: Site[]
   idle: number
@@ -499,6 +501,9 @@ function fireRound(m: Race, p: Pilot, angle: number, ultimate: boolean) {
   })
 }
 export function begin(m: Race) {
+  // Stable roster indices keep the original map and player identities after a leave.
+  m.startCount = m.pilots.length
+  m.pilots.forEach((p, i) => (p.slot = i))
   m.phase = 'live'
   m.countdown = c.hz * c.briefingSeconds
 }

@@ -791,3 +791,82 @@
 #ultimate > * {
   pointer-events: none;
 }
+
+#lobby #room {
+  font-size: 16px;
+  color: var(--milk);
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+#joined {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+#joined span {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  color: var(--ink);
+  background: #87efdc;
+  font: 800 30px var(--title);
+}
+#joined strong {
+  color: #87efdc;
+  font-size: 24px;
+}
+#guestRoom {
+  letter-spacing: 0.13em;
+  color: var(--muted);
+}
+#room #wait {
+  margin: 20px 0;
+  color: var(--gold);
+  font-weight: bold;
+}
+#invites {
+  margin-top: 16px;
+}
+#room #count {
+  display: block;
+  margin: 16px 0 8px;
+}
+#room #names {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+#names span {
+  background: var(--ink);
+  border-radius: 5px;
+  padding: 5px 9px;
+  max-width: 100%;
+}
+#names .self {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+#end {
+  max-height: 92dvh;
+  overflow: auto;
+  touch-action: pan-y;
+}
+#results {
+  touch-action: pan-y;
+}
+#end #again {
+  width: 100%;
+  margin: 0;
+}
+#end #replay {
+  width: 100%;
+  margin-bottom: 10px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #joined span {
+    animation: mode-icon 0.4s ease-out;
+  }
+}

@@ -149,6 +149,9 @@ export type RoomConfig = __Infer<typeof RoomConfig>;
 export const Rush = __t.object("Rush", {});
 export type Rush = __Infer<typeof Rush>;
 
+export const RushFrame = __t.object("RushFrame", {});
+export type RushFrame = __Infer<typeof RushFrame>;
+
 export const RushState = __t.object("RushState", {
   code: __t.string(),
   state: __t.string(),

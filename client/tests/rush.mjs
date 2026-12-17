@@ -46,6 +46,10 @@ try {
   await a.waitForFunction(() =>
     document.querySelector('#count').textContent.startsWith('2'),
   )
+  await b.waitForSelector('#joined')
+  assert.equal(await b.isVisible('#qr'), false)
+  assert.match(await b.innerText('#joinedText'), /Louis/i)
+  assert.match(await b.innerText('#wait'), /Jeremy/)
   await a.click('#start')
   await b.waitForSelector('#bar')
   await b.waitForSelector('#move')
@@ -136,7 +140,12 @@ try {
   await b.waitForSelector('#bar')
   await b.click('#exit')
   await a.waitForSelector('#winner')
-  await a.click('#again')
+  const sameRoom = a.url()
+  await a.click('#rematch')
+  await a.waitForSelector('#qr')
+  assert.equal(a.url(), sameRoom)
+  assert.equal(await a.isDisabled('#start'), true)
+  await a.click('#back')
   assert.deepEqual(issues, [])
 } finally {
   await browser.close()

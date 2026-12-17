@@ -113,6 +113,7 @@ import {
   race,
   type Race,
 } from './rush.ts'
+import { encodeFrame } from './rushFrame.ts'
 const rushState = table(
   {},
   { code: t.string().primaryKey(), state: t.string() },
@@ -168,6 +169,7 @@ export const standings = db.view(
     }))
   },
 )
+// Keep the original view available to already-open game clients.
 export const rush = db.view(
   { name: 'rush', public: true },
   t.array(rushState.rowType),
@@ -177,6 +179,20 @@ export const rush = db.view(
     for (const row of ctx.db.rushState.iter()) {
       const view = perspectiveRace(JSON.parse(row.state), id)
       if (view) rows.push({ code: row.code, state: JSON.stringify(view) })
+    }
+    return rows
+  },
+)
+export const rushFrame = db.view(
+  { name: 'rush_frame', public: true },
+  t.array(rushState.rowType),
+  (ctx) => {
+    const id = ctx.sender.toHexString()
+    const rows = []
+    for (const row of ctx.db.rushState.iter()) {
+      if (!row.state.includes(id)) continue
+      const view = perspectiveRace(JSON.parse(row.state), id)
+      if (view) rows.push({ code: row.code, state: encodeFrame(view, id) })
     }
     return rows
   },
@@ -540,6 +556,24 @@ export const rushStart = db.reducer({ code: t.string() }, (ctx, { code }) => {
     expire: false,
     scheduledAt: ScheduleAt.interval(BigInt(1000000 / c.hz)),
   })
+})
+export const rushRematch = db.reducer({ code: t.string() }, (ctx, { code }) => {
+  const previous = readRace(ctx, code)
+  if (
+    previous.phase !== 'done' ||
+    !previous.pilots.some((p) => p.id === ctx.sender.toHexString())
+  )
+    return
+  const next = race(() => ctx.random(), previous.siege)
+  // Keep the seat order and host. No damage, scores or held inputs carry over.
+  next.seed = ((next.seed & ~1) | (previous.seed & 1)) >>> 0
+  for (const p of previous.pilots) {
+    ctx.db.drive.key.delete(code + p.id)
+    enter(next, p.id, p.name, 0)
+  }
+  clearTimers(ctx, code)
+  expiry(ctx, code, 1800)
+  writeRace(ctx, code, next)
 })
 export const rushLeave = db.reducer({ code: t.string() }, (ctx, { code }) => {
   const m = readRace(ctx, code),
