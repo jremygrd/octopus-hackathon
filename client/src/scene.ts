@@ -2,6 +2,9 @@
 // Grid coordinates (x, y) map to world (x, 0, y).
 import * as THREE from 'three';
 import content from '../../content/units.json';
+import { Motion } from './motion';
+
+const SERVER_TICK_MS = 100; // server/src/index.ts TICK_MICROS
 
 const MAP_SIZE = content.map.size;
 const VIEW = 14; // half-height of the visible area, in tiles
@@ -20,7 +23,7 @@ export class IsoScene {
   readonly camera: THREE.OrthographicCamera;
   private readonly scene = new THREE.Scene();
   private readonly ground: THREE.Mesh;
-  private readonly units = new Map<bigint, { mesh: THREE.Mesh; ring: THREE.Mesh; target: THREE.Vector3 }>();
+  private readonly units = new Map<bigint, { mesh: THREE.Mesh; ring: THREE.Mesh; motion: Motion }>();
   private zoom = 1;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -94,7 +97,7 @@ export class IsoScene {
   upsertUnit(u: UnitView): void {
     const existing = this.units.get(u.id);
     if (existing) {
-      existing.target.set(u.x, existing.target.y, u.y);
+      existing.motion.push(u.x, u.y, performance.now());
       return;
     }
     const size = content.units[u.kind as keyof typeof content.units]?.size ?? 0.4;
@@ -110,7 +113,7 @@ export class IsoScene {
     ring.visible = false;
     mesh.add(ring);
     this.scene.add(mesh);
-    this.units.set(u.id, { mesh, ring, target: new THREE.Vector3(u.x, height, u.y) });
+    this.units.set(u.id, { mesh, ring, motion: new Motion(u.x, u.y, SERVER_TICK_MS) });
   }
 
   removeUnit(id: bigint): void {
@@ -125,10 +128,14 @@ export class IsoScene {
     for (const [id, entry] of this.units) entry.ring.visible = ids.has(id);
   }
 
-  /** Smoothly moves meshes toward the latest server position (server ticks at 10 Hz). */
-  render(dt: number): void {
-    const t = 1 - Math.exp(-dt * 12);
-    for (const { mesh, target } of this.units.values()) mesh.position.lerp(target, t);
+  /** Moves meshes at constant speed between server positions (see Motion). */
+  render(_dt: number): void {
+    const now = performance.now();
+    for (const { mesh, motion } of this.units.values()) {
+      motion.at(now);
+      mesh.position.x = motion.x;
+      mesh.position.z = motion.y;
+    }
     this.renderer.render(this.scene, this.camera);
   }
 }
