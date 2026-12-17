@@ -70,7 +70,7 @@ See [deployment](deploy.md) and [ADR 0004](decisions/0004-per-person-environment
 
 ## Power Rush
 
-Open `?rush` to play. Survival gives each pilot one life. Each battery restores one HP up to seven. Batteries trailing the tank show HP above four. Three wind turbines restore one HP every two seconds up to four. After 18 seconds pollution closes in over 105 seconds. Outside the safe circle tanks lose one HP per second and cannot heal. The last surviving tank wins. Simultaneous final eliminations draw. Eliminated players can spectate or restart practice.
+Open `?rush` to play. Survival gives each pilot one life. Random wind and solar sites take five seconds to build and stay active for twenty seconds. Every two seconds in range a turbine restores one HP up to four or a solar panel adds one shield point up to three. Shield points absorb shells. After 18 seconds pollution closes in over 105 seconds. Outside the safe circle tanks lose one HP per second and cannot heal. The last surviving tank wins. Simultaneous final eliminations draw. Eliminated players can spectate or restart practice.
 
 Tanks have a three-shot magazine and regenerate one round every 1.15 seconds before upgrades. The arena grows with the lobby. Survival spawns sit at equal angular intervals on a single ring. Starting locks the map and roster, with reconnects allowed. Bushes hide a pilot from opponents beyond 20 m. Shooting or taking a hit reveals the pilot for 1.2 seconds. While in cover the pilot cannot see enemies beyond 37 m, even when revealed.
 
@@ -96,7 +96,7 @@ Tune practice sizes and bot reaction settings in `client/src/practice.json`. Run
 
 ## Power Rush terrain
 
-Free-for-all repeats the same sector around the center for every player. Energy sources rotate together every 30 seconds. Each pilot has the same unobstructed distance from home to the nearest source. Personal bonuses still spawn randomly.
+Free-for-all repeats the same sector around the center for every player. Construction zones spawn on open terrain within the safe area. Personal bonuses still spawn randomly.
 
 In Siege, the center line carries three sources, or five from 16 players. The terrain is mirrored. Each base connects to three indestructible relays behind it. Their icons and colors match the HUD and radar. Only the core takes building damage.
 
@@ -106,4 +106,4 @@ Power Rush uses the Octopus model for all pilots. Siege assigns alternating blue
 
 Open the deployed game, create a room and scan the QR with a second device. The QR, copy and share buttons use the same room URL. A localhost URL only works on the host computer. Touch controls track each thumb independently. Tap the right stick for quick aim, drag and release for a directed shot, or return to center to cancel. Coarse pointers use a lower render resolution without dynamic shadows.
 
-Power Rush renders shells on a continuous clock bounded to one tick around the latest snapshot. The simulation owns impacts. Steering controls the hull, while aiming controls the shot. Only the local ammunition arc is shown. Carried cells follow visible pilots and disappear when their carrier is hidden. In Survival the guide points injured pilots to an active turbine and warns of approaching pollution. Mobile entry requests fullscreen and landscape on a user gesture, with manual rotation available if the browser declines.
+Power Rush renders shells on a continuous clock bounded to one tick around the latest snapshot. The simulation owns impacts. Steering controls the hull, while aiming controls the shot. Only the local ammunition arc is shown. Carried cells follow visible pilots and disappear when their carrier is hidden. In Survival the guide points injured pilots to an active turbine and warns of approaching pollution. Mobile entry requests fullscreen on a user gesture and follows the device orientation.

@@ -2,10 +2,9 @@ import { perkColors as perksColor, perkModels } from './rushPerks'
 import { paint, tint, perk } from './rushColors'
 import { t, type MessageKey } from './i18n/index.ts'
 import * as T from 'three'
-import { group, planet, base, truck, rotor } from './models'
+import { group, planet, base, truck, rotor, bake } from './models'
 import {
   c,
-  turbines,
   polluted,
   safeRadius,
   move,
@@ -124,17 +123,47 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     o.rotation.x = -Math.PI / 2
     parent.add(o)
   }
-  const stations = Array.from({ length: c.turbineCount }, () => {
+  const stations = Array.from({ length: c.sitePairs * 2 }, () => {
     const zone = group(scene)
-    ring(zone, c.healRadius, 0x52ffb2)
-    const hub = rotor(zone, 0, 0, 1.05, 0x15c693)
-    zone.add(hub)
+    const wind = group(zone),
+      solar = group(zone)
+    ring(wind, c.healRadius, 0x52ffb2)
+    ring(solar, c.healRadius, 0x69caff)
+    const tower = group(wind)
+    const hub = rotor(tower, 0, 0, 1.05, 0x15c693)
+    bake(tower)
+    tower.add(hub)
     for (const w of [2, 8]) {
       const cross = mesh(new T.BoxGeometry(w, 0.6, 10 - w), 0x51ffb2)
       cross.position.set(0, 1, 7)
-      zone.add(cross)
+      wind.add(cross)
     }
-    return { zone, hub }
+    const panel = group(solar)
+    const post = mesh(new T.CylinderGeometry(0.8, 1.5, 8, 8), 0x344c6b)
+    post.position.y = 4
+    panel.add(post)
+    const face = group(panel, 0, 9, 0)
+    face.rotation.x = 0.46
+    face.rotation.y = -0.24
+    face.add(mesh(new T.BoxGeometry(17, 1.4, 11.5), 0xd7f0ff))
+    for (let i = 0; i < 5; i++)
+      for (let j = 0; j < 3; j++) {
+        const cell = mesh(
+          new T.BoxGeometry(2.94, 0.5, 3.2),
+          (i + j) % 2 ? 0x204298 : 0x325ad5,
+        )
+        cell.position.set((i - 2) * 3.25, 0.78, (j - 1) * 3.55)
+        face.add(cell)
+      }
+    const scaffold = group(zone)
+    for (let i = 0; i < 10; i++) {
+      const part = mesh(new T.BoxGeometry(3, 0.8, 1), 0xffce56)
+      const angle = (i * Math.PI) / 5
+      part.position.set(12 * Math.sin(angle), 1, 12 * Math.cos(angle))
+      part.rotation.y = angle
+      scaffold.add(part)
+    }
+    return { zone, hub, wind, solar, panel, tower, scaffold }
   })
   const beacon = new T.Group()
   ring(beacon, c.pickupRadius, 0x218b84)
@@ -304,14 +333,22 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         Math.PI * 2,
       )
       ink.stroke()
-      for (const t of turbines(m))
+      for (const t of m.sites ?? [])
         if (!polluted(m, t)) {
-          dot(t, '#1f774e', 5)
+          dot(
+            t,
+            t.ready > m.tick
+              ? '#ae8025'
+              : t.kind === 'wind'
+                ? '#1f774e'
+                : '#336ad5',
+            5,
+          )
           ink.fillStyle = 'white'
           ink.textAlign = 'center'
           ink.font = 'bold 12px sans-serif'
           ink.fillText(
-            '+',
+            t.kind === 'wind' ? '+' : '◆',
             (t.x * r) / (260 * m.scale),
             (t.y * r) / (260 * m.scale) + 4,
           )
@@ -491,7 +528,8 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         Math.atan2(Math.sin(delta), Math.cos(delta)) *
         (snap || reduce ? 1 : 1 - Math.exp(-dt * 26))
       v.fx.forEach((effect, i) => {
-        effect.visible = p.buff === i && p.duration > 0
+        effect.visible =
+          (p.buff === i && p.duration > 0) || (p.solar > 0 && i === 1)
         if (!effect.visible) return
         const wave = reduce ? 0 : Math.sin(now / (i === 2 ? 55 : 110))
         if (i === 0) effect.scale.z = 1 + 0.14 * wave
@@ -539,14 +577,22 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         0,
       ),
     )
-    const sites = turbines(m)
-    stations.forEach(({ zone, hub }, i) => {
-      const site = sites[i]
-      zone.visible = !!site && !polluted(m, site)
-      if (!zone.visible) return
-      zone.position.set(site.x, 0, site.y)
-      hub.rotation.z = now / 430
-    })
+    stations.forEach(
+      ({ zone, hub, wind, solar, panel, tower, scaffold }, i) => {
+        const site = m.sites?.[i]
+        zone.visible = !!site && !polluted(m, site)
+        if (!zone.visible) return
+        zone.position.set(site.x, 0, site.y)
+        wind.visible = site.kind === 'wind'
+        solar.visible = !wind.visible
+        const remaining = Math.max(0, site.ready - m.tick)
+        scaffold.visible = remaining > 0
+        scaffold.rotation.y = reduce ? 0 : now / 1300
+        const growth = 1 - (0.92 * remaining) / (c.constructionSeconds * c.hz)
+        tower.scale.y = panel.scale.y = growth
+        hub.rotation.z = remaining ? 0 : now / 430
+      },
+    )
     drawPool(beacon, m.nodes, 0)
     drawPool(cargo, carried, 3)
     // Keep a continuous render clock despite jitter in 20 Hz snapshots.
@@ -660,6 +706,17 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         tint[i],
       ),
     )
+    for (const site of m.sites ?? []) {
+      if (polluted(m, site)) continue
+      const remaining = Math.ceil((site.ready - m.tick) / c.hz)
+      if (remaining > 0)
+        tag(
+          site,
+          16,
+          (site.kind === 'wind' ? '✚' : '◆') + ' ' + remaining + ' s',
+          '#ffda72',
+        )
+    }
     m.nodes.forEach((n, i) => {
       const left = (m.readyAt?.[i] ?? 0) - m.tick
       if (left > 0)
@@ -772,7 +829,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       const mine = p === me,
         teamColor = tint[m.siege ? p.side : mine ? 0 : 1]
       const state = feedback.get(p.id)!
-      const max = c.hp + (m.siege ? Number(powered(m, p.side, 1)) : c.capacity)
+      const max = c.hp + Number(powered(m, p.side, 1))
       const width = mine ? 49 : 37
       const radius = Math.max(18, (9 * h) / span)
       ink.save()
@@ -806,6 +863,13 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       ink.fillStyle = '#102838'
       for (let j = 1; j < max; j++)
         ink.fillRect(-width / 2 + (width * j) / max, 0, 1, 4)
+      for (let j = 0; j < p.solar; j++) {
+        ink.fillStyle = '#153865'
+        const sx = -width / 2 + (j * width) / c.solarCapacity
+        ink.fillRect(sx, 5, width / c.solarCapacity, 4)
+        ink.fillStyle = '#87eaff'
+        ink.fillRect(sx + 1, 6, width / c.solarCapacity - 2, 2)
+      }
       ink.textAlign = 'center'
       ink.font = '700 11px "Barlow Condensed",sans-serif'
       const name = mine

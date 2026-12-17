@@ -6,13 +6,11 @@ import {
   race,
   c,
   ranking,
-  turbines,
   safeRadius,
   layout,
   perspectiveRace,
-  readyCells,
 } from './rush.ts'
-import { clear, dist, inside } from './navigation.ts'
+import { dist, inside } from './navigation.ts'
 function setup() {
   let seed = 42
   const m = race(
@@ -42,39 +40,48 @@ test('30 distinct safe bases, idempotent reconnect and capacity', () => {
     )
   }
 })
-test('survival batteries add health up to the cap, then damage consumes the trail', () => {
+test('construction takes five seconds then nearby pilots recharge only the matching resource', () => {
   const m = setup(),
-    a = m.pilots[0]
-  Object.assign(a, m.nodes[0])
+    [a, b] = m.pilots
   run(m, 1)
-  assert.equal(a.hp, c.hp + 1)
-  assert.equal(a.load, 1)
-  assert.equal(readyCells(m).length, m.nodes.length - 1)
-  run(m, c.hz * c.batterySeconds * 3)
-  assert.equal(a.hp, c.hp + c.capacity)
-  assert.equal(a.load, c.capacity)
+  const wind = m.sites.find((t) => t.kind === 'wind')!,
+    panel = m.sites.find((t) => t.kind === 'solar')!
+  assert.equal(wind.ready - m.tick, 5 * c.hz)
+  assert.equal(panel.ready, wind.ready)
+  Object.assign(a, { x: wind.x, y: wind.y, hp: c.hp - 1 })
+  Object.assign(b, { x: panel.x, y: panel.y, hp: c.hp - 1 })
+  run(m, 5 * c.hz - 1)
+  assert.equal(a.healing, 0)
+  assert.equal(b.solar, 0)
+  run(m, c.healSeconds * c.hz)
+  assert.equal(a.hp, c.hp)
+  assert.equal(a.solar, 0)
+  assert.equal(b.solar, 1)
+  assert.equal(b.hp, c.hp - 1)
+  run(m, 3 * c.healSeconds * c.hz)
+  assert.equal(b.solar, c.solarCapacity)
   m.shots.push({
-    x: a.x,
-    y: a.y - c.bulletSpeed / c.hz,
+    owner: a.id,
+    x: b.x,
+    y: b.y - c.bulletSpeed / c.hz,
     life: 5,
     angle: 0,
-    owner: 'b',
   })
   run(m, 1)
-  assert.equal(a.load, c.capacity - 1)
+  assert.equal(b.hp, c.hp - 1)
+  assert.equal(b.solar, c.solarCapacity - 1)
 })
-test('turbines heal base health only and shut down in pollution', () => {
+test('pollution disables recharge and bypasses solar shields', () => {
   const m = setup(),
     a = m.pilots[0]
-  Object.assign(a, turbines(m)[0], { hp: c.hp - 1 })
-  run(m, c.hz * c.healSeconds - 1)
-  assert.equal(a.hp, c.hp - 1)
-  run(m, 1 + c.hz * c.healSeconds)
-  assert.equal(a.hp, c.hp)
+  run(m, 1)
+  const wind = m.sites.find((t) => t.kind === 'wind')!
+  Object.assign(a, { x: wind.x, y: wind.y, hp: c.hp - 1, solar: 1 })
   m.tick = c.hz * (c.clearSeconds + c.closingSeconds - 2)
   assert.ok(safeRadius(m) < Math.hypot(a.x, a.y))
   run(m, c.hz)
-  assert.equal(a.hp, c.hp - 1)
+  assert.equal(a.hp, c.hp - 2)
+  assert.equal(a.solar, 1)
 })
 test('last survivor wins and losers never respawn', () => {
   const m = setup()
@@ -98,7 +105,7 @@ test('last survivor wins and losers never respawn', () => {
     assert.equal(victim.hp, 0)
   }
   assert.equal(m.phase, 'done')
-  assert.equal(m.packs[0].amount, 1)
+  assert.equal(m.packs.length, 0)
   assert.deepEqual(
     ranking(m).map((p) => p.id),
     ['a', 'c', 'b'],
@@ -139,7 +146,7 @@ test('the lobby scales and every adjacent gap stays equal at all player counts',
       assert.ok(m.bushes.every((b) => dist(h, b) > c.range + c.bushRadius))
       assert.ok(m.nodes.every((s) => dist(h, s) > 2 * c.range))
     })
-    assert.ok(m.nodes.length >= 3)
+    assert.equal(m.nodes.length, 0)
   }
   m.pilots.pop()
   layout(m)
@@ -269,36 +276,36 @@ test('both modes spawn personal boosts that expire and armor absorbs two shots',
     }
   }
 })
-test('each base has the same unobstructed distance to power before and after rotation', () => {
-  const m = race(() => 0.47)
-  for (let n = 1; n <= c.slots; n++) {
-    enter(m, String(n), 'Pilot', 0)
-    m.phase = 'live'
-    for (const turn of [0, 1]) {
-      if (turn) {
-        m.tick = c.hz * c.relocate - 1
-        run(m, 1)
-      }
-      const distances = m.pilots.map(({ home }) => {
-        const closest = m.nodes.reduce((a, b) =>
-          dist(a, home) < dist(b, home) ? a : b,
-        )
-        assert.ok(
-          clear(
-            home,
-            closest,
-            m.rocks.map((r) => ({ ...r, r: r.r + 5 })),
-          ),
-          String(n),
-        )
-        return dist(home, closest)
-      })
-      assert.ok(Math.max(...distances) - Math.min(...distances) < 1e-8)
-      assert.ok(
-        m.nodes.every((p) => m.rocks.every((r) => dist(p, r) > c.range + r.r)),
-      )
-    }
+test('random construction zones move, avoid rocks and do not overlap', () => {
+  for (const size of [2, 6, 10, 20, 30]) {
+    const m = setup()
     m.phase = 'ready'
+    for (let i = 2; i < size; i++) enter(m, String(i), 'Test', 2)
+    m.phase = 'live'
+    let seed = 123
+    const step = () =>
+      advance(
+        m,
+        new Map(),
+        () =>
+          (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296,
+      )
+    step()
+    const old = m.sites
+    assert.ok(old.length >= 2, String(size))
+    m.tick = c.hz * (c.constructionSeconds + c.siteSeconds)
+    step()
+    assert.notDeepEqual(
+      m.sites.map((s) => s.x),
+      old.map((s) => s.x),
+    )
+    for (const site of [...old, ...m.sites]) {
+      assert.ok(m.rocks.every((r) => dist(r, site) > r.r + c.healRadius))
+    }
+    for (const site of m.sites)
+      assert.ok(
+        m.sites.every((t) => site === t || dist(t, site) > 2 * c.healRadius),
+      )
   }
 })
 test('Siege mirrors power sources, cover and protected rear stations', () => {

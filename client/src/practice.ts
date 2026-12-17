@@ -1,6 +1,5 @@
 import {
   advance,
-  turbines,
   safeRadius,
   armed,
   c,
@@ -33,10 +32,17 @@ function objective(m: Race, p: Pilot, index: number): Point {
     const safe = (q: Point) =>
       Math.hypot(q.x, q.y) < safeRadius(m) - c.healRadius
     if (!safe(p)) return center
-    const heal = nearest(p, turbines(m).filter(safe))
+    const sites = m.sites.filter(safe)
+    const heal = nearest(
+      p,
+      sites.filter((t) => t.kind === 'wind'),
+    )
     if (p.hp < c.hp && heal) return heal
-    const cell = nearest(p, [...available, ...m.packs].filter(safe))
-    if (p.hp < c.hp + c.capacity && cell) return cell
+    const panel = nearest(
+      p,
+      sites.filter((t) => t.kind === 'solar'),
+    )
+    if (p.solar < c.solarCapacity && panel) return panel
     return (
       nearest(
         p,

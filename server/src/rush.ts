@@ -21,6 +21,7 @@ export type Pilot = Point & {
   shield: number
   ammo: number
   refill: number
+  solar: number
   healing: number
   cool: number
 }
@@ -31,7 +32,9 @@ type Shot = Point & {
   life: number
 }
 type Pack = Point & { amount: number; life: number }
+export type Site = Point & { kind: 'wind' | 'solar'; ready: number }
 export type Race = {
+  sites: Site[]
   idle: number
   siege: boolean
   cores: (Point & { hp: number })[]
@@ -63,6 +66,7 @@ function spot(m: Race, random: () => number) {
       onMap(m, p, 19) &&
       m.relays.every((n) => dist(n, p) > 32) &&
       m.bonuses.every((n) => dist(n, p) > 18) &&
+      (m.sites ?? []).every((t) => dist(t, p) > c.healRadius) &&
       m.pilots.every((q) => dist(q.home, p) > 35) &&
       m.nodes.every((n) => dist(n, p) > 34) &&
       m.bushes.every((n) => dist(n, p) > 30) &&
@@ -80,6 +84,7 @@ export function layout(m: Race) {
   m.cores = []
   m.bushes = []
   m.rocks = []
+  m.sites = []
   m.readyAt = []
   m.nodes = []
   m.bonuses = []
@@ -152,7 +157,6 @@ export function layout(m: Race) {
   const turn = (2 * Math.PI) / sectors
   for (let i = 0; i < sectors; i++) {
     const angle = i * turn
-    m.nodes.push(polar(angle, radius))
     m.bushes.push(polar(angle, radius - 37))
     if (sectors <= 12) {
       m.bushes.push(polar(angle + 0.17 * turn, radius - 38))
@@ -168,16 +172,9 @@ export function layout(m: Race) {
     if (sectors <= 12)
       m.rocks.push({ ...polar(angle + turn / 2, radius * 0.61), r: 8 })
   }
-  rotateSources(m, 0)
 }
 function polar(angle: number, r: number) {
   return { x: Math.cos(angle) * r, y: Math.sin(angle) * r }
-}
-function rotateSources(m: Race, cycle: number) {
-  const turn = (2 * Math.PI) / m.nodes.length
-  const offset = ((m.seed + cycle) % 2 ? 1 : -1) * Math.min(0.14 * turn, 0.2)
-  const r = Math.max(36, (m.scale * 218 - 28) * 0.68 - 36)
-  m.nodes = m.nodes.map((_, i) => polar(i * turn + offset, r))
 }
 export const perks = ['Turbo', 'Blindage', 'Rafale']
 export function powered(m: Race, side: number, kind: number) {
@@ -236,6 +233,7 @@ export function perspectiveRace(m: Race, id: string) {
 }
 export function race(random: () => number, siege = false): Race {
   const m: Race = {
+    sites: [],
     idle: 0,
     siege,
     cores: [],
@@ -282,6 +280,7 @@ export function enter(m: Race, id: string, name: string, team: number) {
     kills: 0,
     ammo: c.magazine,
     refill: 0,
+    solar: 0,
     healing: 0,
     cool: 0,
     wait: 0,
@@ -290,18 +289,31 @@ export function enter(m: Race, id: string, name: string, team: number) {
   })
   layout(m)
 }
-export function turbines(m: Race) {
-  if (m.siege) return []
-  const radius = (m.scale * 218 - 28) * 0.46
-  return Array.from({ length: c.turbineCount }, (_, i) =>
-    polar(
-      ((Math.floor((i * m.nodes.length) / c.turbineCount) + 0.5) *
-        2 *
-        Math.PI) /
-        Math.max(1, m.nodes.length),
-      radius,
-    ),
-  )
+function buildSites(m: Race, random: () => number) {
+  const ready = m.tick + c.constructionSeconds * c.hz
+  const radius = safeRadius({ ...m, tick: ready }) - c.healRadius
+  m.sites = []
+  if (radius < 0) return
+  const first = random() < 0.5 ? 0 : 1
+  for (let i = 0; i < c.sitePairs * 2; i++) {
+    for (let attempt = 0; attempt < 120; attempt++) {
+      const point = polar(random() * 2 * Math.PI, Math.sqrt(random()) * radius)
+      if (
+        !free(m, point, c.healRadius) ||
+        m.sites.some((t) => dist(t, point) < 2 * c.healRadius + 5) ||
+        m.bushes.some((b) => dist(b, point) < c.bushRadius + 5) ||
+        m.pilots.some((p) => dist(p, point) < c.healRadius) ||
+        m.bonuses.some((b) => dist(b, point) < c.healRadius)
+      )
+        continue
+      m.sites.push({
+        ...point,
+        ready,
+        kind: (i + first) % 2 ? 'solar' : 'wind',
+      })
+      break
+    }
+  }
 }
 export function safeRadius(m: Race) {
   const progress =
@@ -311,12 +323,9 @@ export function safeRadius(m: Race) {
 export function polluted(m: Race, p: Point) {
   return !m.siege && Math.hypot(p.x, p.y) >= safeRadius(m)
 }
-export function healingZone(m: Race, p: Point) {
-  return (
-    !m.siege &&
-    !polluted(m, p) &&
-    turbines(m).some((t) => !polluted(m, t) && dist(t, p) <= c.healRadius)
-  )
+export function stationAt(m: Race, p: Point) {
+  if (m.siege || polluted(m, p)) return
+  return m.sites.find((t) => !polluted(m, t) && dist(t, p) <= c.healRadius)
 }
 export function ranking(m: Race) {
   return [...m.pilots].sort(
@@ -352,12 +361,11 @@ export function move(
 }
 function damage(m: Race, p: Pilot) {
   p.hp--
-  if (!m.siege) p.load = Math.max(0, p.hp - c.hp)
   if (p.hp > 0) return
-  const amount = m.siege ? p.load : 1
+  const amount = m.siege ? p.load : 0
   if (amount) m.packs.push({ x: p.x, y: p.y, amount, life: c.dropLife * c.hz })
   p.buff = -1
-  p.duration = p.load = p.armor = 0
+  p.duration = p.load = p.armor = p.solar = 0
   // Survival records elimination time for placement. Siege counts down to respawn.
   p.wait = m.siege ? c.respawn * c.hz : m.tick
 }
@@ -373,8 +381,14 @@ export function advance(
   if (m.tick === 1 || m.tick % (c.hz * c.bonusInterval) === 0) {
     for (let i = 0; i < Math.ceil(m.pilots.length / 8); i++) bonus(m, random)
   }
-  if (!m.siege && m.tick % (c.hz * c.relocate) === 0) {
-    rotateSources(m, m.tick / (c.hz * c.relocate))
+  if (
+    !m.siege &&
+    (!m.sites ||
+      (m.tick - 1) % (c.hz * (c.siteSeconds + c.constructionSeconds)) === 0)
+  ) {
+    m.nodes = []
+    m.packs = []
+    buildSites(m, random)
   }
   for (const p of m.pilots) {
     if (p.wait) {
@@ -436,16 +450,21 @@ export function advance(
       if (polluted(m, p) && m.tick % (c.hz * c.pollutionInterval) === 0)
         damage(m, p)
       if (p.wait) continue
-      if (p.hp < c.hp && healingZone(m, p)) {
-        p.healing = (p.healing || 0) + 1
-        if (p.healing >= c.hz * c.healSeconds) {
-          p.hp++
+      const station = stationAt(m, p)
+      if (
+        station &&
+        m.tick >= station.ready &&
+        (station.kind === 'wind' ? p.hp < c.hp : p.solar < c.solarCapacity)
+      ) {
+        if (++p.healing >= c.hz * c.healSeconds) {
+          if (station.kind === 'wind') p.hp++
+          else p.solar++
           p.healing = 0
         }
       } else p.healing = 0
-      if (polluted(m, p)) continue
+      continue
     }
-    let space = m.siege ? c.capacity - p.load : c.hp + c.capacity - p.hp
+    let space = c.capacity - p.load
     for (const b of m.packs) {
       if (space > 0 && dist(p, b) <= c.pickupRadius) {
         const n = Math.min(space, b.amount)
@@ -463,7 +482,6 @@ export function advance(
         m.readyAt[index] = m.tick + c.hz * c.batterySeconds
       }
     }
-    if (!m.siege) p.hp = c.hp + c.capacity - space
     p.load = Math.max(0, c.capacity - space)
     if (m.siege) {
       const relay = m.relays.find(
@@ -509,6 +527,10 @@ export function advance(
         hit.buff = -1
         hit.duration = 0
       }
+      return false
+    }
+    if (hit.solar > 0) {
+      hit.solar--
       return false
     }
     damage(m, hit)

@@ -1,19 +1,12 @@
-import { onLocaleChange, t } from './i18n/index.ts'
-
-export function gameScreen(button: HTMLElement, tip: HTMLElement) {
+export function gameScreen(button: HTMLElement) {
   const touch = matchMedia('(pointer: coarse)')
-  const landscape = matchMedia('(orientation: landscape)')
-  const orientation = screen.orientation as ScreenOrientation & {
-    lock?: (value: string) => Promise<void>
-  }
   function sync() {
     button.hidden = !document.fullscreenEnabled
     button.textContent = document.fullscreenElement ? '⤢' : '⛶'
     button.setAttribute(
       'aria-label',
-      t(document.fullscreenElement ? 'rush.exitFullscreen' : 'rush.fullscreen'),
+      document.fullscreenElement ? 'Quitter le plein écran' : 'Plein écran',
     )
-    tip.hidden = !touch.matches || landscape.matches
   }
   async function enter() {
     try {
@@ -21,7 +14,7 @@ export function gameScreen(button: HTMLElement, tip: HTMLElement) {
         await document.documentElement.requestFullscreen({
           navigationUI: 'hide',
         })
-      await orientation?.lock?.('landscape')
+      await screen.orientation?.unlock?.()
     } catch {
       // Rotation by hand remains available when the browser denies a lock.
     }
@@ -29,9 +22,7 @@ export function gameScreen(button: HTMLElement, tip: HTMLElement) {
   }
   button.onclick = () =>
     document.fullscreenElement ? document.exitFullscreen().catch(sync) : enter()
-  landscape.addEventListener('change', sync)
   document.addEventListener('fullscreenchange', sync)
-  onLocaleChange(sync)
   sync()
   return () => {
     if (touch.matches) void enter()
