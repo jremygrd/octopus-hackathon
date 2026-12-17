@@ -21,6 +21,7 @@ browser ──HTTP/WS──▶ web (nginx) ──/v1 subscribe + websocket-token
 | Component | Responsibility | Owner / area | Path |
 | --- | --- | --- | --- |
 | Client | Render, camera, selection/move input, reducer calls | Rendering, Input & UI | `client/src/` |
+| Intro | Opening cinematic: overlay with its own renderer and synthesised audio, script in `content/intro.json`. Once per tab; `?intro` replays, Esc skips | Rendering | `client/src/intro*.ts` |
 | Module | Tables, reducers, 10 Hz `tick` simulation | Simulation core | `server/src/` |
 | Content | Unit kinds, speeds, map size, starting units | Content / data | `content/` |
 | Bindings | Generated TS client API for the module (don't edit) | — | `client/src/module_bindings/` |

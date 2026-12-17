@@ -1,0 +1,17 @@
+{
+  "gate": "Mettre sous tension",
+  "hint": "Son recommandé · Échap pour passer",
+  "skip": "Passer",
+  "lines": [
+    "An 2187. La Terre est à plat.",
+    "Reste une planète de sable, gorgée d'énergie.",
+    "Trois fournisseurs. Une seule prise."
+  ],
+  "factions": [
+    { "name": "Total", "color": 15764004, "tagline": "Riche. Ça fuit un peu." },
+    { "name": "EDF", "color": 3134432, "tagline": "Nombreux. En attente de validation." },
+    { "name": "Octopus", "color": 15478425, "tagline": "Le pouvoir de l'amitié." }
+  ],
+  "title": "Surge",
+  "tagline": "Unplug your enemies."
+}

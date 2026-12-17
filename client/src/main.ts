@@ -1,9 +1,12 @@
 // Glue: server rows → scene, mouse input → reducer calls.
 import type { Identity } from 'spacetimedb';
+import { playIntro } from './intro';
 import { connect } from './net';
 import { IsoScene } from './scene';
 import type { DbConnection } from './module_bindings';
 import type { Unit } from './module_bindings/types';
+
+void playIntro(); // overlay; the game connects and renders underneath
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const statusEl = document.querySelector<HTMLParagraphElement>('#status')!;
