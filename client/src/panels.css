@@ -6,7 +6,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  background: var(--ink);
+  background: var(--panel);
   color: var(--milk);
   border-bottom: 3px solid #cf9642;
   clip-path: polygon(
@@ -38,16 +38,16 @@
   max-width: 100%;
   max-height: 92dvh;
   color: var(--milk);
-  background: linear-gradient(140deg, #213f51, #101f2a);
-  border: 1px solid #638497;
+  background: var(--panel);
+  border: 1px solid var(--line);
   border-top: 3px solid var(--gold);
   padding: clamp(16px, 3vw, 28px);
   box-shadow:
-    inset 0 0 0 4px #0f2332,
+    inset 0 0 0 4px var(--ink),
     0 15px 70px #0006;
 }
 .panel::backdrop {
-  background: #06151fc2;
+  background: #08001bc2;
 }
 .panel h2 {
   font-size: 32px;
@@ -74,8 +74,8 @@
   padding: 6px 10px;
   font: inherit;
   color: var(--milk);
-  background: #102433;
-  border: 1px solid #638497;
+  background: var(--ink);
+  border: 1px solid var(--line);
   border-radius: 3px;
   cursor: pointer;
 }
@@ -91,7 +91,7 @@
 #languageSetting label,
 #settings legend,
 .standings th {
-  color: #a7c7d7;
+  color: var(--muted);
   font: 700 14px var(--title);
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -138,12 +138,12 @@
 .standings th {
   position: sticky;
   top: 0;
-  background: #112533;
+  background: var(--violet);
   padding: 9px 5px;
 }
 .standings td {
   padding: 11px 5px;
-  border-bottom: 1px solid #416074;
+  border-bottom: 1px solid var(--steel);
 }
 .standings :is(td, th):nth-child(2) {
   width: 100%;
@@ -163,7 +163,7 @@
   white-space: nowrap;
 }
 .standings .mine {
-  background: #25505b;
+  background: #342470;
   box-shadow: inset 3px 0 #79eeeb;
 }
 .standings small {

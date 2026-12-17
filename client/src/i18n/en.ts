@@ -247,7 +247,7 @@ export const en: Messages = {
   'action.mine': 'Mine',
   'action.move': 'Move',
 
-  // Units and factions. EDF, Total and Octopus are proper names: never translate them.
+  // Units and factions. PDF, TATOL and Octopus are proper names: never translate them.
   'unit.hq': 'HQ',
   'unit.factory': 'Factory',
   'unit.scout': 'Scout',

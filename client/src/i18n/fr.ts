@@ -249,7 +249,7 @@ export const fr = {
   'action.mine': 'Miner',
   'action.move': 'Se déplacer',
 
-  // Unités et factions. EDF, Total et Octopus sont des noms propres : ils ne se traduisent pas.
+  // Unités et factions. PDF, TATOL et Octopus sont des noms propres : ils ne se traduisent pas.
   'unit.hq': 'QG',
   'unit.factory': 'Usine',
   'unit.scout': 'Éclaireur',

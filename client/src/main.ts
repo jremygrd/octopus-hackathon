@@ -209,6 +209,7 @@ input('code').oninput = () => {
     .replace(/[^A-Z0-9]/g, '')
 }
 const choices = names.map((name, i) => {
+  child('wheel', 'b', '').textContent = name
   const b = child('choices', 'button', 'c' + i)
   b.textContent = name
   b.onclick = () => choose(i)

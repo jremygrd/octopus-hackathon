@@ -247,7 +247,7 @@ export const ja: Messages = {
   'action.mine': '採掘',
   'action.move': '移動',
 
-  // Unités et factions. EDF, Total et Octopus sont des noms propres : ils ne se traduisent pas.
+  // Unités et factions. PDF, TATOL et Octopus sont des noms propres : ils ne se traduisent pas.
   'unit.hq': '本部',
   'unit.factory': '工場',
   'unit.scout': '偵察車',

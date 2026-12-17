@@ -249,7 +249,7 @@ export function playIntro(replay = false) {
   const cardName = el(card, 'h2', '')
   const cardRole = el(card, 'p', '')
   const title = el(root, 'div', 'title')
-  el(title, 'h1', '', 'Surge')
+  title.append(document.querySelector('header h1')!.cloneNode(true))
   el(title, 'p', '', t('intro.subtitle'))
   const gate = el(root, 'button', 'gate', t('intro.gate'))
   el(root, 'p', 'hint', t('intro.hint'))
@@ -297,8 +297,8 @@ export function playIntro(replay = false) {
       () => {
         space.g.visible = false
         surface.g.visible = true
-        scene.background = new T.Color(0x140a1c)
-        scene.fog = new T.FogExp2(0x140a1c, 0.0035)
+        scene.background = new T.Color(0x100030)
+        scene.fog = new T.FogExp2(0x100030, 0.0035)
       },
     ],
     ...names.flatMap((name, i): Cue[] => [

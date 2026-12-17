@@ -56,7 +56,7 @@ test('Un clic sur le repère du QG sous la brume lance un assaut, puis une attaq
   })
 })
 
-test('Treize éclaireurs Octopus en assaut détruisent le QG EDF, même avec un second ordre sur la mini-carte', () => {
+test('Treize éclaireurs Octopus en assaut détruisent le QG PDF, même avec un second ordre sur la mini-carte', () => {
   for (const seed of [101, 102, 547, 1924]) {
     const m = initial('LOCAL', seed, generate(seed))
     m.phase = 'playing'

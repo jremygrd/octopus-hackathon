@@ -1,8 +1,8 @@
 // Banc d’essai local de Surge. Un seul opérateur par concession au départ.
 const Surge = (() => {
   const factions=[
-    {name:'EDF',operator:'Chernobyl',resource:'Uranium',plant:'Centrale',color:'#69c6ff'},
-    {name:'Total',operator:'Tadmor',resource:'Pétrole',plant:'Raffinerie',color:'#ff916a'},
+    {name:'PDF',operator:'Chernobyl',resource:'Uranium',plant:'Centrale',color:'#69c6ff'},
+    {name:'TATOL',operator:'Tadmor',resource:'Pétrole',plant:'Raffinerie',color:'#ff916a'},
     {name:'Octopus',operator:'Octopus',resource:'Vent',plant:'Éolienne',color:'#fe79be'}
   ];
   const costs={
