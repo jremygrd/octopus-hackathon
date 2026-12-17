@@ -433,6 +433,8 @@ export const en: Messages = {
   'rush.watchDemo': 'Watch demo',
   'rush.reloadTime': 'Reload time',
   'rush.dropDemo': 'Pick up the defeated rival’s batteries',
+  'rush.windDemo': 'Stand under the turbine to heal',
+  'rush.sunDemo': 'Stay by the panel to charge your shield',
   'rush.buildDemo': 'Build 5 s · Active 20 s · Then relocate',
   'rush.bushDemo': 'Bushes hide you until you fire',
   'rush.howTo': 'How to play?',

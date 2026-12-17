@@ -620,7 +620,16 @@ function ultimate() {
     conn.reducers.rushUltimate({ code, angle }).catch(error)
   }
 }
-$('ultimate').onclick = ultimate
+// Fire on contact, including a second finger while steering. Keyboard clicks
+// have detail zero and do not generate a pointerdown.
+$('ultimate').onpointerdown = (e) => {
+  if (e.button !== 0) return
+  e.preventDefault()
+  ultimate()
+}
+$('ultimate').onclick = (e) => {
+  if (e.detail === 0) ultimate()
+}
 function playSolo() {
   owner = 'local'
   code = 'IA'

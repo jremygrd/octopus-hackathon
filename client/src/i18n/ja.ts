@@ -433,6 +433,8 @@ export const ja: Messages = {
   'rush.watchDemo': 'デモを見る',
   'rush.reloadTime': 'リロード時間',
   'rush.dropDemo': '倒した相手の電池を拾おう',
+  'rush.windDemo': '風車の下で体力を回復',
+  'rush.sunDemo': 'ソーラーパネルのそばでシールドを充電',
   'rush.buildDemo': '建設5秒 · 稼働20秒 · その後は別の場所へ',
   'rush.bushDemo': '茂みに隠れて撃とう',
   'rush.howTo': '遊び方',

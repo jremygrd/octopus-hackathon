@@ -49,12 +49,6 @@ try {
   await a.click('#start')
   await b.waitForSelector('#bar')
   await b.waitForSelector('#move')
-  await b.tap('#ultimate')
-  await b.waitForFunction(
-    () => document.querySelector('#cost').textContent === '0/3',
-  )
-  await b.waitForSelector('#ultimate:enabled')
-  await b.tap('#fire')
   if (siege)
     assert.notEqual(
       await b.textContent('#clock'),
@@ -91,6 +85,27 @@ try {
     )
     const touch = (type, touchPoints) =>
       session.send('Input.dispatchTouchEvent', { type, touchPoints })
+    if (viewport.width === 390) {
+      const stick = { ...points[0], y: points[0].y + 28 }
+      const u = await b.locator('#ultimate').boundingBox()
+      await touch('touchStart', [stick])
+      await b.waitForFunction(
+        () =>
+          parseFloat(
+            document.querySelector('#move').style.getPropertyValue('--y'),
+          ) > 0,
+      )
+      await touch('touchStart', [
+        stick,
+        { id: 2, x: u.x + u.width / 2, y: u.y + u.height / 2 },
+      ])
+      await b.waitForFunction(
+        () => document.querySelector('#cost').textContent === '0/3',
+      )
+      assert.ok(await b.locator('#ultimate').isDisabled())
+      await touch('touchEnd', [])
+      await b.waitForSelector('#ultimate:enabled')
+    }
     await touch('touchStart', points)
     points[0].x += 30
     points[1].y -= 30

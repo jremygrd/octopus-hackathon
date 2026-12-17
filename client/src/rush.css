@@ -780,3 +780,14 @@
   min-height: 34px;
   cursor: pointer;
 }
+
+.racing #arena.observing {
+  cursor: grab;
+  touch-action: none;
+}
+.racing #arena.observing:active {
+  cursor: grabbing;
+}
+#ultimate > * {
+  pointer-events: none;
+}

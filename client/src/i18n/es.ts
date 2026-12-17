@@ -433,6 +433,8 @@ export const es: Messages = {
   'rush.watchDemo': 'Ver demo',
   'rush.reloadTime': 'Recarga',
   'rush.dropDemo': 'Recoge las baterías del rival eliminado',
+  'rush.windDemo': 'Quédate bajo la turbina para curarte',
+  'rush.sunDemo': 'Acércate al panel para cargar tu escudo',
   'rush.buildDemo': 'Construcción 5 s · Activo 20 s · Luego se mueve',
   'rush.bushDemo': 'El arbusto te oculta hasta que disparas',
   'rush.howTo': '¿Cómo se juega?',

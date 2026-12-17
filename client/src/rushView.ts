@@ -1,3 +1,4 @@
+import { spectatorCamera } from './rushCamera'
 import {
   pulse,
   zoneMarker,
@@ -7,7 +8,7 @@ import {
 } from './rushEffects'
 import { towerPaths, towerStatus, towerName } from './rushTowers'
 import { laser } from './rushLaser'
-import { pilot, mascot } from './rushPilot'
+import { mascot } from './rushPilot'
 import { perkColors as perksColor, perkModels } from './rushPerks'
 import { paint, tint } from './rushColors'
 import { t } from './i18n/index.ts'
@@ -62,6 +63,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     h = 0,
     land: T.Group | undefined,
     layout = ''
+  const spectator = spectatorCamera(canvas.parentElement!)
   const focus = new T.Vector3()
   let sample = 0,
     tick = -1,
@@ -119,6 +121,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       duration: number
       hp: number
       ammo: number
+      ultimate: boolean
       fired: number
       armor: number
       load: number
@@ -134,7 +137,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   const pilots = new Map<
     string,
     {
-      rig: ReturnType<typeof pilot>
+      rig: ReturnType<typeof mascot>
       hq: T.Group
       tank: T.Group
       fans: ReturnType<typeof base>
@@ -429,7 +432,8 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       tick = m.tick
       sample = now
     }
-    const spectating = !m.siege && !!me?.wait
+    const spectating = !m.siege && !!me?.wait && m.phase === 'live'
+    const view = spectator(spectating, m.scale, viewSpan)
     const camouflaged =
       me &&
       concealed(m, me) &&
@@ -501,6 +505,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         duration: p.duration,
         hp: p.hp,
         ammo: p.ammo,
+        ultimate: false,
         fired: -1000,
         armor: p.armor,
         load: p.load,
@@ -543,7 +548,11 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       state.waiting = !!p.wait
       state.solar = p.solar
       state.duration = p.duration
-      if (p.ammo < state.ammo && !p.hidden) state.fired = now
+      if (p.ammo < state.ammo && !p.hidden) {
+        state.fired = now
+        state.ultimate = state.ammo - p.ammo === c.magazine
+        if (state.ultimate) emit('deposit', '#ffcb24')
+      }
       state.ammo = p.ammo
       state.hp = p.hp
       state.armor = p.armor
@@ -560,9 +569,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         body.scale.setScalar(0.53)
         if (m.siege) ring(hq, c.range, color)
         const vehicle = group(tank)
-        const rig = m.siege
-          ? mascot(vehicle, p.side, color)
-          : pilot(vehicle, p.skin ?? 0, color)
+        const rig = mascot(vehicle, m.siege ? p.side : p === me ? 0 : 1, color)
         vehicle.traverse((o) => {
           if (o instanceof T.Mesh) {
             o.material = o.material.clone()
@@ -578,7 +585,12 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       v.fans.forEach((f) => f.animate(now / (450 * Math.PI * 2)))
       v.hq.visible = m.siege && m.pilots.find((q) => q.side === p.side) === p
       v.hq.position.set(p.home.x, 0, p.home.y)
-      const snap = !v.tank.visible || !live
+      const snap =
+        !v.tank.visible ||
+        !live ||
+        (cinematic &&
+          Math.hypot(p.x - v.tank.position.x, p.y - v.tank.position.z) > 18)
+      if (snap) v.trail.length = 0
       v.tank.visible = !p.wait && !p.hidden
       const pos =
         live === p && m.phase === 'live' && !p.wait
@@ -588,7 +600,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
         oldZ = v.tank.position.z
       v.tank.position.lerp(
         new T.Vector3(pos.x, 0, pos.y),
-        snap ? 1 : 1 - Math.exp(-dt * (p === me ? 60 : 19)),
+        snap || cinematic ? 1 : 1 - Math.exp(-dt * (p === me ? 60 : 19)),
       )
       const flash = Math.max(0, 1 - (now - state.hit) / 240)
       const model = v.tank.children[0]
@@ -732,12 +744,15 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       following = live.id
     } else {
       following = ''
-      focus.multiplyScalar(spectating && !reduce ? Math.exp(-dt * 5) : 0)
+      focus.lerp(
+        new T.Vector3(view.x, 0, view.y),
+        spectating && !reduce ? 1 - Math.exp(-dt * 10) : 1,
+      )
     }
     const targetSpan =
       live && !spectating
         ? Math.max(m.siege ? 156 : 124, ((w < 600 ? 145 : 190) * h) / w)
-        : m.scale * Math.max(420, (540 * h) / w)
+        : (m.scale * Math.max(420, (540 * h) / w)) / view.zoom
     const framed =
       (cinematic ? Math.max(92, (112 * h) / w) : targetSpan) *
       (1 +
@@ -943,7 +958,8 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     }
     if (!reduce)
       for (const p of m.pilots) {
-        const fade = 1 - (now - feedback.get(p.id)!.fired) / 105
+        const shot = feedback.get(p.id)!
+        const fade = 1 - (now - shot.fired) / (shot.ultimate ? 210 : 105)
         if (p.wait || p.hidden || fade <= 0) continue
         const muzzle = pilots
           .get(p.id)!
@@ -955,8 +971,10 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
           ((1 - muzzle.y) * h) / 2,
           p.angle,
           0,
-          tint[m.siege ? p.side : p === live ? 0 : 1],
-          pixels * fade,
+          shot.ultimate
+            ? '#ffbf16'
+            : tint[m.siege ? p.side : p === live ? 0 : 1],
+          pixels * fade * (shot.ultimate ? 1.9 : 1),
           true,
         )
       }

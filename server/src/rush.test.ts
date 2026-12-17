@@ -509,3 +509,22 @@ test('Ultimate counts an elimination only once and stops at walls', () => {
   assert.equal(a.kills, 1)
   assert.equal(b.hp, 0)
 })
+
+test('Ultimate fires during movement and does not interrupt the next movement tick', () => {
+  const m = setup(),
+    p = m.pilots[0]
+  m.rocks = []
+  Object.assign(p, { x: 0, y: 0 })
+  const held = new Map([
+    [p.id, { dx: 1, dy: 0, angle: Math.PI / 2, fire: false }],
+  ])
+  advance(m, held, Math.random)
+  const pos = p.x
+  assert.ok(pos > 0)
+  assert.ok(shoot(m, p, Math.PI / 2, true))
+  advance(m, held, Math.random)
+  assert.ok(p.x > pos)
+  assert.equal(p.ammo, 0)
+  assert.equal(m.shots.length, 1)
+  assert.equal(m.shots[0].ultimate, true)
+})
