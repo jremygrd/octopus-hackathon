@@ -70,21 +70,18 @@ function spot(m: Race, random: () => number) {
 }
 export function layout(m: Race) {
   if (m.phase !== 'ready') return
-  let seed = m.seed
-  const random = () =>
-    (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
   const count = m.pilots.length
   const radius = c.innerRadius + c.radiusPerPilot * count
   m.scale = (radius + 28) / 218
+  m.relays = []
+  m.cores = []
   m.bushes = []
   m.rocks = []
   m.nodes = []
   m.bonuses = []
   if (m.siege) {
-    const span = 122 + count * 3
-    m.scale = (span + 40) / 218
-    m.cores = []
-    m.relays = []
+    const span = c.siegeRadius + count * c.siegePerPilot
+    m.scale = (span + c.relayOffset + 43) / 218
     for (const side of [0, 1]) {
       const sign = side ? 1 : -1
       m.cores.push({ x: sign * span, y: 0, hp: c.coreHp })
@@ -92,17 +89,38 @@ export function layout(m: Race) {
         m.relays.push({
           side,
           kind,
-          x: sign * (kind === 1 ? span * 0.57 : span * 0.49),
-          y: (kind - 1) * span * 0.46,
+          x: sign * (span + c.relayOffset),
+          y: (kind - 1) * c.relaySpacing,
           energy: 0,
         })
-        m.bushes.push({ x: sign * span * 0.25, y: (kind - 1) * span * 0.46 })
       }
-      for (const signY of [-1, 1])
-        m.rocks.push({ x: sign * span * 0.72, y: signY * span * 0.24, r: 10 })
+      // A clear central lane and two mirrored flanking routes.
+      for (const sy of [-1, 1]) {
+        for (const [x, y, r] of [
+          [0.33, 0.25, 11],
+          [0.65, 0.42, 14],
+          [0.92, 0.68, 10],
+          [0.38, 0.85, 15],
+          [0.12, 0.66, 9],
+          [0.62, 1.04, 9],
+        ]) {
+          const rock = { x: sign * x * span, y: sy * y * span, r }
+          if (onMap(m, rock, r + 12)) m.rocks.push(rock)
+        }
+        for (const [x, y] of [
+          [0.52, 0.18],
+          [0.32, 0.56],
+          [0.78, 0.82],
+          [0.08, 0.98],
+        ]) {
+          const bush = { x: sign * x * span, y: sy * y * span }
+          if (onMap(m, bush, c.bushRadius + 8)) m.bushes.push(bush)
+        }
+      }
     }
-    const pairs = Math.floor(count / 10)
-    for (let i = -pairs; i <= pairs; i++) m.nodes.push({ x: 0, y: i * 40 })
+    const pairs = count >= 16 ? 2 : 1
+    for (let i = -pairs; i <= pairs; i++)
+      m.nodes.push({ x: 0, y: i * span * 0.39 })
     m.pilots.forEach((p, i) => {
       p.side = i % 2
       const core = m.cores[p.side]
@@ -113,31 +131,36 @@ export function layout(m: Race) {
     })
     return
   }
-  const polar = (angle: number, r: number) => ({
-    x: Math.cos(angle) * r,
-    y: Math.sin(angle) * r,
-  })
   m.pilots.forEach((p, i) => {
     const angle = (2 * Math.PI * i) / count
     p.home = polar(angle, radius)
     Object.assign(p, p.home, { angle: -angle - Math.PI / 2 })
   })
-  // Equally accessible cover on the approach to each base.
-  const patches = Math.max(4, count)
-  for (let i = 0; i < patches; i++)
-    m.bushes.push(polar((2 * Math.PI * (i + 0.3)) / patches, radius - 37))
-  for (
-    let i = 0;
-    i < Math.max(3, Math.ceil((count * c.sources) / c.slots));
-    i++
-  ) {
-    const n = spot(m, random)
-    if (n) m.nodes.push(n)
+  // Repeat a sector for every pilot. Small lobbies get multiple sectors per pilot.
+  const sectors = count ? count * Math.ceil(6 / count) : 6
+  const turn = (2 * Math.PI) / sectors
+  for (let i = 0; i < sectors; i++) {
+    const angle = i * turn
+    m.nodes.push(polar(angle, radius))
+    m.bushes.push(polar(angle, radius - 35))
+    m.rocks.push({ ...polar(angle + turn / 2, radius * 0.93), r: 10 })
+    m.rocks.push({
+      ...polar(angle + turn / 2, radius * (sectors <= 12 ? 0.18 : 0.32)),
+      r: Math.min(10, radius * turn * (sectors <= 12 ? 0.055 : 0.085)),
+    })
+    if (sectors <= 12)
+      m.rocks.push({ ...polar(angle + turn / 2, radius * 0.61), r: 8 })
   }
-  for (let i = 0; i < 4 + Math.floor(count / 2); i++) {
-    const p = spot(m, random)
-    if (p) m.rocks.push({ ...p, r: 8 + random() * 5 })
-  }
+  rotateSources(m, 0)
+}
+function polar(angle: number, r: number) {
+  return { x: Math.cos(angle) * r, y: Math.sin(angle) * r }
+}
+function rotateSources(m: Race, cycle: number) {
+  const turn = (2 * Math.PI) / m.nodes.length
+  const offset = ((m.seed + cycle) % 2 ? 1 : -1) * Math.min(0.14 * turn, 0.2)
+  const r = Math.max(36, (m.scale * 218 - 28) * 0.68 - 36)
+  m.nodes = m.nodes.map((_, i) => polar(i * turn + offset, r))
 }
 export const perks = ['Turbo', 'Blindage', 'Rafale']
 export const sides = ['Bleus', 'Orange']
@@ -285,8 +308,7 @@ export function advance(
     for (let i = 0; i < Math.ceil(m.pilots.length / 8); i++) bonus(m, random)
   }
   if (!m.siege && m.tick % (c.hz * c.relocate) === 0) {
-    const previous = m.nodes.shift()!
-    m.nodes.push(spot(m, random) ?? previous)
+    rotateSources(m, m.tick / (c.hz * c.relocate))
   }
   for (const p of m.pilots) {
     if (p.wait) {

@@ -9,7 +9,7 @@ import {
   layout,
   perspectiveRace,
 } from './rush.ts'
-import { dist, inside } from './navigation.ts'
+import { clear, dist, inside } from './navigation.ts'
 function setup() {
   let seed = 42
   const m = race(
@@ -243,4 +243,65 @@ test('both modes spawn personal boosts that expire and armor absorbs two shots',
       assert.equal(a.buff, -1)
     }
   }
+})
+test('each base has the same unobstructed distance to power before and after rotation', () => {
+  const m = race(() => 0.47)
+  for (let n = 1; n <= c.slots; n++) {
+    enter(m, String(n), 'Pilot', 0)
+    m.phase = 'live'
+    for (const turn of [0, 1]) {
+      if (turn) {
+        m.tick = c.hz * c.relocate - 1
+        run(m, 1)
+      }
+      const distances = m.pilots.map(({ home }) => {
+        const closest = m.nodes.reduce((a, b) =>
+          dist(a, home) < dist(b, home) ? a : b,
+        )
+        assert.ok(
+          clear(
+            home,
+            closest,
+            m.rocks.map((r) => ({ ...r, r: r.r + 5 })),
+          ),
+          String(n),
+        )
+        return dist(home, closest)
+      })
+      assert.ok(Math.max(...distances) - Math.min(...distances) < 1e-8)
+      assert.ok(
+        m.nodes.every((p) => m.rocks.every((r) => dist(p, r) > c.range + r.r)),
+      )
+    }
+    m.phase = 'ready'
+  }
+})
+test('Siege mirrors power sources, cover and protected rear stations', () => {
+  for (let n = 2; n <= c.slots; n++) {
+    const m = siege(n)
+    for (const node of m.nodes)
+      assert.equal(dist(node, m.cores[0]), dist(node, m.cores[1]))
+    for (const rock of m.rocks)
+      assert.ok(
+        m.rocks.some(
+          (r) => r.x === -rock.x && r.y === rock.y && r.r === rock.r,
+        ),
+      )
+    for (const r of m.relays) {
+      assert.ok(Math.abs(r.x) > Math.abs(m.cores[r.side].x))
+      assert.ok(
+        inside({ x: r.x / m.scale, y: r.y / m.scale }, c.range / m.scale),
+      )
+      assert.ok(m.rocks.every((w) => dist(w, r) > c.range + w.r))
+    }
+  }
+})
+test('enemy projectiles cannot damage or discharge a relay', () => {
+  const m = siege(2),
+    r = m.relays[1]
+  r.energy = c.relayCost
+  m.shots.push({ x: r.x, y: r.y - 5, angle: 0, side: 1, owner: '1', life: 2 })
+  run(m, 2)
+  assert.equal(r.energy, c.relayCost)
+  assert.equal(m.relays.length, 6)
 })

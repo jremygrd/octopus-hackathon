@@ -344,7 +344,7 @@ export function truck(g: T.Group, i: number, armor: boolean) {
   g.scale.setScalar(armor ? 1.38 : 1.04)
   bake(g)
 }
-export function planet(g: T.Group, m: Board, seed: number) {
+export function planet(g: T.Group, m: Board, seed: number, rush = false) {
   const rand = () =>
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
   const corners = [
@@ -407,6 +407,48 @@ export function planet(g: T.Group, m: Board, seed: number) {
     for (let j = 0; j < pos.count; j++)
       if (pos.getY(j) > 0) pos.setX(j, pos.getX(j) + p.r * 0.22)
     piece(b, geo, 0xe1a16a, 0, h * 0.46, 0).rotation.y = rand() * 6
+    if (rush) {
+      // Desert outposts share the rock footprint and its collision disk.
+      const site = group(b, 0, h * 0.95, 0)
+      site.scale.setScalar(Math.min(1.25, p.r / 9))
+      site.rotation.y = rand() - 0.5
+      if (p.r >= 6 && rand() < 0.52) {
+        drum(site, steel, 0, 1.1, 0, 0.65, 3)
+        const panel = group(site, 0, 3, 0)
+        panel.rotation.x = 0.45
+        box(panel, ivory, 0, 0, 0, 8, 0.35, 5)
+        for (let x = -3; x <= 3; x += 2)
+          for (const z of [-1.15, 1.15])
+            box(panel, 0x325582, x, 0.22, z, 1.85, 0.22, 2.1)
+      } else {
+        drum(site, 0x3e875d, 0, 1.8, 0, 0.85, 4.6, 0.65, 6)
+        for (const sign of [-1, 1]) {
+          beam(site, 0x4b9865, [0, 1, 0], [sign * 1.7, 1.6, 0], 0.48)
+          drum(site, 0x4b9865, sign * 1.7, 2, 0, 0.52, 1.4)
+        }
+      }
+      for (let j = 0; j < 5; j++) {
+        const a = j * 2.4
+        const tuft = group(
+          b,
+          Math.cos(a) * p.r * 1.13,
+          0.1,
+          Math.sin(a) * p.r * 1.13,
+        )
+        tuft.rotation.y = a
+        for (const k of [-1, 0, 1])
+          box(
+            tuft,
+            k ? 0xb08741 : 0x9c9949,
+            k * 0.55,
+            0.66,
+            0,
+            0.47,
+            1.65,
+            0.42,
+          ).rotation.z = -k * 0.6
+      }
+    }
     for (let j = 0; j < 7; j++) {
       const a = (j * 6.28) / 7,
         r = p.r * (0.12 + rand() * 0.3)

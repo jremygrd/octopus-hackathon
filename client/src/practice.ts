@@ -74,13 +74,20 @@ function decide(m: Race, index: number, random: () => number): Drive {
     Math.atan2(aim.x - p.x, aim.y - p.y) +
     (attack ? 0 : (random() * 2 - 1) * config.accuracy)
   const stop = attack || dist(p, goal) < 6
+  // The navigation grid uses the original planet's coordinates.
+  const scaled = (q: Point) => ({ x: q.x / m.scale, y: q.y / m.scale })
+  const waypoint = stop
+    ? undefined
+    : route(
+        scaled(p),
+        scaled(goal),
+        m.rocks.map((w) => ({ ...scaled(w), r: (w.r + 6) / m.scale })),
+      )[0]
   const next = stop
     ? p
-    : (route(
-        p,
-        goal,
-        m.rocks.map((w) => ({ ...w, r: w.r + 6 })),
-      )[0] ?? goal)
+    : waypoint
+      ? { x: waypoint.x * m.scale, y: waypoint.y * m.scale }
+      : goal
   const length = Math.max(1, dist(p, next))
   // Stagger shots to give a pilot time to cross the contested center.
   return {

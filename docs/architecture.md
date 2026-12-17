@@ -90,3 +90,9 @@ Run the room browser test with `SIEGE=1 node tests/rush.mjs` from the client dir
 Use **Jouer avec IA** or open `?rush&bots=6` for free-for-all and `?rush&bots=6&siege` for 3v3. The number includes the human. Solo games run in the browser with the shared simulation and per-pilot visibility rules. They never join or populate a multiplayer room. Escape pauses the match. Switching tabs also pauses it. Reloading starts a fresh round.
 
 Tune practice sizes and bot reaction settings in `client/src/practice.json`. Run `node tests/practice.mjs` from the client directory against the running Vite instance.
+
+## Power Rush terrain
+
+Free-for-all repeats the same sector around the center for every player. Energy sources rotate together every 30 seconds. Each pilot has the same unobstructed distance from home to the nearest source. Personal bonuses still spawn randomly.
+
+In Siege, the center line carries three sources, or five from 16 players. The terrain is mirrored. Each base connects to three indestructible relays behind it. Their icons and colors match the HUD and radar. Only the core takes building damage.

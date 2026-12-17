@@ -309,3 +309,52 @@
 #paused button {
   color: var(--milk);
 }
+#upgrades {
+  position: absolute;
+  left: 12px;
+  top: 116px;
+  background: #102737ee;
+  display: flex;
+  flex-wrap: wrap;
+  width: 315px;
+  padding: 8px 10px;
+  font-size: 15px;
+  line-height: 1.2;
+  color: var(--milk);
+}
+#upgrades div {
+  width: 100%;
+  margin-bottom: 5px;
+  font-size: 13px;
+  letter-spacing: 0.045em;
+}
+#upgrades span {
+  flex: 1;
+}
+#upgrades small {
+  display: block;
+  color: #cedce1;
+  font-size: 12px;
+  text-transform: none;
+}
+#upgrades:not([hidden]) + #buff {
+  top: 196px;
+}
+@media (max-width: 740px) {
+  #upgrades {
+    left: 5px;
+    top: 96px;
+    font-size: 12px;
+    width: min(66vw, 265px);
+    padding: 6px;
+  }
+  #upgrades div {
+    font-size: 11px;
+  }
+  #upgrades small {
+    font-size: 10px;
+  }
+  #upgrades:not([hidden]) + #buff {
+    top: 174px;
+  }
+}

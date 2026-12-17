@@ -1,5 +1,9 @@
 const params = new URLSearchParams(location.search)
-if (params.has('rush')) void import('./rush')
-else if (params.has('strategy') || params.has('salon')) void import('./main')
-else void import('./launch')
+if (params.has('rush')) void import('./rush').then(show)
+else if (params.has('strategy') || params.has('salon'))
+  void import('./main').then(show)
+else void import('./launch').then(show)
 export {}
+function show() {
+  document.querySelector('main')!.hidden = false
+}

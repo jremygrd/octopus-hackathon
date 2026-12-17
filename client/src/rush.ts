@@ -18,7 +18,7 @@ import {
   type Pilot,
 } from '../../server/src/rush'
 import { dist } from '../../server/src/navigation'
-import { field } from './rushView'
+import { field, relayColors, relayIcons, relayEffects } from './rushView'
 import { practice, config } from './practice'
 import { sounds } from './sound'
 
@@ -57,7 +57,7 @@ app.innerHTML = `
 <section id="race" hidden>
 <div id="bar"><strong id="clock"></strong><div>QG <b id="score"></b><meter id="bank"></meter></div><div>Batterie <b id="charge"></b><meter id="battery"></meter></div>
 <button id="pause" hidden aria-label="Pause">Ⅱ</button><button id="sound" aria-pressed="false" title="Activer les sons">♫</button><button id="exit" aria-label="Quitter">×</button></div>
-<div id="top"></div><div id="buff" hidden></div><div id="hint"></div>
+<div id="top"></div><div id="upgrades" hidden><div>Relais indestructibles · derrière le QG</div>${perks.map((name, i) => `<span style="color:${relayColors[i]}">${relayIcons[i]} ${name} <b id="progress${i}"></b><small>${relayEffects[i]}</small></span>`).join('')}</div><div id="buff" hidden></div><div id="hint"></div>
 <div id="keys">ZQSD / WASD ou flèches　·　Souris pour viser　·　Clic pour tirer</div>
 <div id="move" class="stick">Rouler</div><div id="fire" class="stick">Tirer</div>
 <div id="paused" hidden>Pause · <button id="resume">Reprendre</button> <button id="restart">Rejouer</button></div>
@@ -117,7 +117,7 @@ function mode(siege: boolean) {
   $('siege').setAttribute('aria-pressed', String(siege))
   $('title').textContent = siege ? 'Siège du réseau' : 'La course au courant'
   $('rules').textContent = siege
-    ? 'Charge au centre. Dépose 100 ϟ par relais allié pour gagner en vitesse, en blindage ou en cadence. Deux relais actifs ? Tire sur le QG adverse !'
+    ? 'Charge au centre puis dépose 100 ϟ par relais derrière ton QG. Ces relais sont indestructibles. Active deux améliorations pour attaquer le QG adverse.'
     : soloRules
   $('legend').textContent = siege
     ? 'ϟ Siège　 /　 2 – 30 pilotes'
@@ -362,21 +362,11 @@ function displayRace(m: Race) {
     $('score').textContent = ally.hp + ' / ' + c.coreHp
     ;($('bank') as HTMLMeterElement).value = ally.hp / c.coreHp
     $('top').textContent =
-      'QG adverse · ' +
-      enemy.hp +
-      ' PV ' +
-      (open ? '' : '🔒') +
-      '　' +
-      code +
-      '\n' +
-      relays
-        .map(
-          (r) =>
-            perks[r.kind] +
-            ' ' +
-            (r.energy >= c.relayCost ? '✓' : Math.floor(r.energy)),
-        )
-        .join(' · ')
+      'QG adverse · ' + enemy.hp + ' PV ' + (open ? '' : '🔒') + '　' + code
+    $('upgrades').hidden = false
+    for (const r of relays)
+      $('progress' + r.kind).textContent =
+        r.energy >= c.relayCost ? '✓' : Math.floor(r.energy) + '%'
     if (!p.wait)
       $('hint').textContent =
         direction +
@@ -385,7 +375,10 @@ function displayRace(m: Race) {
           ? 'Attaque le QG'
           : dest === nearest
             ? 'Charge au centre'
-            : 'Relais · ' + perks[next.kind]) +
+            : relayIcons[next.kind] +
+              ' ' +
+              perks[next.kind] +
+              ' · derrière le QG') +
         ' · ' +
         Math.round(dist(p, dest)) +
         ' m'

@@ -7,7 +7,6 @@
   "charge": 25,
   "deposit": 50,
   "steal": 15,
-  "sources": 12,
   "relocate": 30,
   "range": 15,
   "speed": 34,
@@ -18,8 +17,8 @@
   "bulletSpeed": 105,
   "bulletLife": 1.6,
   "reload": 0.4,
-  "innerRadius": 74,
-  "radiusPerPilot": 4.5,
+  "innerRadius": 113,
+  "radiusPerPilot": 5.25,
   "bushRadius": 15,
   "detectRange": 20,
   "revealSeconds": 1.2,
@@ -33,5 +32,9 @@
   "teamSpeed": 1.2,
   "teamReload": 0.75,
   "boostReload": 0.5,
-  "bonusArmor": 2
+  "bonusArmor": 2,
+  "siegeRadius": 134,
+  "siegePerPilot": 3.4,
+  "relayOffset": 42,
+  "relaySpacing": 46
 }

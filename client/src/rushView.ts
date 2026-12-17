@@ -11,6 +11,9 @@ import {
 } from '../../server/src/rush'
 import { dist, type Point } from '../../server/src/navigation'
 
+export const relayIcons = ['»', '◆', '✹']
+export const relayColors = ['#beff65', '#80eaff', '#ff9cdf']
+export const relayEffects = ['+20 % vitesse', '+1 PV', '−25 % recharge']
 export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   const gl = new T.WebGLRenderer({ canvas, alpha: true, antialias: true })
   gl.shadowMap.enabled = true
@@ -22,10 +25,10 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
   Object.assign(sun.shadow.camera, {
-    left: -310,
-    right: 310,
-    top: 310,
-    bottom: -310,
+    left: -410,
+    right: 410,
+    top: 410,
+    bottom: -410,
     near: 1,
     far: 900,
   })
@@ -138,7 +141,8 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     g.add(jewel)
     return g
   })
-  const pads = [0x239fff, 0xff6822].map((color) => {
+  const pads = relayColors.map((hex) => {
+    const color = Number('0x' + hex.slice(1))
     const g = new T.Group()
     ring(g, c.range, color)
     const plate = mesh(new T.CylinderGeometry(8, 9, 1, 6), 0x1d3948)
@@ -155,6 +159,34 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     ring(g, c.range - 2, 0x92ffda)
     return g
   })
+  // Dashed power cables lead from the headquarters to the protected pads.
+  const cables = new T.Group()
+  scene.add(cables)
+  function wire(m: Race) {
+    for (const o of cables.children)
+      if (o instanceof T.Line) {
+        o.geometry.dispose()
+        o.material.dispose()
+      }
+    cables.clear()
+    for (const relay of m.relays) {
+      const core = m.cores[relay.side]
+      const path = new T.BufferGeometry().setFromPoints([
+        new T.Vector3(core.x, 0.18, 0),
+        new T.Vector3(relay.x, 0.18, relay.y),
+      ])
+      const line = new T.Line(
+        path,
+        new T.LineDashedMaterial({
+          color: relay.side ? 0xba431f : 0x165ca1,
+          dashSize: 3,
+          gapSize: 1.6,
+        }),
+      )
+      line.computeLineDistances()
+      cables.add(line)
+    }
+  }
   const shot = mesh(new T.SphereGeometry(1.65, 8, 6), 0xff5c19)
   const tail = mesh(new T.BoxGeometry(1.3, 1.3, 6), 0xffffb1)
   tail.position.z = -3
@@ -236,9 +268,16 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     m.rocks.forEach((n) => dot(n, '#927d68', (n.r * r) / (260 * m.scale)))
     m.nodes.forEach((n) => dot(n, '#40ffdc', 2.6))
     m.bonuses.forEach((n) => dot(n, perksColor[n.kind], 3))
-    m.relays.forEach((n) =>
-      dot(n, n.energy >= c.relayCost ? 'white' : tint[n.side], 4),
-    )
+    m.relays.forEach((n) => {
+      const x = (n.x * r) / (260 * m.scale),
+        y = (n.y * r) / (260 * m.scale)
+      ink.fillStyle = relayColors[n.kind]
+      ink.fillRect(x - 5, y - 5, 10, 10)
+      ink.textAlign = 'center'
+      ink.font = 'bold 11px sans-serif'
+      ink.fillStyle = '#102737'
+      ink.fillText(n.energy >= c.relayCost ? '✓' : relayIcons[n.kind], x, y + 3)
+    })
     m.packs.forEach((n) => dot(n, '#ffb545', 3))
     for (const p of m.pilots) {
       dot(
@@ -304,9 +343,11 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
           })),
         },
         101,
+        true,
       )
       land.scale.set(m.scale, 1, m.scale)
       plant(m)
+      wire(m)
       layout = key
     }
     for (const [id, v] of pilots)
@@ -368,7 +409,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     pads.forEach((g, i) =>
       drawPool(
         g,
-        m.relays.filter((r) => r.side === i),
+        m.relays.filter((r) => r.kind === i),
         0,
       ),
     )
@@ -394,7 +435,7 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
       focus.set(0, 0, 0)
     }
     const span = live
-      ? Math.max(124, ((w < 600 ? 130 : 178) * h) / w)
+      ? Math.max(m.siege ? 156 : 124, ((w < 600 ? 145 : 190) * h) / w)
       : m.scale * Math.max(420, (540 * h) / w)
     camera.position.set(focus.x, 480, focus.z + 360)
     camera.lookAt(focus)
@@ -409,16 +450,38 @@ export function field(canvas: HTMLCanvasElement, overlay: HTMLCanvasElement) {
     if (!live) return
     const center = pilots.get(live.id)!.tank.position.clone().project(camera)
     m.bonuses.forEach((b) => tag(b, 13, perks[b.kind], perksColor[b.kind]))
-    m.relays.forEach((r) =>
-      tag(
-        r,
-        12,
-        perks[r.kind] +
+    for (const r of m.relays) {
+      const v = new T.Vector3(r.x, 12, r.y).project(camera)
+      const x = ((1 + v.x) * w) / 2,
+        y = ((1 - v.y) * h) / 2
+      const color = relayColors[r.kind],
+        done = r.energy >= c.relayCost
+      const width = w < 600 ? 102 : 132
+      ink.save()
+      ink.translate(x, y)
+      ink.fillStyle = '#102737f5'
+      ink.fillRect(-width / 2, -27, width, 41)
+      ink.fillStyle = color
+      ink.textAlign = 'center'
+      ink.font = '700 15px "Barlow Condensed",sans-serif'
+      ink.fillText(
+        relayIcons[r.kind] +
           ' ' +
-          (r.energy >= c.relayCost ? '✓' : Math.floor(r.energy) + ' ϟ'),
-        tint[r.side],
-      ),
-    )
+          perks[r.kind].toUpperCase() +
+          ' ' +
+          (done ? '✓' : Math.floor(r.energy) + ' ϟ'),
+        0,
+        -11,
+      )
+      ink.font = '700 13px "Barlow Condensed",sans-serif'
+      ink.fillStyle = '#fff3db'
+      ink.fillText(relayEffects[r.kind], 0, 5)
+      ink.fillStyle = '#496475'
+      ink.fillRect(-width / 2, 11, width, 4)
+      ink.fillStyle = color
+      ink.fillRect(-width / 2, 11, (width * r.energy) / c.relayCost, 4)
+      ink.restore()
+    }
     m.cores.forEach((b, i) =>
       tag(
         b,
