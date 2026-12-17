@@ -6,4 +6,4 @@ Never commit assets ripped from Age of Empires or any other commercial game.
 
 | Asset / folder | Owner | Source | License | Notes |
 | --- | --- | --- | --- | --- |
-| _example: `assets/tiles/grass.png`_ | @handle | self-made | own | |
+| `public/models/wind_turbine.glb` | @jremygrd | Built in Blender 5.3 via MCP for Blender (procedural primitives, no external assets) | own | 302 tris. Nodes: `rotor` (hub pivot, spin on Z), material `faction` = team colour. Source `.blend` not committed. |
