@@ -8,7 +8,7 @@
 
 Isometric real-time strategy, **1v1v1**, in the browser. Three energy companies fight over a desert planet.
 Each player starts with a **base: a giant power plug (prise)** with hit points, and a few peons.
-Destroy (unplug) the other bases; the last base standing wins.
+**Goal: destroy the heart of the enemy bases** — the plug. A destroyed plug unplugs that player; the last base standing wins.
 
 ## Factions
 
